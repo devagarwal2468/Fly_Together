@@ -1,0 +1,389 @@
+{
+  "measuredAt": "2026-12-12T14:25:08.476Z",
+  "browser": "system Google Chrome (Playwright channel \"chrome\")",
+  "method": "first screen only; colours by opaque painted area; CTA = largest dark-background button/link",
+  "results": [
+    {
+      "label": "ours-home",
+      "url": "http://localhost:3000/",
+      "viewport": "desktop",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/",
+      "title": "FlyTogether India · Group fares for festival travel",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "Go Home for the Festivals.\nNot Broke.",
+        "font": "Plus Jakarta Sans",
+        "size": "64px",
+        "weight": "800",
+        "lineHeight": "67.2px",
+        "letterSpacing": "-1.92px"
+      },
+      "bodySize": "16px",
+      "smallestText": "11px",
+      "textColors": ["#e2eaf7", "#3d444f", "#0f2248", "#753c03"],
+      "palette": [
+        {
+          "color": "#061431",
+          "share": 70.4
+        },
+        {
+          "color": "#ffffff",
+          "share": 24.4
+        },
+        {
+          "color": "#fff9e2",
+          "share": 3.9
+        },
+        {
+          "color": "#c84b01",
+          "share": 1
+        },
+        {
+          "color": "#0f2248",
+          "share": 0.3
+        }
+      ],
+      "cta": {
+        "text": "Find My Travel Group",
+        "background": "#c84b01",
+        "color": "#ffffff",
+        "contrast": 4.71,
+        "height": 52,
+        "radius": "16px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 19,
+      "targetsUnder24px": 4,
+      "textBelowContrastMinimum": 0,
+      "textElements": 32,
+      "screenshot": "ours-home-desktop.png"
+    },
+    {
+      "label": "ours-home",
+      "url": "http://localhost:3000/",
+      "viewport": "phone",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/",
+      "title": "FlyTogether India · Group fares for festival travel",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "Go Home for the Festivals.\nNot Broke.",
+        "font": "Plus Jakarta Sans",
+        "size": "37.184px",
+        "weight": "800",
+        "lineHeight": "39.0432px",
+        "letterSpacing": "-1.11552px"
+      },
+      "bodySize": "16px",
+      "smallestText": "11px",
+      "textColors": ["#e2eaf7", "#0f2248", "#753c03", "#ffffff"],
+      "palette": [
+        {
+          "color": "#ffffff",
+          "share": 47.4
+        },
+        {
+          "color": "#061431",
+          "share": 46.4
+        },
+        {
+          "color": "#fff9e2",
+          "share": 4.7
+        },
+        {
+          "color": "#c84b01",
+          "share": 1.5
+        }
+      ],
+      "cta": {
+        "text": "Find My Travel Group",
+        "background": "#c84b01",
+        "color": "#ffffff",
+        "contrast": 4.71,
+        "height": 52,
+        "radius": "16px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 15,
+      "targetsUnder24px": 0,
+      "textBelowContrastMinimum": 0,
+      "textElements": 23,
+      "screenshot": "ours-home-phone.png"
+    },
+    {
+      "label": "ours-search",
+      "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "viewport": "desktop",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "title": "Find a travel group · FlyTogether India",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "BLR → DEL",
+        "font": "Plus Jakarta Sans",
+        "size": "36px",
+        "weight": "700",
+        "lineHeight": "42px",
+        "letterSpacing": "-0.9px"
+      },
+      "bodySize": "16px",
+      "smallestText": "12px",
+      "textColors": ["#3d444f", "#525962", "#0f2248", "#753c03"],
+      "palette": [
+        {
+          "color": "#ffffff",
+          "share": 74
+        },
+        {
+          "color": "#0f2248",
+          "share": 16.3
+        },
+        {
+          "color": "#fff9e2",
+          "share": 6.3
+        },
+        {
+          "color": "#fff5ed",
+          "share": 1.4
+        },
+        {
+          "color": "#f2f6fd",
+          "share": 0.7
+        },
+        {
+          "color": "#eef0f3",
+          "share": 0.4
+        },
+        {
+          "color": "#eafcf0",
+          "share": 0.4
+        },
+        {
+          "color": "#0fa05c",
+          "share": 0.3
+        }
+      ],
+      "cta": {
+        "text": "Search groups",
+        "background": "#0f2248",
+        "color": "#ffffff",
+        "contrast": 15.64,
+        "height": 52,
+        "radius": "16px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 24,
+      "targetsUnder24px": 1,
+      "textBelowContrastMinimum": 0,
+      "textElements": 63,
+      "screenshot": "ours-search-desktop.png"
+    },
+    {
+      "label": "ours-search",
+      "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "viewport": "phone",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "title": "Find a travel group · FlyTogether India",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "BLR → DEL",
+        "font": "Plus Jakarta Sans",
+        "size": "28px",
+        "weight": "700",
+        "lineHeight": "36px",
+        "letterSpacing": "-0.56px"
+      },
+      "bodySize": "16px",
+      "smallestText": "12px",
+      "textColors": ["#3d444f", "#525962", "#753c03", "#0f2248"],
+      "palette": [
+        {
+          "color": "#ffffff",
+          "share": 78.2
+        },
+        {
+          "color": "#0f2248",
+          "share": 13.1
+        },
+        {
+          "color": "#fff9e2",
+          "share": 6.9
+        },
+        {
+          "color": "#eafcf0",
+          "share": 1
+        },
+        {
+          "color": "#f2f6fd",
+          "share": 0.5
+        },
+        {
+          "color": "#061431",
+          "share": 0.2
+        },
+        {
+          "color": "#c84b01",
+          "share": 0
+        }
+      ],
+      "cta": {
+        "text": "Search groups",
+        "background": "#0f2248",
+        "color": "#ffffff",
+        "contrast": 15.64,
+        "height": 52,
+        "radius": "16px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 19,
+      "targetsUnder24px": 0,
+      "textBelowContrastMinimum": 0,
+      "textElements": 30,
+      "screenshot": "ours-search-phone.png"
+    },
+    {
+      "label": "ours-group",
+      "url": "http://localhost:3000/groups/d6ff8250-e09a-4c4f-aed8-f59230563b20",
+      "viewport": "desktop",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/groups/d6ff8250-e09a-4c4f-aed8-f59230563b20",
+      "title": "Travel group · FlyTogether India",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "Diwali 2027 · BLR → DEL",
+        "font": "Plus Jakarta Sans",
+        "size": "36px",
+        "weight": "700",
+        "lineHeight": "42px",
+        "letterSpacing": "-0.9px"
+      },
+      "bodySize": "16px",
+      "smallestText": "11px",
+      "textColors": ["#525962", "#183060", "#ffffff", "#061431"],
+      "palette": [
+        {
+          "color": "#061431",
+          "share": 44.6
+        },
+        {
+          "color": "#ffffff",
+          "share": 42.8
+        },
+        {
+          "color": "#f2f6fd",
+          "share": 6.6
+        },
+        {
+          "color": "#fff9e2",
+          "share": 4.2
+        },
+        {
+          "color": "#c84b01",
+          "share": 1.4
+        },
+        {
+          "color": "#eafcf0",
+          "share": 0.3
+        },
+        {
+          "color": "#0f2248",
+          "share": 0.1
+        },
+        {
+          "color": "#e0e3e7",
+          "share": 0.1
+        }
+      ],
+      "cta": {
+        "text": "Sign in to join",
+        "background": "#c84b01",
+        "color": "#ffffff",
+        "contrast": 4.71,
+        "height": 52,
+        "radius": "16px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 10,
+      "targetsUnder24px": 1,
+      "textBelowContrastMinimum": 0,
+      "textElements": 57,
+      "screenshot": "ours-group-desktop.png"
+    },
+    {
+      "label": "ours-group",
+      "url": "http://localhost:3000/groups/d6ff8250-e09a-4c4f-aed8-f59230563b20",
+      "viewport": "phone",
+      "status": 200,
+      "finalUrl": "http://localhost:3000/groups/d6ff8250-e09a-4c4f-aed8-f59230563b20",
+      "title": "Travel group · FlyTogether India",
+      "bodyFont": "Inter",
+      "fontsByText": ["Inter", "Plus Jakarta Sans"],
+      "h1": {
+        "text": "Diwali 2027 · BLR → DEL",
+        "font": "Plus Jakarta Sans",
+        "size": "28px",
+        "weight": "700",
+        "lineHeight": "36px",
+        "letterSpacing": "-0.56px"
+      },
+      "bodySize": "16px",
+      "smallestText": "11px",
+      "textColors": ["#183060", "#525962", "#ffffff", "#753c03"],
+      "palette": [
+        {
+          "color": "#ffffff",
+          "share": 51.4
+        },
+        {
+          "color": "#061431",
+          "share": 32
+        },
+        {
+          "color": "#f2f6fd",
+          "share": 9.7
+        },
+        {
+          "color": "#fff9e2",
+          "share": 5.1
+        },
+        {
+          "color": "#0f2248",
+          "share": 0.9
+        },
+        {
+          "color": "#eafcf0",
+          "share": 0.7
+        },
+        {
+          "color": "#fff5ed",
+          "share": 0.2
+        },
+        {
+          "color": "#e0e3e7",
+          "share": 0.1
+        }
+      ],
+      "cta": {
+        "text": "Join",
+        "background": "#0f2248",
+        "color": "#ffffff",
+        "contrast": 15.64,
+        "height": 44,
+        "radius": "12px",
+        "fontWeight": "600"
+      },
+      "interactiveInFirstScreen": 4,
+      "targetsUnder24px": 0,
+      "textBelowContrastMinimum": 0,
+      "textElements": 36,
+      "screenshot": "ours-group-phone.png"
+    }
+  ]
+}

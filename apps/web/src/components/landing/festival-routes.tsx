@@ -76,7 +76,7 @@ export function FestivalRoutes() {
                     <ArrowRight aria-hidden className="size-4" />
                   </Link>
                   {p ? (
-                    <p className="absolute top-3 right-3 max-w-[85%] truncate text-[0.6875rem] text-white/75">
+                    <p className="absolute top-3 right-3 max-w-[85%] truncate text-xs text-white/75">
                       Photo: {shortCredit(p)}
                     </p>
                   ) : null}

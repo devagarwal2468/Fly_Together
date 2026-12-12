@@ -42,7 +42,7 @@ export function Hero() {
           </div>
         </div>
         {p ? (
-          <p className="absolute right-3 bottom-16 sm:bottom-[4.5rem] max-w-[60%] truncate text-[0.6875rem] text-white/70">
+          <p className="absolute right-3 bottom-16 sm:bottom-[4.5rem] max-w-[60%] truncate text-xs text-white/70">
             Photo: {shortCredit(p)}
           </p>
         ) : null}
