@@ -8,7 +8,7 @@ import { getUnreadCount } from '@/lib/server/notifications';
 import { getSession } from '@/lib/server/session';
 import { HeaderShell } from './header-shell';
 import { NavLinkList, NavLinks } from './nav-links';
-import { UserMenu } from './user-menu';
+import { AccountMenu } from './account-menu';
 
 /**
  * The active-link state depends on the URL, so it renders at request time. Rendering it in the
@@ -56,7 +56,7 @@ async function HeaderSession() {
           </span>
         ) : null}
       </Link>
-      <UserMenu name={user.name} email={user.email} isAdmin={user.role === 'ADMIN'} />
+      <AccountMenu name={user.name} email={user.email} isAdmin={user.role === 'ADMIN'} />
     </>
   );
 }

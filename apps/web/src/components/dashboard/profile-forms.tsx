@@ -113,7 +113,7 @@ export function DeleteAccount() {
           />
         </Field>
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <DialogClose asChild>
+          <DialogClose>
             <Button variant="secondary">Keep my account</Button>
           </DialogClose>
           <Button type="submit" variant="danger" loading={pending}>

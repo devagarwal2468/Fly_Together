@@ -109,7 +109,7 @@ export function QuoteForm({ groupId }: { groupId: string }) {
           </div>
         </dl>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <DialogClose asChild>
+          <DialogClose>
             <Button variant="secondary">Back to form</Button>
           </DialogClose>
           <Button

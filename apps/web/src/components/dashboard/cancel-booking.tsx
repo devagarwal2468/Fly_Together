@@ -34,7 +34,7 @@ export function CancelBookingButton({ bookingId, label }: { bookingId: string; l
           </Alert>
         ) : null}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <DialogClose asChild>
+          <DialogClose>
             <Button variant="secondary">Keep booking</Button>
           </DialogClose>
           <Button type="submit" variant="danger" loading={pending}>

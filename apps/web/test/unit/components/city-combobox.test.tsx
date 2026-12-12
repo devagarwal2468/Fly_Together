@@ -3,10 +3,15 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CityCombobox } from '@/components/search/city-combobox';
+import { installNativeUiShims, isPopoverOpen, resetNativeUiShims } from './native-ui-shims';
 
-afterEach(cleanup);
+beforeAll(installNativeUiShims);
+afterEach(() => {
+  cleanup();
+  resetNativeUiShims();
+});
 
 function Harness({ initial = null }: { initial?: string | null }) {
   const [v, setV] = useState<string | null>(initial);
@@ -73,5 +78,58 @@ describe('<CityCombobox>', () => {
     render(<Harness />);
     await user.type(screen.getByRole('combobox', { name: 'From' }), 'zzzz');
     expect(screen.getByText('No matching airports')).toBeInTheDocument();
+  });
+
+  it('shows the listbox as a manual popover positioned under the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(screen.getByRole('combobox', { name: 'From' }), 'pat');
+    const list = screen.getByRole('listbox', { name: 'From suggestions' });
+    expect(list).toHaveAttribute('popover', 'manual');
+    expect(isPopoverOpen(list)).toBe(true);
+    expect(list.style.position).toBe('fixed');
+  });
+
+  it('Alt+ArrowDown opens the list without moving the active option', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByRole('combobox', { name: 'From' });
+    box.focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(box.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[0]!.id);
+  });
+
+  it('Enter selects the option reached with the arrow keys', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByRole('combobox', { name: 'From' });
+    await user.type(box, 'a');
+    await user.keyboard('{ArrowDown}');
+    const second = screen.getAllByRole('option')[1]!;
+    const code = second.id.split('-opt-')[1]!;
+    await user.keyboard('{Enter}');
+    expect(hidden().value).toBe(code);
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    expect(box).not.toHaveAttribute('aria-activedescendant');
+  });
+
+  it('Tab accepts the active option for a typed query', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(screen.getByRole('combobox', { name: 'From' }), 'luck');
+    await user.tab();
+    expect(hidden().value).toBe('LKO');
+  });
+
+  it('a click on an option selects it and keeps focus in the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByRole('combobox', { name: 'From' });
+    await user.type(box, 'ben');
+    await user.click(screen.getByRole('option', { name: /Bengaluru/ }));
+    expect(hidden().value).toBe('BLR');
+    expect(box).toHaveFocus();
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 });

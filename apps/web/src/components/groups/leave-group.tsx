@@ -38,7 +38,7 @@ export function LeaveGroupButton({ groupId, routeLabel }: { groupId: string; rou
           </Alert>
         ) : null}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <DialogClose asChild>
+          <DialogClose>
             <Button variant="secondary">Keep my seats</Button>
           </DialogClose>
           <Button type="submit" variant="danger" loading={pending}>
