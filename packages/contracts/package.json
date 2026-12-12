@@ -1,0 +1,17 @@
+{
+  "name": "@ft/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API DTOs and event schemas shared by services and the web app (zod).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ft/domain": "*",
+    "zod": "^4.6.7"
+  }
+}
