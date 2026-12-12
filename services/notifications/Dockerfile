@@ -4,20 +4,20 @@
 # services/notifications/Dockerfile.dockerignore keeps node_modules, .data and secrets out of the context.
 
 # ---- build: install all deps, bundle the service (workspace @ft/* packages are inlined by tsup)
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci --workspace @ft/notifications-service --include-workspace-root \
  && npm run build -w @ft/notifications-service
 
 # ---- prod-deps: only the service's runtime npm dependencies
-FROM node:24-alpine AS prod-deps
+FROM node:25-alpine AS prod-deps
 WORKDIR /repo
 COPY . .
 RUN npm ci --omit=dev --workspace @ft/notifications-service --ignore-scripts
 
 # ---- runtime: non-root, no sources, no dev tooling
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=4003
 WORKDIR /app
