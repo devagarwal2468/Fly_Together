@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { count, eq } from 'drizzle-orm';
 import { signPayload } from '@ft/platform';
 import { notifications, processedEvents } from '../../src/db/schema';
-import { SECRET, makeEvent, postEvent, quoteAdded, setupApp } from './helpers';
+import { GROUPS_SECRET, SECRET, makeEvent, postEvent, quoteAdded, setupApp } from './helpers';
 
 let ctx: Awaited<ReturnType<typeof setupApp>>;
 beforeAll(async () => {
@@ -65,6 +65,21 @@ describe('POST /internal/events', () => {
     expect(Number(dedupe!.n)).toBe(0);
   });
 
+  // F9: groups' key cannot vouch for an identity event (each producer has its own key).
+  it("rejects an identity event signed with groups' key: 401, nothing written", async () => {
+    const ev = makeEvent('user.registered', {
+      userId: 'forged-welcome',
+      name: 'Forged',
+      recipientUserIds: ['forged-welcome'],
+    });
+    const forged = await postEvent(ctx.app, ev, { secret: GROUPS_SECRET });
+    expect(forged.statusCode).toBe(401);
+    expect(await countFor('forged-welcome')).toBe(0);
+    // The same event signed by identity is accepted.
+    expect((await postEvent(ctx.app, ev, { secret: SECRET })).statusCode).toBe(200);
+    expect(await countFor('forged-welcome')).toBe(1);
+  });
+
   it('rejects a missing signature with 401', async () => {
     const res = await postEvent(ctx.app, quoteAdded(['sig-missing']), { signature: null });
     expect(res.statusCode).toBe(401);
@@ -73,7 +88,7 @@ describe('POST /internal/events', () => {
 
   it('rejects a body altered after signing with 401', async () => {
     const ev = quoteAdded(['tamper']);
-    const sig = signPayload(SECRET, JSON.stringify(ev));
+    const sig = signPayload(GROUPS_SECRET, JSON.stringify(ev));
     const tampered = { ...ev, payload: { ...ev.payload, recipientUserIds: ['attacker'] } };
     const res = await postEvent(ctx.app, tampered, { signature: sig });
     expect(res.statusCode).toBe(401);
@@ -83,7 +98,7 @@ describe('POST /internal/events', () => {
   it('rejects a stale signature (outside the 5-minute window) with 401', async () => {
     const ev = quoteAdded(['stale']);
     const raw = JSON.stringify(ev);
-    const sig = signPayload(SECRET, raw, new Date(Date.now() - 6 * 60_000));
+    const sig = signPayload(GROUPS_SECRET, raw, new Date(Date.now() - 6 * 60_000));
     expect((await postEvent(ctx.app, raw, { signature: sig })).statusCode).toBe(401);
   });
 

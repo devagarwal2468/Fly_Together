@@ -122,10 +122,19 @@ describe('identity config', () => {
   // F9b: `cp .env.example .env && docker compose up` runs with NODE_ENV=production; the public
   // example values must not be accepted there.
   describe('placeholders from .env.example', () => {
-    it('refuses the example EVENT_SIGNING_SECRET in production', () => {
-      expect(envExample.EVENT_SIGNING_SECRET).toBeTruthy();
+    it('refuses the example identity event secret in production', () => {
+      expect(envExample.IDENTITY_EVENT_SECRET).toBeTruthy();
       expect(() =>
-        loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: envExample.EVENT_SIGNING_SECRET }),
+        loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: envExample.IDENTITY_EVENT_SECRET }),
+      ).toThrow(/EVENT_SIGNING_SECRET/);
+    });
+
+    it('refuses the dev-only key from scripts/dev.mjs in production', () => {
+      expect(() =>
+        loadIdentityConfig({
+          ...prodBase,
+          EVENT_SIGNING_SECRET: 'dev-only-identity-event-key-not-for-production-01',
+        }),
       ).toThrow(/EVENT_SIGNING_SECRET/);
     });
 
@@ -144,7 +153,7 @@ describe('identity config', () => {
 
     it('still accepts them outside production (local development)', () => {
       const c = loadIdentityConfig({
-        EVENT_SIGNING_SECRET: envExample.EVENT_SIGNING_SECRET,
+        EVENT_SIGNING_SECRET: envExample.IDENTITY_EVENT_SECRET,
         ADMIN_EMAIL: envExample.ADMIN_EMAIL,
         ADMIN_PASSWORD: envExample.ADMIN_PASSWORD,
       });

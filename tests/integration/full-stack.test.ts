@@ -8,10 +8,12 @@
  *   4. admin changes booking status → analytics update
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { signPayload } from '@ft/platform';
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE_PORT = 4400 + Math.floor(Math.random() * 400);
@@ -22,7 +24,9 @@ const PORTS = {
   notifications: BASE_PORT + 3,
 };
 const GW = `http://127.0.0.1:${PORTS.gateway}`;
-const SECRET = 'system-test-event-secret-0123456789abcdef';
+// One event key per producer (security review F9).
+const IDENTITY_KEY = 'system-test-identity-event-key-0123456789';
+const GROUPS_KEY = 'system-test-groups-event-key-0123456789ab';
 const PASSWORD = 'monsoon trains to kathgodam 2027';
 const ADMIN = { email: 'ops@example.test', password: 'system-test-admin-password-1' };
 
@@ -41,7 +45,6 @@ function startService(name: keyof typeof PORTS, env: Record<string, string>) {
       HOST: '127.0.0.1',
       PORT: String(PORTS[name]),
       PGLITE_DIR: dataDir,
-      EVENT_SIGNING_SECRET: SECRET,
       JWKS_URL: `http://127.0.0.1:${PORTS.identity}/.well-known/jwks.json`,
       ...env,
     },
@@ -115,12 +118,17 @@ beforeAll(async () => {
   dataDir = mkdtempSync(path.join(tmpdir(), 'ft-system-'));
   startService('identity', {
     EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events,http://127.0.0.1:${PORTS.groups}/internal/events`,
+    EVENT_SIGNING_SECRET: IDENTITY_KEY,
     ADMIN_EMAIL: ADMIN.email,
     ADMIN_PASSWORD: ADMIN.password,
   });
-  startService('notifications', {});
+  startService('notifications', {
+    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY},groups:${GROUPS_KEY}`,
+  });
   startService('groups', {
     EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events`,
+    EVENT_SIGNING_SECRET: GROUPS_KEY,
+    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY}`,
     DEFAULT_MIN_GROUP_SIZE: '3',
     DEFAULT_TARGET_SIZE: '6',
   });
@@ -287,6 +295,25 @@ describe('FlyTogether system (4 services, real processes, via gateway)', () => {
       403,
     );
     expect((await api('GET', '/api/admin/overview', ctx.ravi)).status).toBe(403);
+  });
+
+  it("F9: groups' event key cannot forge identity's events (each producer has its own key)", async () => {
+    const forged = (port: number, key: string) => {
+      const body = JSON.stringify({
+        id: randomUUID(),
+        type: 'user.erased',
+        occurredAt: new Date().toISOString(),
+        source: 'identity',
+        payload: { userId: '00000000-0000-4000-8000-000000000001', recipientUserIds: [] },
+      });
+      return fetch(`http://127.0.0.1:${port}/internal/events`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-ft-signature': signPayload(key, body) },
+        body,
+      });
+    };
+    expect((await forged(PORTS.notifications, GROUPS_KEY)).status).toBe(401);
+    expect((await forged(PORTS.groups, GROUPS_KEY)).status).toBe(401);
   });
 
   it('DPDP erasure propagates: deleting an account anonymises the member in groups', async () => {

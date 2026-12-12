@@ -6,7 +6,7 @@ import {
   OutboxRelay,
 } from '@ft/platform';
 import { buildApp } from './app';
-import { loadGroupsConfig, rulesFromConfig } from './config';
+import { eventVerifyKeysFor, loadGroupsConfig, rulesFromConfig } from './config';
 import { MIGRATIONS_FOLDER } from './db/migrations';
 import { SimulatedCommitmentProvider } from './services/payment';
 import { expireStaleQuotes } from './repositories/drizzle';
@@ -33,6 +33,13 @@ async function main(): Promise<void> {
   await database.migrate(config.MIGRATIONS_DIR ?? MIGRATIONS_FOLDER);
   logger.info({ kind: database.kind }, 'database ready');
 
+  const verify = eventVerifyKeysFor(config);
+  if (verify.legacy) {
+    logger.warn(
+      'EVENT_VERIFY_KEYS is empty: verifying identity events with the shared EVENT_SIGNING_SECRET (development only)',
+    );
+  }
+
   const app = await buildApp({
     db: database.db,
     logger,
@@ -40,7 +47,7 @@ async function main(): Promise<void> {
     rules: rulesFromConfig(config),
     payments: new SimulatedCommitmentProvider(),
     readinessCheck: () => database.ping(),
-    eventSigningSecret: config.EVENT_SIGNING_SECRET,
+    eventVerifyKeys: verify.keys,
   });
 
   const relay = new OutboxRelay({

@@ -3,6 +3,7 @@ export * from './logger';
 export * from './errors';
 export * from './http';
 export * from './signing';
+export * from './event-keys';
 export * from './tokens';
 export * from './auth';
 export * from './db';

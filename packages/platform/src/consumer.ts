@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { DEFAULT_EVENT_SOURCES, DomainEvent, type EventType } from '@ft/contracts';
 import type { Database } from './db';
+import type { EventVerifyKeys } from './event-keys';
 import { processedEvents } from './outbox';
 import { verifySignature } from './signing';
 import { ForbiddenError, UnauthenticatedError, ValidationError } from './errors';
@@ -13,11 +14,25 @@ export type EventHandler = (
 /** Allowed producers per event type. A type without an entry accepts any source. */
 export type AllowedEventSources = Partial<Record<EventType, readonly string[]>>;
 
+/** Producers whose key verifies the signature over the raw body (normally exactly one). */
+function signersOf(keys: EventVerifyKeys, raw: string, header: string | undefined): string[] {
+  return Object.entries(keys)
+    .filter(([, list]) => list.some((key) => verifySignature(key, raw, header)))
+    .map(([source]) => source);
+}
+
 /**
- * Registers POST /internal/events. Verifies the HMAC signature, validates the envelope, checks
- * that the declared source may produce that event type (403 otherwise, nothing recorded), and
- * runs the handler exactly once per event id (dedupe row written in the same transaction).
+ * Registers POST /internal/events (security review F9):
+ * 1. Authenticates the signer: some producer's key must verify the HMAC over the raw body (401).
+ * 2. Validates the envelope (400).
+ * 3. The declared `source` must be a producer whose key verified the signature (401), so one
+ *    producer's key cannot vouch for another producer's events.
+ * 4. That source must be allowed to produce the event type (403).
+ * Nothing is recorded for a refused event. The handler runs exactly once per event id (dedupe
+ * row written in the same transaction).
  *
+ * `verifyKeys` holds only the producers this service consumes from (least privilege).
+
  * `allowedSources` defaults to DEFAULT_EVENT_SOURCES (user.* from identity, group.* from groups).
  * A map passed in replaces the defaults entirely.
  */
@@ -25,7 +40,7 @@ export function registerEventConsumer(
   app: FastifyInstance,
   opts: {
     db: Database;
-    secret: string;
+    verifyKeys: EventVerifyKeys;
     handle: EventHandler;
     allowedSources?: AllowedEventSources;
   },
@@ -37,9 +52,12 @@ export function registerEventConsumer(
     );
     scope.post('/internal/events', async (req) => {
       const raw = req.body as string;
-      if (!verifySignature(opts.secret, raw, req.headers['x-ft-signature'] as string | undefined)) {
-        throw new UnauthenticatedError('Invalid event signature');
-      }
+      const signers = signersOf(
+        opts.verifyKeys,
+        raw,
+        req.headers['x-ft-signature'] as string | undefined,
+      );
+      if (signers.length === 0) throw new UnauthenticatedError('Invalid event signature');
       let json: unknown;
       try {
         json = JSON.parse(raw);
@@ -47,6 +65,9 @@ export function registerEventConsumer(
         throw new ValidationError('Event body is not valid JSON');
       }
       const event = DomainEvent.parse(json);
+      if (!signers.includes(event.source)) {
+        throw new UnauthenticatedError('The event signature does not belong to its source');
+      }
       const allowed = allowedSources[event.type];
       if (allowed && !allowed.includes(event.source)) {
         throw new ForbiddenError('This event source may not send this event type');

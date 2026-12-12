@@ -5,7 +5,7 @@ import {
   installGracefulShutdown,
   openDatabase,
 } from '@ft/platform';
-import { loadNotificationsConfig } from './config';
+import { eventVerifyKeysFor, loadNotificationsConfig } from './config';
 import { buildApp } from './app';
 
 /** Composition root: config → logger → db → migrate → buildApp → listen. */
@@ -26,11 +26,18 @@ async function main(): Promise<void> {
   await database.migrate(fileURLToPath(new URL('../drizzle', import.meta.url)));
   logger.info({ db: database.kind }, 'database ready');
 
+  const verify = eventVerifyKeysFor(config);
+  if (verify.legacy) {
+    logger.warn(
+      'EVENT_VERIFY_KEYS is empty: verifying events with the shared EVENT_SIGNING_SECRET (development only)',
+    );
+  }
+
   const app = await buildApp({
     db: database.db,
     logger,
     verifyToken: createJwksVerifier(config.JWKS_URL),
-    eventSigningSecret: config.EVENT_SIGNING_SECRET,
+    eventVerifyKeys: verify.keys,
     emailLog: config.NOTIFY_EMAIL_LOG,
     smsLog: config.NOTIFY_SMS_LOG,
     readinessCheck: () => database.ping(),

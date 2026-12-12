@@ -4,12 +4,15 @@
 //        npm run dev -- --api   (backend only, no web)
 import { spawn } from 'node:child_process';
 
-const DEV_SECRET = 'dev-only-event-secret-not-for-production-use-0001';
+// One event key per producer (security review F9); production refuses these dev-only values.
+const IDENTITY_KEY =
+  process.env.IDENTITY_EVENT_SECRET ?? 'dev-only-identity-event-key-not-for-production-01';
+const GROUPS_KEY =
+  process.env.GROUPS_EVENT_SECRET ?? 'dev-only-groups-event-key-not-for-production-0001';
 const common = {
   NODE_ENV: 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
   PGLITE_DIR: process.env.PGLITE_DIR ?? '.data',
-  EVENT_SIGNING_SECRET: process.env.EVENT_SIGNING_SECRET ?? DEV_SECRET,
   JWKS_URL: 'http://127.0.0.1:4001/.well-known/jwks.json',
 };
 const notificationsUrl = 'http://127.0.0.1:4003/internal/events';
@@ -26,13 +29,32 @@ const procs = [
       SERVICE_NAME: 'identity',
       TRUST_PROXY: 'true', // only reachable via the gateway, which sanitises X-Forwarded-For
       PORT: '4001',
+      EVENT_SIGNING_SECRET: IDENTITY_KEY,
       EVENT_SUBSCRIBERS: `${notificationsUrl},${groupsUrl}`,
       ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'ops console dev only 2027',
     },
   ],
-  ['notifications', '35', { SERVICE_NAME: 'notifications', PORT: '4003' }],
-  ['groups', '32', { SERVICE_NAME: 'groups', PORT: '4002', EVENT_SUBSCRIBERS: notificationsUrl }],
+  [
+    'notifications',
+    '35',
+    {
+      SERVICE_NAME: 'notifications',
+      PORT: '4003',
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY},groups:${GROUPS_KEY}`,
+    },
+  ],
+  [
+    'groups',
+    '32',
+    {
+      SERVICE_NAME: 'groups',
+      PORT: '4002',
+      EVENT_SUBSCRIBERS: notificationsUrl,
+      EVENT_SIGNING_SECRET: GROUPS_KEY,
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY}`,
+    },
+  ],
   [
     'gateway',
     '36',

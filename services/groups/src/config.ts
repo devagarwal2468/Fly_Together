@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { baseConfigSchema, csv, loadConfig, secret } from '@ft/platform';
+import {
+  baseConfigSchema,
+  csv,
+  eventKeyIssues,
+  eventVerifyKeysEnv,
+  loadConfig,
+  resolveEventVerifyKeys,
+  secret,
+} from '@ft/platform';
+
+/** Producers whose events groups consumes (user.erased, consent changes). */
+export const CONSUMES_FROM = ['identity'] as const;
 
 const int = (min: number, max: number, def: number) =>
   z.coerce.number().int().min(min).max(max).default(def);
@@ -12,7 +23,10 @@ export const groupsConfigSchema = baseConfigSchema
     JWKS_URL: z.url(),
     /** Comma-separated /internal/events URLs that receive our domain events. */
     EVENT_SUBSCRIBERS: csv,
+    /** groups' own HMAC key: signs the events groups produces (F9: never shared with identity). */
     EVENT_SIGNING_SECRET: secret(32),
+    /** `identity:<identity's key>` (a second identity entry while rotating). */
+    EVENT_VERIFY_KEYS: eventVerifyKeysEnv,
     PLATFORM_FEE_PER_SEAT_PAISE: int(0, 10_000_000, 19_900),
     /** Tax on the platform fee in basis points (1800 = 18%). */
     FEE_TAX_BPS: int(0, 10_000, 0),
@@ -35,6 +49,14 @@ export const groupsConfigSchema = baseConfigSchema
     MIGRATIONS_DIR: z.string().optional(),
   })
   .superRefine((c, ctx) => {
+    for (const issue of eventKeyIssues({
+      nodeEnv: c.NODE_ENV,
+      signingSecret: c.EVENT_SIGNING_SECRET,
+      verifyKeys: c.EVENT_VERIFY_KEYS,
+      requiredSources: CONSUMES_FROM,
+    })) {
+      ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
+    }
     if (c.DEFAULT_MIN_GROUP_SIZE > c.DEFAULT_TARGET_SIZE) {
       ctx.addIssue({
         code: 'custom',
@@ -50,6 +72,19 @@ export function loadGroupsConfig(
   env: Record<string, string | undefined> = process.env,
 ): GroupsConfig {
   return loadConfig(groupsConfigSchema, env);
+}
+
+/**
+ * Keys for verifying incoming events. Outside production, a setup that only sets the old shared
+ * EVENT_SIGNING_SECRET keeps working (`legacy: true`; main.ts logs a warning).
+ */
+export function eventVerifyKeysFor(c: GroupsConfig) {
+  return resolveEventVerifyKeys({
+    nodeEnv: c.NODE_ENV,
+    keys: c.EVENT_VERIFY_KEYS,
+    legacySecret: c.EVENT_SIGNING_SECRET,
+    sources: CONSUMES_FROM,
+  });
 }
 
 /** The subset of configuration the business rules need (kept small so tests can build it by hand). */
