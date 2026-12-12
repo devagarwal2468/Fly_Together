@@ -6,6 +6,24 @@ import { Email, Password } from '@ft/contracts';
 /** Development-only default so `npm run dev` works without setup. Refused in production. */
 export const DEV_EVENT_SIGNING_SECRET = 'dev-only-event-signing-secret-do-not-use-in-prod';
 
+/**
+ * Values published in the repository (`.env.example`, current and earlier versions). Anyone can
+ * read them, so production refuses them, as well as anything starting with "change-me".
+ */
+export const PUBLIC_PLACEHOLDERS: ReadonlySet<string> = new Set([
+  DEV_EVENT_SIGNING_SECRET,
+  'change-me-to-a-long-random-string-of-48-chars',
+  'change-me-admin-password',
+  'change-me-before-first-start',
+]);
+
+function isPublicPlaceholder(value: string | undefined): boolean {
+  return (
+    value !== undefined &&
+    (PUBLIC_PLACEHOLDERS.has(value) || value.trim().toLowerCase().startsWith('change-me'))
+  );
+}
+
 function isEd25519Pkcs8(pem: string): boolean {
   try {
     if (!pem.includes('BEGIN PRIVATE KEY')) return false;
@@ -56,11 +74,19 @@ export const identityConfigSchema = baseConfigSchema
           message: 'required in production',
         });
       }
-      if (c.EVENT_SIGNING_SECRET === DEV_EVENT_SIGNING_SECRET) {
+      if (isPublicPlaceholder(c.EVENT_SIGNING_SECRET)) {
         ctx.addIssue({
           code: 'custom',
           path: ['EVENT_SIGNING_SECRET'],
-          message: 'required in production (the development default is not allowed)',
+          message:
+            'required in production (the development default and the .env.example value are not allowed)',
+        });
+      }
+      if (isPublicPlaceholder(c.ADMIN_PASSWORD)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_PASSWORD'],
+          message: 'the .env.example placeholder is not allowed in production',
         });
       }
     }
