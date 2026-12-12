@@ -2,7 +2,8 @@
 
 import { resolveCity, type City } from '@ft/domain';
 import { MapPin } from 'lucide-react';
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { autoPlace, place } from '@/lib/anchored';
 import { cn } from '@/lib/cn';
 import { filterCities } from '@/lib/cities';
 
@@ -26,6 +27,8 @@ const titleCase = (s: string) => s.replace(/\b\p{L}/gu, (ch) => ch.toUpperCase()
  * Editable combobox with a listbox popup (WAI-ARIA APG, aria-autocomplete="list").
  * ↓/↑ move the active option, Enter selects, Esc closes and restores the previous value,
  * Alt+↓ opens. The selected IATA code is submitted through a hidden input named `name`.
+ * The listbox is a manual native popover: in the top layer it is never clipped by a card or
+ * dialog, and it is placed under the field (or above it when there is more room there).
  */
 export function CityCombobox({
   label,
@@ -59,6 +62,19 @@ export function CityCombobox({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const root = rootRef.current;
+    if (!open || !list || !root) return;
+    // Browsers without the Popover API still get a fixed-position list from place().
+    if (typeof list.showPopover === 'function') list.showPopover();
+    const opts = { side: 'bottom', align: 'start', offset: 8, matchWidth: true } as const;
+    place(root, list, opts);
+    return autoPlace(root, list, opts);
+  }, [open]);
 
   const text = query ?? (selected ? shortName(selected) : '');
   const matches = useMemo(() => filterCities(query ?? '', 8), [query]);
@@ -122,7 +138,7 @@ export function CityCombobox({
 
   const errorId = `${id}-error`;
   return (
-    <div className={cn('relative', className)}>
+    <div ref={rootRef} className={cn('relative', className)}>
       <label
         htmlFor={inputId}
         className={cn(
@@ -199,10 +215,12 @@ export function CityCombobox({
       </p>
       {open ? (
         <ul
+          ref={listRef}
           id={listId}
           role="listbox"
+          popover="manual"
           aria-label={`${label} suggestions`}
-          className="absolute top-full left-0 z-40 mt-2 max-h-80 w-full min-w-72 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg motion-safe:animate-rise-in"
+          className="z-40 max-h-[min(20rem,var(--ft-available-h,20rem))] min-w-72 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg motion-safe:animate-rise-in"
         >
           {matches.length === 0 ? (
             <li role="presentation" className="flex gap-3 p-3 text-sm text-gray-600">

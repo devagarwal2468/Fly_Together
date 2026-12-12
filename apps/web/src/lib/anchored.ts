@@ -87,7 +87,8 @@ export function place(anchor: Element, floating: HTMLElement, opts: PlaceOptions
  */
 export function autoPlace(anchor: Element, floating: HTMLElement, opts: PlaceOptions = {}): () => void {
   let frame = requestAnimationFrame(() => place(anchor, floating, opts));
-  const update = () => {
+  const update = (e?: Event) => {
+    if (e?.target === floating) return; // scrolling inside the popover itself
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => place(anchor, floating, opts));
   };
