@@ -7,7 +7,7 @@ Status: living document. Last updated 2026-12-12.
 - Product: travellers on the same Indian route and date pool into a **travel group**; when the group is big
   enough, an operator requests **airline group quotes**, enters them in the admin console, and members confirm.
   The MVP uses a **simulated booking commitment** — no money moves, no airline integration exists yet.
-- Honesty constraints are part of the architecture: fares are *estimates* or *admin-entered quotes*, demo data is
+- Honesty constraints are part of the architecture: fares are _estimates_ or _admin-entered quotes_, demo data is
   flagged `is_demo`, nothing claims an airline partnership.
 - Built to be deployable: database per service, stateless services, env-based config, health checks, migrations.
 
@@ -29,13 +29,13 @@ Status: living document. Last updated 2026-12-12.
              └──────────────────────────────────────────────►
 ```
 
-| Service | Owns (database) | Business capability |
-|---|---|---|
-| **identity** | `users`, `refresh_tokens`, `outbox_events` | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list |
-| **groups** | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events` | Group creation, smart matching, join/leave, status workflow, quotes, quote responses, booking requests, admin analytics read model |
-| **notifications** | `notifications`, `processed_events` | Turns domain events into per-user inbox items; email/SMS channel adapters (log-only today) |
-| **gateway** | none | Single public entry point, rate limiting, CORS, request-id propagation, blocks `/internal/*`, composes `/api/admin/overview` |
-| **web** | none | UI and BFF: session cookies, server-side calls to the gateway |
+| Service           | Owns (database)                                                                                                                     | Business capability                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **identity**      | `users`, `refresh_tokens`, `outbox_events`                                                                                          | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list                                                         |
+| **groups**        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events` | Group creation, smart matching, join/leave, status workflow, quotes, quote responses, booking requests, admin analytics read model |
+| **notifications** | `notifications`, `processed_events`                                                                                                 | Turns domain events into per-user inbox items; email/SMS channel adapters (log-only today)                                         |
+| **gateway**       | none                                                                                                                                | Single public entry point, rate limiting, CORS, request-id propagation, blocks `/internal/*`, composes `/api/admin/overview`       |
+| **web**           | none                                                                                                                                | UI and BFF: session cookies, server-side calls to the gateway                                                                      |
 
 ### Why these boundaries (and not nine services)
 
@@ -65,14 +65,14 @@ See `docs/adr/` for the decision records.
 
 ### Events (see `packages/contracts/src/events.ts`)
 
-| Event | Producer | Consumers |
-|---|---|---|
-| `user.registered` | identity | notifications (welcome) |
-| `group.created` | groups | notifications |
-| `group.member_joined` / `group.member_left` | groups | notifications |
-| `group.status_changed` | groups | notifications (all active members) |
-| `group.quote_added` | groups | notifications (all active members) |
-| `group.quote_responded` | groups | notifications |
+| Event                                       | Producer | Consumers                          |
+| ------------------------------------------- | -------- | ---------------------------------- |
+| `user.registered`                           | identity | notifications (welcome)            |
+| `group.created`                             | groups   | notifications                      |
+| `group.member_joined` / `group.member_left` | groups   | notifications                      |
+| `group.status_changed`                      | groups   | notifications (all active members) |
+| `group.quote_added`                         | groups   | notifications (all active members) |
+| `group.quote_responded`                     | groups   | notifications                      |
 
 Every payload carries `recipientUserIds`, so consumers never call back into the producer.
 
@@ -122,13 +122,13 @@ services/<name>/
 
 ## 7. Ports and configuration
 
-| Service | Port | Key env |
-|---|---|---|
-| web | 3000 | `GATEWAY_URL`, `SESSION_COOKIE_SECURE` |
-| gateway | 4000 | `IDENTITY_URL`, `GROUPS_URL`, `NOTIFICATIONS_URL`, `JWKS_URL`, `CORS_ORIGINS`, `RATE_LIMIT_*` |
-| identity | 4001 | `DATABASE_URL`, `JWT_PRIVATE_KEY`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
-| groups | 4002 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET`, `PLATFORM_FEE_PER_SEAT_PAISE`, `DEFAULT_MIN_GROUP_SIZE`, `DEFAULT_TARGET_SIZE`, `BOOKING_DEADLINE_DAYS_BEFORE`, `MATCH_TOLERANCE_DAYS` |
-| notifications | 4003 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SIGNING_SECRET` |
+| Service       | Port | Key env                                                                                                                                                                                                         |
+| ------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| web           | 3000 | `GATEWAY_URL`, `SESSION_COOKIE_SECURE`                                                                                                                                                                          |
+| gateway       | 4000 | `IDENTITY_URL`, `GROUPS_URL`, `NOTIFICATIONS_URL`, `JWKS_URL`, `CORS_ORIGINS`, `RATE_LIMIT_*`                                                                                                                   |
+| identity      | 4001 | `DATABASE_URL`, `JWT_PRIVATE_KEY`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                                                                                 |
+| groups        | 4002 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET`, `PLATFORM_FEE_PER_SEAT_PAISE`, `DEFAULT_MIN_GROUP_SIZE`, `DEFAULT_TARGET_SIZE`, `BOOKING_DEADLINE_DAYS_BEFORE`, `MATCH_TOLERANCE_DAYS` |
+| notifications | 4003 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SIGNING_SECRET`                                                                                                                                                              |
 
 Without `DATABASE_URL` (development only) each service opens an embedded PGlite database under `PGLITE_DIR/<service>`.
 Production refuses to start without `DATABASE_URL`.
@@ -136,8 +136,8 @@ Production refuses to start without `DATABASE_URL`.
 ## 8. Scaling path
 
 1. Today: one instance per service, Postgres per service (can share one server with separate databases).
-2. Horizontal: services are stateless; run N replicas behind a load balancer. Before running more than one replica of a producer,
-   the outbox relay must claim batches with a lease (`UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`) —
-   tracked as tech debt until implemented; gateway rate limiting needs a shared store (Redis) at that point.
+2. Horizontal: services are stateless; run N replicas behind a load balancer. The outbox relay claims batches with a lease
+   (`SELECT ... FOR UPDATE SKIP LOCKED` + `next_attempt_at = now + lease`), so several replicas can relay safely and a
+   crashed relay's batch is retried when its lease ends; gateway rate limiting needs a shared store (Redis) at that point.
 3. Search hot path: cache `/groups/search` per (route, date) for a few seconds; add a read replica.
 4. Events: swap HTTP push for Redis Streams/NATS JetStream behind `OutboxRelay` when consumers multiply.

@@ -114,4 +114,61 @@ describe('transactional outbox', () => {
     expect(await relay.tick()).toBe(1);
     expect(sub.received).toHaveLength(1);
   });
+
+  it('lets two relay replicas share the work without double delivery', async () => {
+    const { db, close } = await createTestDb({ outbox_events: outboxEvents });
+    closers.push(close);
+    const sub = await subscriber();
+    for (let i = 0; i < 10; i++) {
+      await enqueueEvent(db, 'identity', 'user.registered', {
+        userId: `u${i}`,
+        name: 'A',
+        recipientUserIds: [`u${i}`],
+      });
+    }
+    const opts = {
+      db,
+      subscribers: [sub.url],
+      secret: SECRET,
+      logger: silentLogger(),
+      batchSize: 3,
+    };
+    const a = new OutboxRelay(opts);
+    const b = new OutboxRelay(opts);
+    let total = 0;
+    for (let round = 0; round < 5; round++) {
+      const [x, y] = await Promise.all([a.tick(), b.tick()]);
+      total += x + y;
+    }
+    expect(total).toBe(10);
+    expect(sub.received).toHaveLength(10);
+    expect(new Set(sub.received.map((e) => (e as { id: string }).id)).size).toBe(10);
+  });
+
+  it('re-delivers an event whose claim lease expired (relay crashed mid-delivery)', async () => {
+    const { db, close } = await createTestDb({ outbox_events: outboxEvents });
+    closers.push(close);
+    const sub = await subscriber();
+    await enqueueEvent(db, 'identity', 'user.registered', {
+      userId: 'u1',
+      name: 'A',
+      recipientUserIds: ['u1'],
+    });
+    let now = new Date();
+    const relay = new OutboxRelay({
+      db,
+      subscribers: [sub.url],
+      secret: SECRET,
+      logger: silentLogger(),
+      clock: () => now,
+      leaseMs: 30_000,
+    });
+    const claimed = await relay.claimBatch();
+    expect(claimed).toHaveLength(1);
+    // Crash: claimed but never delivered. Before the lease expires nobody else may take it.
+    expect(await relay.claimBatch()).toHaveLength(0);
+    now = new Date(now.getTime() + 31_000);
+    expect(await relay.tick()).toBe(1);
+    expect(sub.received).toHaveLength(1);
+  });
 });

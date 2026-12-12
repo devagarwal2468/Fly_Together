@@ -3,6 +3,7 @@
 Date: 2026-12-12 · Status: accepted
 
 ## Decision
+
 - Identity signs 15-minute access tokens with Ed25519 (`alg: EdDSA`, `typ: at+jwt`, `iss`, `aud`, `kid`).
   Verifiers pin the algorithm and check issuer/audience (RFC 8725). Other services fetch the public key from
   identity's JWKS, so only identity can mint tokens and keys can rotate by `kid`.

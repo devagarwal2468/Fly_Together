@@ -9,7 +9,7 @@ import {
   index,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { DomainEvent, type EventType, type PayloadOf } from '@ft/contracts';
 import type { Database, Executor } from './db';
 import type { Logger } from './logger';
@@ -65,6 +65,8 @@ export interface OutboxRelayOptions {
   intervalMs?: number;
   maxAttempts?: number;
   timeoutMs?: number;
+  /** How long a claimed batch stays invisible to other relays. Default 30s. */
+  leaseMs?: number;
   clock?: () => Date;
 }
 
@@ -106,21 +108,47 @@ export class OutboxRelay {
     }
   }
 
+  /**
+   * Claims a batch with a lease: rows are locked with FOR UPDATE SKIP LOCKED and their
+   * next_attempt_at pushed past the lease, so concurrent relay replicas never take the same
+   * event, and an event claimed by a relay that crashed becomes visible again when the lease ends.
+   */
+  async claimBatch(): Promise<Array<typeof outboxEvents.$inferSelect>> {
+    const now = this.clock();
+    const leaseUntil = new Date(now.getTime() + (this.o.leaseMs ?? 30_000));
+    return this.o.db.transaction(async (tx) => {
+      const due = await tx
+        .select({ id: outboxEvents.id })
+        .from(outboxEvents)
+        .where(
+          and(
+            isNull(outboxEvents.publishedAt),
+            isNull(outboxEvents.deadAt),
+            lte(outboxEvents.nextAttemptAt, now),
+          ),
+        )
+        .orderBy(asc(outboxEvents.occurredAt))
+        .limit(this.o.batchSize ?? 50)
+        .for('update', { skipLocked: true });
+      if (due.length === 0) return [];
+      const rows = await tx
+        .update(outboxEvents)
+        .set({ nextAttemptAt: leaseUntil })
+        .where(
+          inArray(
+            outboxEvents.id,
+            due.map((d) => d.id),
+          ),
+        )
+        .returning();
+      return rows.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
+    });
+  }
+
   /** Delivers one batch; returns the number of events published. */
   async tick(): Promise<number> {
     const now = this.clock();
-    const batch = await this.o.db
-      .select()
-      .from(outboxEvents)
-      .where(
-        and(
-          isNull(outboxEvents.publishedAt),
-          isNull(outboxEvents.deadAt),
-          lte(outboxEvents.nextAttemptAt, now),
-        ),
-      )
-      .orderBy(asc(outboxEvents.occurredAt))
-      .limit(this.o.batchSize ?? 50);
+    const batch = await this.claimBatch();
 
     let published = 0;
     for (const row of batch) {
