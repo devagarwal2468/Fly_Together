@@ -5,6 +5,7 @@ import { createTestDb } from '@ft/platform/testing';
 import { rowsOf, type Database } from '@ft/platform';
 import * as schema from '../../src/db/schema';
 import { MIGRATIONS_FOLDER } from '../../src/db/migrations';
+import { sqlState } from '../../src/db/pg-errors';
 
 let db: Database;
 let close: () => Promise<void>;
@@ -33,16 +34,6 @@ async function insertGroup(overrides: Partial<typeof schema.travelGroups.$inferI
     })
     .returning();
   return g!;
-}
-
-/** drizzle wraps driver errors; the SQLSTATE lives on the cause. */
-function sqlState(err: unknown): string | undefined {
-  let e = err as { code?: string; cause?: unknown } | undefined;
-  while (e) {
-    if (typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) return e.code;
-    e = e.cause as typeof e;
-  }
-  return undefined;
 }
 
 describe('groups schema (real migrations)', () => {
