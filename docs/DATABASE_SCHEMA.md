@@ -191,28 +191,29 @@ erDiagram
 
 ### 3.1 `travel_groups`
 
-| Column                            | Type         | Null | Default             | Notes                           |
-| --------------------------------- | ------------ | ---- | ------------------- | ------------------------------- |
-| `id`                              | uuid         | no   | `gen_random_uuid()` | PK                              |
-| `title`                           | varchar(80)  | no   |                     |                                 |
-| `origin_code`, `destination_code` | varchar(3)   | no   |                     | IATA                            |
-| `travel_date`                     | date         | no   |                     |                                 |
-| `return_date`                     | date         | yes  |                     |                                 |
-| `preferred_airline`               | varchar(60)  | yes  |                     |                                 |
-| `min_group_size`                  | integer      | no   |                     |                                 |
-| `target_size`                     | integer      | no   |                     |                                 |
-| `seats_taken`                     | integer      | no   | `0`                 | seats held by ACTIVE members    |
-| `member_count`                    | integer      | no   | `0`                 | ACTIVE members                  |
-| `estimated_individual_fare`       | integer      | yes  |                     | paise per seat, estimate        |
-| `individual_fare_basis`           | varchar(200) | yes  |                     | added in `0001`                 |
-| `individual_fare_observed_at`     | date         | yes  |                     | added in `0001`                 |
-| `target_group_fare`               | integer      | yes  |                     | paise per seat, target estimate |
-| `booking_deadline`                | timestamptz  | no   |                     |                                 |
-| `status`                          | text         | no   | `'GATHERING'`       |                                 |
-| `is_demo`                         | boolean      | no   | `false`             |                                 |
-| `created_by`                      | uuid         | no   |                     | identity user id (no FK)        |
-| `version`                         | integer      | no   | `1`                 | incremented on every update     |
-| `created_at`, `updated_at`        | timestamptz  | no   | `now()`             | `updated_at` maintained by code |
+| Column                            | Type         | Null | Default             | Notes                                                                                                 |
+| --------------------------------- | ------------ | ---- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                              | uuid         | no   | `gen_random_uuid()` | PK                                                                                                    |
+| `title`                           | varchar(80)  | no   |                     |                                                                                                       |
+| `origin_code`, `destination_code` | varchar(3)   | no   |                     | IATA                                                                                                  |
+| `travel_date`                     | date         | no   |                     |                                                                                                       |
+| `return_date`                     | date         | yes  |                     |                                                                                                       |
+| `preferred_airline`               | varchar(60)  | yes  |                     |                                                                                                       |
+| `min_group_size`                  | integer      | no   |                     |                                                                                                       |
+| `target_size`                     | integer      | no   |                     |                                                                                                       |
+| `seats_taken`                     | integer      | no   | `0`                 | seats held by ACTIVE members                                                                          |
+| `member_count`                    | integer      | no   | `0`                 | ACTIVE members                                                                                        |
+| `estimated_individual_fare`       | integer      | yes  |                     | paise per seat, estimate                                                                              |
+| `individual_fare_basis`           | varchar(200) | yes  |                     | added in `0001`                                                                                       |
+| `individual_fare_observed_at`     | date         | yes  |                     | added in `0001`                                                                                       |
+| `target_group_fare`               | integer      | yes  |                     | paise per seat, target estimate                                                                       |
+| `booking_deadline`                | timestamptz  | no   |                     |                                                                                                       |
+| `status`                          | text         | no   | `'GATHERING'`       |                                                                                                       |
+| `is_demo`                         | boolean      | no   | `false`             |                                                                                                       |
+| `min_reached_at`                  | timestamptz  | yes  |                     | `0003`; first arrival at `MIN_REACHED` (backfilled from history); later automatic flips emit no event |
+| `created_by`                      | uuid         | no   |                     | identity user id (no FK)                                                                              |
+| `version`                         | integer      | no   | `1`                 | incremented on every update                                                                           |
+| `created_at`, `updated_at`        | timestamptz  | no   | `now()`             | `updated_at` maintained by code                                                                       |
 
 Checks:
 

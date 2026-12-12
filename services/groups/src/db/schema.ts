@@ -56,6 +56,8 @@ export const travelGroups = pgTable(
     bookingDeadline: timestamp('booking_deadline', { withTimezone: true }).notNull(),
     status: text('status').notNull().default('GATHERING'),
     isDemo: boolean('is_demo').notNull().default(false),
+    /** First time the group reached its minimum; later automatic flips are silent (F7). */
+    minReachedAt: timestamp('min_reached_at', { withTimezone: true }),
     createdBy: uuid('created_by').notNull(),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),

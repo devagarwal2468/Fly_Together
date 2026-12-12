@@ -9,6 +9,7 @@ import {
 import type { GroupDto, JoinGroupInput } from '@ft/contracts';
 import { isUniqueViolation } from '../db/pg-errors';
 import type { GroupRow } from '../db/schema';
+import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { routeCode, toGroupDto } from './mappers';
 import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
@@ -56,6 +57,7 @@ export class MembershipService {
         now,
       });
       if (!verdict.ok) throw joinRefusal(verdict.reason);
+      await this.assertCooldownOver(r, groupId, actor.userId, now);
       assertSeatsAllowed(input.seats, current.targetSize, this.ctx.rules);
       // Takes the per-user advisory lock; the group row is locked later by takeSeats.
       await assertCanTakeAnotherGroup(r, actor.userId, this.ctx.rules);
@@ -106,6 +108,24 @@ export class MembershipService {
         activeQuote: (await r.quotes.findActive(groupId)) ?? null,
       });
     });
+  }
+
+  /** Anti-flapping (F7): no rejoining the same group for REJOIN_COOLDOWN_HOURS after leaving. */
+  private async assertCooldownOver(
+    r: Repositories,
+    groupId: string,
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    const hours = this.ctx.rules.rejoinCooldownHours;
+    if (hours <= 0) return;
+    const leftAt = await r.members.lastLeftAt(groupId, userId);
+    if (leftAt && now.getTime() - leftAt.getTime() < hours * 3_600_000) {
+      throw new BusinessRuleError(
+        'REJOIN_COOLDOWN',
+        `You left this group recently; you can join it again ${hours} hours after leaving`,
+      );
+    }
   }
 
   async leave(groupId: string, actor: Actor): Promise<GroupDto> {

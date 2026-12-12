@@ -23,7 +23,18 @@ describe('groups config', () => {
       MAX_ACTIVE_GROUPS_PER_USER: 3,
       MAX_SEATS_PER_MEMBER: 6,
       MAX_MEMBER_SHARE_BPS: 2500,
+      REJOIN_COOLDOWN_HOURS: 24,
     });
+  });
+
+  it('maps REJOIN_COOLDOWN_HOURS into the rules (0 allowed, at most 30 days)', () => {
+    expect(
+      rulesFromConfig(loadGroupsConfig({ ...base, REJOIN_COOLDOWN_HOURS: '0' })),
+    ).toMatchObject({ rejoinCooldownHours: 0 });
+    expect(DEFAULT_RULES.rejoinCooldownHours).toBe(24);
+    expect(() => loadGroupsConfig({ ...base, REJOIN_COOLDOWN_HOURS: '721' })).toThrow(
+      /REJOIN_COOLDOWN_HOURS/,
+    );
   });
 
   it('maps the anti-squatting limits into the rules and bounds them', () => {

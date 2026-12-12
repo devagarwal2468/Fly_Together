@@ -12,14 +12,29 @@ export async function recipients(
   return [...new Set([...(await r.members.activeUserIds(groupId)), ...extra])];
 }
 
-/** Moves the group to `to`, writes history and a group.status_changed event in the caller's transaction. */
+/**
+ * Moves the group to `to` and writes history in the caller's transaction. Unless `silent`, also
+ * writes a group.status_changed event. The first arrival at MIN_REACHED is stamped in
+ * min_reached_at.
+ */
 export async function changeStatus(
   r: Repositories,
   grp: GroupRow,
   to: GroupStatus,
-  o: { note: string | null; changedBy: string | null; now: Date; recipientUserIds: string[] },
+  o: {
+    note: string | null;
+    changedBy: string | null;
+    now: Date;
+    recipientUserIds: string[];
+    silent?: boolean;
+  },
 ): Promise<GroupRow> {
-  const updated = await r.groups.update(grp.id, { status: to }, o.now);
+  const firstMinimum = to === 'MIN_REACHED' && grp.minReachedAt == null;
+  const updated = await r.groups.update(
+    grp.id,
+    firstMinimum ? { status: to, minReachedAt: o.now } : { status: to },
+    o.now,
+  );
   await r.history.insert({
     groupId: grp.id,
     fromStatus: grp.status,
@@ -28,6 +43,7 @@ export async function changeStatus(
     changedBy: o.changedBy,
     changedAt: o.now,
   });
+  if (o.silent) return updated;
   await r.events.publish('group.status_changed', {
     groupId: grp.id,
     route: routeCode(grp),
@@ -39,7 +55,11 @@ export async function changeStatus(
   return updated;
 }
 
-/** Applies the automatic GATHERING ⇄ MIN_REACHED rule after seats changed. */
+/**
+ * Applies the automatic GATHERING ⇄ MIN_REACHED rule after seats changed. Only the group's first
+ * arrival at MIN_REACHED is announced to members; later automatic flips are recorded in history
+ * but emit no event, so join/leave loops cannot spam everyone (security review F7).
+ */
 export async function applyHeadcountRule(
   r: Repositories,
   grp: GroupRow,
@@ -55,10 +75,12 @@ export async function applyHeadcountRule(
     next === 'MIN_REACHED'
       ? 'Automatic: minimum group size reached'
       : 'Automatic: below the minimum group size again';
+  const announce = next === 'MIN_REACHED' && grp.minReachedAt == null;
   return changeStatus(r, grp, next, {
     note,
     changedBy: o.changedBy,
     now: o.now,
-    recipientUserIds: await recipients(r, grp.id, ...(o.extraRecipients ?? [])),
+    recipientUserIds: announce ? await recipients(r, grp.id, ...(o.extraRecipients ?? [])) : [],
+    silent: !announce,
   });
 }

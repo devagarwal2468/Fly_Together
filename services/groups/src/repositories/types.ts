@@ -4,7 +4,7 @@ import type { BookingRow, GroupRow, HistoryRow, MemberRow, QuoteRow } from '../d
 
 export type NewGroup = Omit<
   GroupRow,
-  'id' | 'version' | 'updatedAt' | 'seatsTaken' | 'memberCount' | 'isDemo'
+  'id' | 'version' | 'updatedAt' | 'seatsTaken' | 'memberCount' | 'isDemo' | 'minReachedAt'
 > & { seatsTaken: number; memberCount: number; isDemo?: boolean };
 
 export type GroupPatch = Partial<
@@ -20,6 +20,7 @@ export type GroupPatch = Partial<
     | 'bookingDeadline'
     | 'isDemo'
     | 'status'
+    | 'minReachedAt'
   >
 >;
 
@@ -89,6 +90,8 @@ export interface MemberRepository {
   lockUser(userId: string): Promise<void>;
   activeUserIds(groupId: string): Promise<string[]>;
   markLeft(id: string, now: Date): Promise<MemberRow | undefined>;
+  /** When the user last LEFT this group (undefined if never). */
+  lastLeftAt(groupId: string, userId: string): Promise<Date | undefined>;
   markDropped(ids: readonly string[], now: Date): Promise<MemberRow[]>;
   setDecision(id: string, decision: 'CONFIRM' | 'REJECT' | null, now: Date | null): Promise<void>;
   resetDecisions(groupId: string): Promise<void>;

@@ -461,10 +461,14 @@ Body `JoinGroupInput`: `seats` (1–9, required), `shareNameWithGroup` (boolean,
 
 **200** (not 201) `GroupDto` with `myMembership` and `activeQuote`. Seats are taken with one conditional `UPDATE`, so
 concurrent joins cannot overbook. May move the group `GATHERING → MIN_REACHED` automatically. Emits
-`group.member_joined` (and `group.status_changed` if the status moved).
+`group.member_joined`. `group.status_changed` is emitted only for the group's **first** arrival at `MIN_REACHED`
+(stamped in `travel_groups.min_reached_at`); later automatic `GATHERING ⇄ MIN_REACHED` flips are written to the status
+history without an event, so join/leave loops cannot notify every member (security review F7). Admin-made transitions
+always emit. A user who left this group cannot join it again for `REJOIN_COOLDOWN_HOURS` (default 24).
 
 Errors: `404`; `409 ALREADY_MEMBER`; `422 GROUP_CLOSED` (status not joinable), `422 DEADLINE_PASSED`, `422 GROUP_FULL`;
-`422 TOO_MANY_SEATS`; `422 TOO_MANY_ACTIVE_GROUPS`; idempotency errors.
+`422 TOO_MANY_SEATS`; `422 TOO_MANY_ACTIVE_GROUPS`; `422 REJOIN_COOLDOWN` (left this group less than
+`REJOIN_COOLDOWN_HOURS` ago); idempotency errors.
 
 Anti-squatting limits (security review F6; they apply to the creator at `POST /groups` too):
 
@@ -485,7 +489,8 @@ deposit are needed before launch.
 ### 4.8 `POST /api/groups/{id}/leave`: signed-in (`group:leave`)
 
 No body. **200** `GroupDto` with `myMembership: null`. Releases the seats, cancels the member's `CONFIRMED` booking
-requests (simulated commitments released), may move `MIN_REACHED → GATHERING`. Emits `group.member_left`.
+requests (simulated commitments released), may move `MIN_REACHED → GATHERING` (silently: history only, no
+`group.status_changed`). Emits `group.member_left`. The member may rejoin this group after `REJOIN_COOLDOWN_HOURS`.
 
 Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED` or `CANCELLED`, or the member holds a
 request an admin already marked `BOOKED`; nothing changes).
@@ -574,7 +579,8 @@ Allowed manual transitions (`packages/domain/src/group-status.ts`):
 
 Side effects: → `REQUESTING_QUOTES` supersedes the active quote, resets decisions and cancels its confirmations;
 → `CANCELLED` cancels all confirmed requests; → `BOOKING_CONFIRMED` marks confirmed requests `BOOKED` (requests an admin
-already booked stay `BOOKED` and their members are kept) and marks every other active member `DROPPED` (seats released). Emits `group.status_changed`.
+already booked stay `BOOKED` and their members are kept) and marks every other active member `DROPPED` (seats
+released). Emits `group.status_changed`.
 
 **200** `GroupDto` (with `activeQuote`). Errors: `404`; `422 INVALID_TRANSITION`; `422 MIN_NOT_REACHED`;
 `422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION` without a quote); `422 NO_CONFIRMED_PASSENGERS`
@@ -685,16 +691,16 @@ consumer endpoint. In groups the endpoint is mounted only when `eventSigningSecr
 
 Common group payload fields: `groupId`, `route` (e.g. `"BLR → DEL"`), `recipientUserIds: string[]`.
 
-| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                             |
-| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                             |
-| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: anonymise members, drop unbooked passenger names; notifications: delete the user's inbox |
-| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                    |
-| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                  |
-| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                    |
-| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`                                |
-| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                   |
-| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                |
+| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                                                                            |
+| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                                                                            |
+| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: anonymise members, drop unbooked passenger names; notifications: delete the user's inbox                                                |
+| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                                                                   |
+| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                                                                 |
+| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                                                                   |
+| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`. Emitted for admin transitions and for the first automatic `MIN_REACHED` only |
+| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                                                                  |
+| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                                                               |
 
 > **Note:** for `member_joined`, `member_left` and `quote_responded` the producer fills `recipientUserIds` with all active
 > members, but notifications ignores it and notifies only `userId`. Either the field or the consumer is out of step.

@@ -233,6 +233,15 @@ export function memberRepository(db: Executor): MemberRepository {
         .returning();
       return rows[0];
     },
+    async lastLeftAt(groupId, userId) {
+      const [row] = await db
+        .select({ leftAt: m.leftAt })
+        .from(m)
+        .where(and(eq(m.groupId, groupId), eq(m.userId, userId), eq(m.status, 'LEFT')))
+        .orderBy(desc(m.leftAt))
+        .limit(1);
+      return row?.leftAt ?? undefined;
+    },
     async markDropped(ids, now) {
       if (ids.length === 0) return [];
       return db

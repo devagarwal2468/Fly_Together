@@ -63,6 +63,7 @@ Docker (build context = repository root):
 | `MATCH_TOLERANCE_DAYS`         | `0`                | Used by search when `toleranceDays` is not given.                                       |
 | `MAX_ACTIVE_GROUPS_PER_USER`   | `3`                | Open groups (not booked/cancelled) one user may be in, creating included. 1–100.        |
 | `MAX_SEATS_PER_MEMBER`         | `6`                | Seats one member may hold in one group, creator included. 1–9.                          |
+| `REJOIN_COOLDOWN_HOURS`        | `24`               | After leaving, the same group cannot be joined again for this long (0 disables). 0–720. |
 | `MAX_MEMBER_SHARE_BPS`         | `2500`             | Share of `targetSize` one member may hold (25%), never capped below 2 seats.            |
 | `MIGRATIONS_DIR`               | `./drizzle`        | Override only if migrations live elsewhere.                                             |
 
@@ -114,6 +115,8 @@ Admin (role permissions from `@ft/domain`):
 `group.created`, `group.member_joined`, `group.member_left`, `group.status_changed`,
 `group.quote_added`, `group.quote_responded`, written in the same transaction as the change.
 `recipientUserIds` = active members (plus the leaver, or members dropped at booking).
+Automatic `GATHERING ⇄ MIN_REACHED` changes emit `group.status_changed` only the first time the
+group reaches its minimum (`min_reached_at`); later automatic flips are recorded in history only.
 
 ## Tests
 
