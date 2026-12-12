@@ -190,6 +190,21 @@ describe('leave', () => {
   });
 });
 
+describe('leave a cancelled group', () => {
+  it('answers 422 GROUP_CLOSED with a message about the cancellation', async () => {
+    const asha = user();
+    const g = await t.services.groups.createGroup(createInput({ seats: 1 }), asha);
+    await t.db
+      .update(schema.travelGroups)
+      .set({ status: 'CANCELLED' })
+      .where(eq(schema.travelGroups.id, g.id));
+    const e = await errorOf(t.services.membership.leave(g.id, asha));
+    expect(e).toMatchObject({ statusCode: 422, reason: 'GROUP_CLOSED' });
+    expect(e.message).toMatch(/cancelled/i);
+    expect(e.message).not.toMatch(/booking is confirmed/i);
+  });
+});
+
 describe('myGroups', () => {
   it('lists active memberships with the fare for my seats', async () => {
     const asha = user();

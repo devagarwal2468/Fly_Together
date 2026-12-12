@@ -27,6 +27,7 @@ const JOIN_MESSAGES: Record<JoinRefusal, string> = {
 const LEAVE_MESSAGES: Record<LeaveRefusal, string> = {
   NOT_A_MEMBER: 'You are not a member of this group',
   BOOKING_LOCKED: 'The booking is confirmed; seats can no longer be released here',
+  GROUP_CLOSED: 'This group was cancelled; there is nothing to leave',
 };
 
 function joinRefusal(reason: JoinRefusal): Error {

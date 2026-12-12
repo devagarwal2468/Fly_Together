@@ -3,7 +3,7 @@ import { isOpenForJoining, isOpenForLeaving, type GroupStatus } from './group-st
 
 export type JoinRefusal =
   'ALREADY_MEMBER' | 'GROUP_FULL' | 'DEADLINE_PASSED' | 'GROUP_CLOSED' | 'INVALID_SEATS';
-export type LeaveRefusal = 'NOT_A_MEMBER' | 'BOOKING_LOCKED';
+export type LeaveRefusal = 'NOT_A_MEMBER' | 'BOOKING_LOCKED' | 'GROUP_CLOSED';
 export type Eligibility<R extends string> = { ok: true } | { ok: false; reason: R };
 
 export interface JoinCheckInput {
@@ -33,6 +33,7 @@ export function checkLeaveEligibility(i: {
 }): Eligibility<LeaveRefusal> {
   if (!i.isMember) return { ok: false, reason: 'NOT_A_MEMBER' };
   if (i.hasBookedRequest) return { ok: false, reason: 'BOOKING_LOCKED' };
+  if (i.status === 'CANCELLED') return { ok: false, reason: 'GROUP_CLOSED' };
   if (!isOpenForLeaving(i.status)) return { ok: false, reason: 'BOOKING_LOCKED' };
   return { ok: true };
 }

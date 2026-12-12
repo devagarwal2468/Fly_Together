@@ -494,10 +494,9 @@ No body. **200** `GroupDto` with `myMembership: null`. Releases the seats, cance
 requests (simulated commitments released), may move `MIN_REACHED → GATHERING` (silently: history only, no
 `group.status_changed`). Emits `group.member_left`. The member may rejoin this group after `REJOIN_COOLDOWN_HOURS`.
 
-Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED` or `CANCELLED`, or the member holds a
-request an admin already marked `BOOKED`; nothing changes).
-
-> **Note:** for a `CANCELLED` group the message still says "The booking is confirmed…", which is wrong for that case.
+Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED`, or the member holds a request an
+admin already marked `BOOKED`; nothing changes); `422 GROUP_CLOSED` (the group was cancelled: "This group was cancelled;
+there is nothing to leave").
 
 ### 4.9 `POST /api/groups/{id}/quote-response`: signed-in (`quote:respond`), Idempotency-Key supported
 
