@@ -82,6 +82,9 @@ function statusChanged(e: EventOf<'group.status_changed'>): InboxItem[] {
  */
 export function notificationsFor(event: DomainEvent): InboxItem[] {
   switch (event.type) {
+    case 'user.erased':
+      // Handled by NotificationService (deletes the inbox); produces no new items.
+      return [];
     case 'user.registered': {
       const p = event.payload;
       return [

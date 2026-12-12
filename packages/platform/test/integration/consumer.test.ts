@@ -1,9 +1,9 @@
 import { describe, expect, it, afterEach } from 'vitest';
-import { createHttpServer } from '../src/http';
-import { registerEventConsumer } from '../src/consumer';
-import { processedEvents } from '../src/outbox';
-import { signPayload } from '../src/signing';
-import { createTestDb, silentLogger } from '../src/testing';
+import { createHttpServer } from '../../src/http';
+import { registerEventConsumer } from '../../src/consumer';
+import { processedEvents } from '../../src/outbox';
+import { signPayload } from '../../src/signing';
+import { createTestDb, silentLogger } from '../../src/testing';
 
 const SECRET = 'y'.repeat(32);
 const closers: Array<() => Promise<unknown>> = [];
