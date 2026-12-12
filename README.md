@@ -10,6 +10,8 @@ members review an itemised quote and confirm with their names exactly as on gove
 > _estimates_ (with their stated basis) or _admin-entered quotes_; bookings are **simulated commitments**; demo
 > data is flagged as demo. Group discounts are **not guaranteed**: our own research found no Indian airline that
 > publicly promises cheaper group fares (see [market research](docs/research/01-market-and-competitors.md)).
+>
+> Current state, test results, open risks and what the owner must provide: **[PROGRESS.md](PROGRESS.md)**.
 
 ## What's inside
 

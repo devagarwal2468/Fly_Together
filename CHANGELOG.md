@@ -25,6 +25,22 @@ versioning: [SemVer](https://semver.org/).
 - Demo seed script, k6 load and concurrency tests, cross-service system test, GitHub Actions CI/CD, Docker
   Compose stack, documentation set.
 
+### Changed
+
+- Web UI uses native `<dialog>`, Popover API and a small toast stack instead of Radix: 32–40 KB less gzipped JS per
+  public page. A popover polyfill loads only on browsers without the API (e.g. Safari < 17 on older iPhones).
+- Quote reads never write: expired quotes are filtered by `valid_until` and an hourly job records `EXPIRED`
+  (public search throughput 380 → 916 req/s in the same test conditions).
+- Seat caps per member (6, at most 25% of a group) and at most 3 open groups per user; 24 h rejoin cooldown.
+
+### Fixed
+
+- The web BFF forwards the visitor's IP, so gateway rate limits and the identity login throttle are per visitor
+  instead of shared by the whole site.
+- Account erasure keeps seats already ticketed with the airline and never makes an erased user an event recipient.
+- Members can no longer change or leave a BOOKED request (`BOOKING_LOCKED`).
+
 ### Security
 
-- Fixes from the 2026-12-12 internal security review: see `docs/security/`.
+- Fixes from the 2026-12-12 internal security review: see the fix-status table in
+  `docs/security/SECURITY_REVIEW_2026-12-12.md` (11 fixed, 4 partly fixed with the remaining work listed).

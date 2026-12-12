@@ -71,6 +71,16 @@ Results measured on 2026-12-12 on the development machine (single host, Node 20,
 | 60 users join one 40-seat group simultaneously | exactly 40 seats taken, 39 joins + creator, 21 clean 409/422 refusals |
 | Same test with the default gateway limits      | 429 `RATE_LIMITED` after 300 req/min from one IP — the limiter works  |
 
+Re-run later on 2026-12-12 after the security and performance merges (seat caps, active quote on list pages, other
+desktop programs using about 3 CPU cores at the same time, so not directly comparable with the first table):
+
+| Scenario                                                         | Result                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------- |
+| Search + featured, no think time, with read-path quote UPDATE    | 380 req/s, p95 132 ms, 0 errors                   |
+| Same, after making quote reads write-free (commit `1babf04`)     | 916 req/s, 0 errors in 73,296 requests, p95 52 ms |
+| 60 users join one 40-seat group                                  | 40/40 seats, never oversold, 61/61 checks         |
+| Web JS per public page (production build, gzip, HTML-referenced) | 185–197 KB (was 218–232 KB before removing Radix) |
+
 These numbers describe one laptop-class machine, not production capacity.
 
 ## What the tests do **not** prove yet
