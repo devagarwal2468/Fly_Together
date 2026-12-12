@@ -17,4 +17,6 @@ jobs:
     uses: ./.github/workflows/_deploy.yml
     with:
       environment: development
+      # Build the commit CI tested, not whatever the branch points to now.
+      ref: ${{ github.event.workflow_run.head_sha }}
     secrets: inherit
