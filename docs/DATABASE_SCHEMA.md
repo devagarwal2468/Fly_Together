@@ -12,11 +12,11 @@ Where the code is ambiguous or inconsistent, this document says so in a **Note**
 
 ### 1.1 Database per service
 
-| Service       | Database        | Tables                                                                                                                                                  | Migrations                                                                             |
-| ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| identity      | `identity`      | `users`, `refresh_tokens`, `consents`, `login_throttle`, `outbox_events`                                                                                | `0000_init`, `0001_consents_append_only` (hand-written trigger), `0002_login_throttle` |
-| groups        | `groups`        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events`, `processed_events` | `0000_init`, `0001_quote_terms_and_passenger_names`, `0002_processed_events`           |
-| notifications | `notifications` | `notifications`, `processed_events`                                                                                                                     | `0000_init`                                                                            |
+| Service       | Database        | Tables                                                                                                                                                                                   | Migrations                                                                                                                                       |
+| ------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| identity      | `identity`      | `users`, `refresh_tokens`, `consents`, `login_throttle`, `outbox_events`                                                                                                                 | `0000_init`, `0001_consents_append_only` (hand-written trigger), `0002_login_throttle`                                                           |
+| groups        | `groups`        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `erased_users`, `user_consents`, `outbox_events`, `processed_events` | `0000_init`, `0001_quote_terms_and_passenger_names`, `0002_processed_events` … `0005`, `0006_processed_events_purge_index`, `0007_user_consents` |
+| notifications | `notifications` | `notifications`, `processed_events`                                                                                                                                                      | `0000_init`, `0001_processed_events_purge_index`                                                                                                 |
 
 - Each service connects only to its own database (`DATABASE_URL`). `docker-compose.yml` runs one Postgres 16 server, and
   `infra/postgres/init-databases.sh` creates the three databases on first start.
@@ -145,7 +145,10 @@ Index: `login_throttle_updated_at_idx (updated_at)`.
 | `last_error`      | text        | yes  |         | truncated to 500 chars                        |
 | `dead_at`         | timestamptz | yes  |         | dead letter after 15 attempts                 |
 
-Index: `outbox_pending_idx (published_at, next_attempt_at)`.
+Index: `outbox_pending_idx (published_at, next_attempt_at)`. Retention (§8): published rows 7 days, dead letters 30 days
+(`DEAD_LETTER_RETENTION_DAYS`, deleted with a warning that lists them). The hourly dead-letter delete filters on
+`dead_at` without an index of its own; dead letters are rare and the table is kept small by the published-row purge, so
+a scan is acceptable at this size (add a partial index on `dead_at` if the table grows).
 
 ### 2.5 ER diagram
 
@@ -390,6 +393,21 @@ A request whose token subject is in this table is refused with `401`. Joins and 
 their transaction after taking the per-user advisory lock (`pg_advisory_xact_lock(hashtext('user:<id>'))`), which the
 erasure handler takes too.
 
+### 3.7a `user_consents`
+
+Added in `0007`. Consent state mirrored from identity by `user.consent_withdrawn` / `user.consent_granted` (F8d).
+
+| Column       | Type        | Null | Default | Notes                                                                        |
+| ------------ | ----------- | ---- | ------- | ---------------------------------------------------------------------------- |
+| `user_id`    | uuid        | no   |         | PK part; identity user id (no FK)                                            |
+| `purpose`    | varchar(40) | no   |         | PK part; e.g. `group-booking-data-sharing`                                   |
+| `granted`    | boolean     | no   |         | latest known state                                                           |
+| `version`    | integer     | no   |         | identity's change counter; a change is applied only if its version is higher |
+| `updated_at` | timestamptz | no   | `now()` |                                                                              |
+
+No row means the consent given at registration still holds. Quote confirmations read it after the per-user advisory
+lock, which the event handler also takes, so a confirmation and a withdrawal for the same user never interleave.
+
 ### 3.8 `outbox_events` and `processed_events`
 
 `outbox_events`: same as identity (§2.4), `source = 'groups'`.
@@ -401,6 +419,9 @@ erasure handler takes too.
 | `event_id`     | uuid        | no   |         | PK; inserted in the same transaction as the handler (exactly-once processing) |
 | `type`         | varchar(80) | no   |         |                                                                               |
 | `processed_at` | timestamptz | no   | `now()` |                                                                               |
+
+Index: `processed_events_processed_at_idx (processed_at)` (migration `0006`; notifications `0001`) for the hourly purge
+of rows older than `PROCESSED_EVENTS_RETENTION_DAYS` (default 35, §8).
 
 ### 3.9 ER diagram
 
@@ -622,8 +643,13 @@ What the repository contains today:
 
 - Published `outbox_events` rows are deleted by the running `OutboxRelay` (hourly) once they were published more than
   `retentionDays` ago (default 7; identity reads `OUTBOX_RETENTION_DAYS`, groups uses the default). Pending and
-  dead-lettered rows are kept. `groups.idempotency_keys` rows are deleted after 48 h (hourly job). No cleanup exists for
-  `processed_events`; it grows without bound.
+  dead-lettered rows are deleted `DEAD_LETTER_RETENTION_DAYS` (default 30) after they died, each run first logging a
+  warning with the count, ids, types and attempts. `groups.idempotency_keys` rows are deleted after 48 h (hourly job).
+  `processed_events` rows (groups, notifications) are deleted after `PROCESSED_EVENTS_RETENTION_DAYS` (default 35,
+  hourly). That must stay longer than any redelivery: automatic retries end ~69 min after the first attempt, and an
+  operator can re-send an event only while it is still in the producer's outbox (≤ 30 days as a dead letter, ≤ 7 days
+  once published). Re-driving a dead letter after the consumers' dedupe rows are gone would apply it twice; consent
+  events are safe even then (versioned).
 - `docker-compose.yml` stores Postgres data in the `pgdata` volume. It has no backup configuration.
 - No backup, WAL-archiving or PITR configuration exists in the repo. The only guidance is in
   `docs/research/03-architecture-and-security.md`: managed Postgres in an Indian region with continuous WAL archiving and

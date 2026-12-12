@@ -43,10 +43,50 @@ Generate secrets once per environment and store them in the platform's secret ma
 
 ```bash
 openssl genpkey -algorithm ed25519            # JWT_PRIVATE_KEY (identity only)
-openssl rand -base64 48                       # EVENT_SIGNING_SECRET (identity, groups, notifications)
+openssl rand -hex 32                          # IDENTITY_EVENT_SECRET (identity's event key)
+openssl rand -hex 32                          # GROUPS_EVENT_SECRET (groups' event key; must differ)
 ```
 
 Rotate `JWT_PRIVATE_KEY` by deploying a new key: verifiers fetch identity's JWKS and pick keys by `kid`.
+
+### Event keys (security review F9)
+
+Each producer has its own HMAC key; each consumer holds only the keys of the producers it reads from:
+
+| Service       | `EVENT_SIGNING_SECRET` | `EVENT_VERIFY_KEYS`                              |
+| ------------- | ---------------------- | ------------------------------------------------ |
+| identity      | identity's key         | — (consumes nothing)                             |
+| groups        | groups' key            | `identity:<identity's key>`                      |
+| notifications | — (produces nothing)   | `identity:<identity's key>,groups:<groups' key>` |
+| gateway       | —                      | —                                                |
+
+Production refuses to start when a consumer lacks a key for a producer it reads from, when a key starts with
+`change-me` or `dev-only`, when two producers share a key, or when a service's own key is listed as another
+producer's key. Keys must be at least 32 characters and contain no commas.
+
+**Rotating a producer key** (no downtime): (1) add the new key as a second entry for that source on every consumer
+(`EVENT_VERIFY_KEYS=identity:<old>,identity:<new>,...`) and deploy them; (2) set the producer's
+`EVENT_SIGNING_SECRET` to the new key and deploy it; (3) once no event signed with the old key can still arrive
+(signatures are valid for 5 minutes and are made at send time, so a few minutes after step 2), remove the old entry
+from the consumers. At most two keys per source are accepted. Note: identity's key is also the HKDF root of the
+consent IP hash and the login-throttle keys, so rotating it makes old and new consent IP hashes uncorrelatable and
+resets throttle counters.
+
+### Retention jobs (security review F15)
+
+All run hourly inside the services; no external scheduler is needed.
+
+| Data                                       | Variable (service)                                        | Default |
+| ------------------------------------------ | --------------------------------------------------------- | ------- |
+| Published outbox events                    | `OUTBOX_RETENTION_DAYS` (identity; groups uses 7)         | 7 days  |
+| Dead-lettered outbox events (logged first) | `DEAD_LETTER_RETENTION_DAYS` (identity, groups)           | 30 days |
+| Consumer dedupe rows (`processed_events`)  | `PROCESSED_EVENTS_RETENTION_DAYS` (groups, notifications) | 35 days |
+| Idempotency keys                           | fixed (groups)                                            | 48 h    |
+
+Keep `PROCESSED_EVENTS_RETENTION_DAYS` longer than the producers' `DEAD_LETTER_RETENTION_DAYS` and
+`OUTBOX_RETENTION_DAYS` plus ~69 minutes (the longest automatic retry span): an event re-sent by hand after its dedupe
+row was deleted would be applied twice. Investigate dead letters before they expire: the warning
+`deleting dead-lettered outbox events past retention` lists the ids, types and attempt counts that are removed.
 
 ## 3. Local production-like run (Docker Compose)
 

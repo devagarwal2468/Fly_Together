@@ -48,15 +48,17 @@ DTOs: `packages/contracts/src/notifications.ts`.
 
 ## Configuration
 
-| Env                                   | Default                  | Notes                                                                                 |
-| ------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------- |
-| `PORT`                                | `4003`                   |                                                                                       |
-| `JWKS_URL`                            | — (required)             | e.g. `http://identity:4001/.well-known/jwks.json`                                     |
-| `EVENT_SIGNING_SECRET`                | — (required, ≥ 32 chars) | same value as the producers                                                           |
-| `DATABASE_URL`                        | —                        | required in production; without it (dev only) PGlite under `PGLITE_DIR/notifications` |
-| `PGLITE_DIR`                          | `.data`                  |                                                                                       |
-| `NOTIFY_EMAIL_LOG` / `NOTIFY_SMS_LOG` | `false`                  | enable the log-only placeholder channels                                              |
-| `LOG_LEVEL`, `LOG_PRETTY`             | `info`, `false`          |                                                                                       |
+| Env                                   | Default         | Notes                                                                                   |
+| ------------------------------------- | --------------- | --------------------------------------------------------------------------------------- |
+| `PORT`                                | `4003`          |                                                                                         |
+| `JWKS_URL`                            | — (required)    | e.g. `http://identity:4001/.well-known/jwks.json`                                       |
+| `EVENT_VERIFY_KEYS`                   | — (required)    | `identity:<identity's key>,groups:<groups' key>` (F9); 2 keys per source while rotating |
+| `EVENT_SIGNING_SECRET`                | —               | development fallback only: the old shared secret, used for both producers               |
+| `PROCESSED_EVENTS_RETENTION_DAYS`     | `35`            | dedupe rows older than this are deleted hourly (2–365, F15)                             |
+| `DATABASE_URL`                        | —               | required in production; without it (dev only) PGlite under `PGLITE_DIR/notifications`   |
+| `PGLITE_DIR`                          | `.data`         |                                                                                         |
+| `NOTIFY_EMAIL_LOG` / `NOTIFY_SMS_LOG` | `false`         | enable the log-only placeholder channels                                                |
+| `LOG_LEVEL`, `LOG_PRETTY`             | `info`, `false` |                                                                                         |
 
 ## Scripts
 
