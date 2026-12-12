@@ -3,10 +3,9 @@ import {
   baseConfigSchema,
   csv,
   eventKeyIssues,
+  eventSigningKeyEnv,
   eventVerifyKeysEnv,
   loadConfig,
-  resolveEventVerifyKeys,
-  secret,
 } from '@ft/platform';
 
 /** Producers whose events groups consumes (user.erased, consent changes). */
@@ -23,9 +22,12 @@ export const groupsConfigSchema = baseConfigSchema
     JWKS_URL: z.url(),
     /** Comma-separated /internal/events URLs that receive our domain events. */
     EVENT_SUBSCRIBERS: csv,
-    /** groups' own HMAC key: signs the events groups produces (F9: never shared with identity). */
-    EVENT_SIGNING_SECRET: secret(32),
-    /** `identity:<identity's key>` (a second identity entry while rotating). */
+    /**
+     * groups' own Ed25519 private key (PKCS8, base64 DER or PEM): signs the events groups produces.
+     * Required in production and whenever EVENT_SUBSCRIBERS is set (F9).
+     */
+    EVENT_SIGNING_KEY: eventSigningKeyEnv,
+    /** `identity:<identity's public key>` (a second identity entry while rotating). Public keys only. */
     EVENT_VERIFY_KEYS: eventVerifyKeysEnv,
     PLATFORM_FEE_PER_SEAT_PAISE: int(0, 10_000_000, 19_900),
     /** Tax on the platform fee in basis points (1800 = 18%). */
@@ -76,7 +78,7 @@ export const groupsConfigSchema = baseConfigSchema
     }
     for (const issue of eventKeyIssues({
       nodeEnv: c.NODE_ENV,
-      signingSecret: c.EVENT_SIGNING_SECRET,
+      signing: { key: c.EVENT_SIGNING_KEY, delivers: c.EVENT_SUBSCRIBERS.length > 0 },
       verifyKeys: c.EVENT_VERIFY_KEYS,
       requiredSources: CONSUMES_FROM,
     })) {
@@ -97,19 +99,6 @@ export function loadGroupsConfig(
   env: Record<string, string | undefined> = process.env,
 ): GroupsConfig {
   return loadConfig(groupsConfigSchema, env);
-}
-
-/**
- * Keys for verifying incoming events. Outside production, a setup that only sets the old shared
- * EVENT_SIGNING_SECRET keeps working (`legacy: true`; main.ts logs a warning).
- */
-export function eventVerifyKeysFor(c: GroupsConfig) {
-  return resolveEventVerifyKeys({
-    nodeEnv: c.NODE_ENV,
-    keys: c.EVENT_VERIFY_KEYS,
-    legacySecret: c.EVENT_SIGNING_SECRET,
-    sources: CONSUMES_FROM,
-  });
 }
 
 /** The subset of configuration the business rules need (kept small so tests can build it by hand). */

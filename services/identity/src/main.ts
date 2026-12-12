@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createLogger,
   createTokenIssuer,
+  eventKeyFingerprint,
   installGracefulShutdown,
   openDatabase,
   OutboxRelay,
@@ -78,9 +79,9 @@ async function main(): Promise<void> {
     jwks: keys.jwks,
     refreshTokenTtlDays: config.REFRESH_TOKEN_TTL_DAYS,
     policyVersion: config.POLICY_VERSION,
-    hashIp: createIpHasher(config.EVENT_SIGNING_SECRET),
-    // HKDF with its own label inside createThrottleKeys, so this key differs from the IP-hash key.
-    throttleSecret: config.EVENT_SIGNING_SECRET,
+    // Both roots are IDENTITY_HASH_SECRET, never the event key (F9); HKDF labels keep them apart.
+    hashIp: createIpHasher(config.IDENTITY_HASH_SECRET),
+    throttleSecret: config.IDENTITY_HASH_SECRET,
     trustProxy: config.TRUST_PROXY,
     sms: sms.sender,
     ...(sms.devOutbox ? { devSmsOutbox: sms.devOutbox } : {}),
@@ -89,18 +90,24 @@ async function main(): Promise<void> {
     readinessCheck: () => database.ping(),
   });
 
-  const relay = new OutboxRelay({
-    db: database.db,
-    subscribers: config.EVENT_SUBSCRIBERS,
-    secret: config.EVENT_SIGNING_SECRET,
-    logger,
-    retentionDays: config.OUTBOX_RETENTION_DAYS,
-    deadLetterRetentionDays: config.DEAD_LETTER_RETENTION_DAYS,
-  });
   // With no subscribers the relay would mark every event "published" without delivering it,
-  // so events are kept pending until a subscriber is configured.
-  if (config.EVENT_SUBSCRIBERS.length > 0) relay.start();
-  else logger.warn('EVENT_SUBSCRIBERS is empty: events stay in the outbox until one is configured');
+  // so events are kept pending until a subscriber is configured. Config guarantees a signing key
+  // whenever there are subscribers.
+  let relay: OutboxRelay | undefined;
+  if (config.EVENT_SIGNING_KEY && config.EVENT_SUBSCRIBERS.length > 0) {
+    relay = new OutboxRelay({
+      db: database.db,
+      subscribers: config.EVENT_SUBSCRIBERS,
+      signingKey: config.EVENT_SIGNING_KEY,
+      logger,
+      retentionDays: config.OUTBOX_RETENTION_DAYS,
+      deadLetterRetentionDays: config.DEAD_LETTER_RETENTION_DAYS,
+    });
+    relay.start();
+    logger.info({ key: eventKeyFingerprint(config.EVENT_SIGNING_KEY) }, 'event relay started');
+  } else {
+    logger.warn('EVENT_SUBSCRIBERS is empty: events stay in the outbox until one is configured');
+  }
 
   // Throttle rows untouched for a day hold no useful state; delete them hourly. Expired phone
   // codes and finished SMS counter windows go at the same time.
@@ -123,7 +130,7 @@ async function main(): Promise<void> {
 
   installGracefulShutdown(app, async () => {
     clearInterval(throttlePurge);
-    relay.stop();
+    relay?.stop();
     await database.close();
   });
   await app.listen({ host: config.HOST, port: config.PORT });

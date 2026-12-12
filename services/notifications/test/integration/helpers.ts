@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, type KeyObject } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPair } from 'jose';
 import type { FastifyInstance } from 'fastify';
@@ -9,14 +9,17 @@ import {
   type PayloadOf,
 } from '@ft/contracts';
 import { createLocalVerifier, createTokenIssuer, signPayload } from '@ft/platform';
-import { createTestDb, silentLogger } from '@ft/platform/testing';
+import { createEventKeyPair, createTestDb, silentLogger } from '@ft/platform/testing';
 import * as schema from '../../src/db/schema';
 import { buildApp } from '../../src/app';
 
-/** identity's and groups' HMAC keys (F9: one per producer). */
-export const SECRET = 'test-signing-secret-at-least-32-chars!!';
-export const GROUPS_SECRET = 'test-groups-signing-secret-32-chars!!!!';
-const KEYS: Record<string, string> = { identity: SECRET, groups: GROUPS_SECRET };
+/** identity's and groups' event key pairs (F9: one per producer; notifications gets public keys). */
+const IDENTITY_KEYS = createEventKeyPair();
+const GROUPS_KEYS = createEventKeyPair();
+/** Private keys, to sign test events as identity or groups. */
+export const SECRET = IDENTITY_KEYS.privateKey;
+export const GROUPS_SECRET = GROUPS_KEYS.privateKey;
+const KEYS: Record<string, KeyObject> = { identity: SECRET, groups: GROUPS_SECRET };
 const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 export async function setupApp() {
@@ -27,7 +30,7 @@ export async function setupApp() {
     db,
     logger: silentLogger(),
     verifyToken: createLocalVerifier(publicKey),
-    eventVerifyKeys: { identity: [SECRET], groups: [GROUPS_SECRET] },
+    eventVerifyKeys: { identity: [IDENTITY_KEYS.publicKey], groups: [GROUPS_KEYS.publicKey] },
   });
   await app.ready();
   const tokenFor = async (sub: string, role: 'USER' | 'ADMIN' = 'USER') =>
@@ -57,7 +60,7 @@ export function makeEvent<T extends EventType>(type: T, payload: PayloadOf<T>): 
 export function postEvent(
   app: FastifyInstance,
   body: unknown,
-  opts: { signature?: string | null; secret?: string } = {},
+  opts: { signature?: string | null; secret?: KeyObject } = {},
 ) {
   const raw = typeof body === 'string' ? body : JSON.stringify(body);
   const headers: Record<string, string> = { 'content-type': 'application/json' };

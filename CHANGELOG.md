@@ -17,9 +17,8 @@ versioning: [SemVer](https://semver.org/).
   quote responses with names exactly as on government ID.
 - Fare breakdown in integer paise with platform fee and optional tax on the fee; honest comparison basis.
 - Simulated booking commitments behind a `PaymentProvider` port.
-- Transactional outbox with HMAC-signed HTTP delivery, retries, dead letters and lease-based claiming.
-- Per-producer event keys: `EVENT_SIGNING_SECRET` is each producer's own key, consumers verify with
-  `EVENT_VERIFY_KEYS=identity:<key>,groups:<key>` against the claimed source (security review F9).
+- Transactional outbox with signed HTTP delivery, retries, dead letters and lease-based claiming.
+- Per-producer event keys, verified against the event's claimed source (security review F9).
 - Hourly purge of `processed_events` (35 days) and dead-lettered outbox rows (30 days, logged first) (F15).
 - Consent withdrawal has an effect: `user.consent_withdrawn` / `user.consent_granted` (versioned), groups refuses
   confirmations with `422 CONSENT_REQUIRED` and cancels unbooked ones; `POST /api/me/consents/{purpose}/grant` and a
@@ -38,6 +37,15 @@ versioning: [SemVer](https://semver.org/).
 - Quote reads never write: expired quotes are filtered by `valid_until` and an hourly job records `EXPIRED`
   (public search throughput 380 → 916 req/s in the same test conditions).
 - Seat caps per member (6, at most 25% of a group) and at most 3 open groups per user; 24 h rejoin cooldown.
+- **Breaking (configuration):** events are signed with Ed25519 instead of HMAC-SHA256 (F9). Producers take
+  `EVENT_SIGNING_KEY` (their own PKCS8 private key) instead of `EVENT_SIGNING_SECRET`; consumers take public keys
+  only, `EVENT_VERIFY_KEYS=identity:<SPKI>,groups:<SPKI>`. The header is `x-ft-signature: t=<ms>,v2=<base64url>`;
+  `v1` HMAC headers are refused. Compose/.env names: `IDENTITY_EVENT_PRIVATE_KEY`, `IDENTITY_EVENT_PUBLIC_KEY`,
+  `GROUPS_EVENT_PRIVATE_KEY`, `GROUPS_EVENT_PUBLIC_KEY`. The development fallback to one shared secret is removed;
+  `npm run dev` generates fresh key pairs at every start.
+- **Breaking (configuration):** identity's consent IP-hash and login-throttle keys derive from the new
+  `IDENTITY_HASH_SECRET` instead of the event key. `ip_hash` values written before this change no longer match new
+  ones (nothing is deployed, so no migration).
 
 ### Fixed
 
@@ -49,4 +57,6 @@ versioning: [SemVer](https://semver.org/).
 ### Security
 
 - Fixes from the 2026-12-12 internal security review: see the fix-status table in
-  `docs/security/SECURITY_REVIEW_2026-12-12.md` (11 fixed, 4 partly fixed with the remaining work listed).
+  `docs/security/SECURITY_REVIEW_2026-12-12.md` (14 fixed; F6 partly fixed with the remaining work listed).
+- F9 closed: a consumer holds only producers' public keys, so a compromised notifications service can no longer forge
+  identity events such as `user.erased` into groups.

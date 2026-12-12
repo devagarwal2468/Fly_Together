@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { sql } from 'drizzle-orm';
@@ -7,7 +8,8 @@ import { verifySignature } from '../../src/signing';
 import { rowsOf } from '../../src/db';
 import { silentLogger } from '../../src/testing';
 
-const SECRET = 'x'.repeat(32);
+// The relay signs with the producer's Ed25519 private key; subscribers hold the public key.
+const KEYS = generateKeyPairSync('ed25519');
 const closers: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   while (closers.length) await closers.pop()!();
@@ -24,7 +26,7 @@ async function subscriber(failTimes = 0) {
     calls++;
     if (calls <= failTimes) return reply.code(503).send();
     const raw = req.body as string;
-    if (!verifySignature(SECRET, raw, req.headers['x-ft-signature'] as string))
+    if (!verifySignature(KEYS.publicKey, raw, req.headers['x-ft-signature'] as string))
       return reply.code(401).send();
     received.push(JSON.parse(raw));
     return { ok: true };
@@ -51,7 +53,7 @@ describe('transactional outbox', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [sub.url],
-      secret: SECRET,
+      signingKey: KEYS.privateKey,
       logger: silentLogger(),
     });
     expect(await relay.tick()).toBe(1);
@@ -103,7 +105,7 @@ describe('transactional outbox', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [sub.url],
-      secret: SECRET,
+      signingKey: KEYS.privateKey,
       logger: silentLogger(),
       clock: () => now,
     });
@@ -129,7 +131,7 @@ describe('transactional outbox', () => {
     const opts = {
       db,
       subscribers: [sub.url],
-      secret: SECRET,
+      signingKey: KEYS.privateKey,
       logger: silentLogger(),
       batchSize: 3,
     };
@@ -158,7 +160,7 @@ describe('transactional outbox', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [sub.url],
-      secret: SECRET,
+      signingKey: KEYS.privateKey,
       logger: silentLogger(),
       clock: () => now,
       leaseMs: 30_000,
@@ -208,7 +210,7 @@ describe('transactional outbox', () => {
       const relay = new OutboxRelay({
         db,
         subscribers: [],
-        secret: SECRET,
+        signingKey: KEYS.privateKey,
         logger: silentLogger(),
         clock: () => now,
         retentionDays: 7,
@@ -224,7 +226,7 @@ describe('transactional outbox', () => {
       const relay = new OutboxRelay({
         db,
         subscribers: [],
-        secret: SECRET,
+        signingKey: KEYS.privateKey,
         logger: silentLogger(),
         clock: () => now,
         intervalMs: 10,

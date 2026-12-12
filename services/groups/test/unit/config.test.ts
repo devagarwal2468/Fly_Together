@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { createEventKeyPair } from '@ft/platform/testing';
 import { DEFAULT_RULES, loadGroupsConfig, rulesFromConfig } from '../../src/config';
 
-const base = {
-  JWKS_URL: 'http://localhost:4001/.well-known/jwks.json',
-  EVENT_SIGNING_SECRET: 's'.repeat(32),
-};
+const IDENTITY = createEventKeyPair();
+const IDENTITY_NEXT = createEventKeyPair();
+const GROUPS = createEventKeyPair();
+const base = { JWKS_URL: 'http://localhost:4001/.well-known/jwks.json' };
 
 describe('groups config', () => {
   it('applies the documented defaults', () => {
@@ -91,16 +92,14 @@ describe('groups config', () => {
   it('parses subscribers as a comma-separated list', () => {
     const c = loadGroupsConfig({
       ...base,
+      EVENT_SIGNING_KEY: GROUPS.privateKeyEnv,
       EVENT_SUBSCRIBERS: 'http://a/internal/events, http://b/internal/events',
     });
     expect(c.EVENT_SUBSCRIBERS).toEqual(['http://a/internal/events', 'http://b/internal/events']);
   });
 
-  it('requires a JWKS url and a strong signing secret', () => {
-    expect(() => loadGroupsConfig({})).toThrow(/JWKS_URL[\s\S]*EVENT_SIGNING_SECRET/);
-    expect(() => loadGroupsConfig({ ...base, EVENT_SIGNING_SECRET: 'short' })).toThrow(
-      /EVENT_SIGNING_SECRET/,
-    );
+  it('requires a JWKS url', () => {
+    expect(() => loadGroupsConfig({})).toThrow(/JWKS_URL/);
   });
 
   it('rejects a minimum group size above the target size', () => {
@@ -115,53 +114,81 @@ describe('groups config', () => {
     );
   });
 
-  // F9: groups signs with its own key and verifies identity's events with identity's key.
+  // F9: groups signs with its own Ed25519 private key and holds only identity's public key.
   describe('event keys', () => {
-    const ID = 'i'.repeat(40);
-    const GR = 'g'.repeat(40);
     const prod = {
       ...base,
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://u:p@db:5432/groups',
-      EVENT_SIGNING_SECRET: GR,
-      EVENT_VERIFY_KEYS: `identity:${ID}`,
+      EVENT_SIGNING_KEY: GROUPS.privateKeyEnv,
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv}`,
     };
 
-    it('parses EVENT_VERIFY_KEYS (two keys per source allowed for rotation)', () => {
-      const c = loadGroupsConfig({ ...base, EVENT_VERIFY_KEYS: `identity:${ID},identity:${GR}` });
-      expect(c.EVENT_VERIFY_KEYS).toEqual({ identity: [ID, GR] });
+    it('parses the private key and EVENT_VERIFY_KEYS (two public keys per source for rotation)', () => {
+      const c = loadGroupsConfig({
+        ...base,
+        EVENT_SIGNING_KEY: GROUPS.privateKeyEnv,
+        EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv},identity:${IDENTITY_NEXT.publicKeyEnv}`,
+      });
+      expect(c.EVENT_SIGNING_KEY?.equals(GROUPS.privateKey)).toBe(true);
+      expect(c.EVENT_VERIFY_KEYS.identity?.map((k) => k.equals(IDENTITY.publicKey))).toEqual([
+        true,
+        false,
+      ]);
       expect(loadGroupsConfig(base).EVENT_VERIFY_KEYS).toEqual({});
       expect(() => loadGroupsConfig({ ...base, EVENT_VERIFY_KEYS: 'identity:short' })).toThrow(
         /EVENT_VERIFY_KEYS/,
       );
     });
 
+    it('needs no key in development until it delivers events', () => {
+      expect(loadGroupsConfig(base).EVENT_SIGNING_KEY).toBeUndefined();
+      expect(() =>
+        loadGroupsConfig({ ...base, EVENT_SUBSCRIBERS: 'http://n/internal/events' }),
+      ).toThrow(/EVENT_SIGNING_KEY/);
+    });
+
     it('accepts distinct real keys in production', () => {
-      expect(loadGroupsConfig(prod).EVENT_VERIFY_KEYS).toEqual({ identity: [ID] });
+      const c = loadGroupsConfig(prod);
+      expect(c.EVENT_VERIFY_KEYS.identity?.[0]?.equals(IDENTITY.publicKey)).toBe(true);
     });
 
     it.each([
+      ['no private key', { EVENT_SIGNING_KEY: undefined }, /EVENT_SIGNING_KEY.*required/],
       ['no key for identity', { EVENT_VERIFY_KEYS: undefined }, /EVENT_VERIFY_KEYS/],
       [
-        'a placeholder verify key',
-        { EVENT_VERIFY_KEYS: `identity:change-me-${ID}` },
-        /placeholder/,
+        "identity's private key instead of its public key",
+        { EVENT_VERIFY_KEYS: `identity:${IDENTITY.privateKeyEnv}` },
+        /EVENT_VERIFY_KEYS.*not a private key/,
       ],
-      ['a placeholder signing key', { EVENT_SIGNING_SECRET: `change-me-${GR}` }, /placeholder/],
-      ['its own key reused for identity', { EVENT_VERIFY_KEYS: `identity:${GR}` }, /identity/],
+      [
+        'a public key that is not Ed25519 SPKI',
+        { EVENT_VERIFY_KEYS: `identity:${'A'.repeat(60)}` },
+        /EVENT_VERIFY_KEYS.*Ed25519 public key/,
+      ],
+      [
+        'a public key as the signing key',
+        { EVENT_SIGNING_KEY: GROUPS.publicKeyEnv },
+        /EVENT_SIGNING_KEY.*Ed25519 private key/,
+      ],
+      [
+        "its own key pair listed as identity's",
+        { EVENT_VERIFY_KEYS: `identity:${GROUPS.publicKeyEnv}` },
+        /EVENT_SIGNING_KEY.*identity/,
+      ],
     ])('refuses %s in production', (_label, patch, message) => {
       expect(() => loadGroupsConfig({ ...prod, ...patch })).toThrow(message);
     });
 
-    it('refuses the .env.example placeholders in production', () => {
+    it('refuses the .env.example placeholders, naming them', () => {
       expect(() =>
         loadGroupsConfig({
           ...prod,
-          EVENT_SIGNING_SECRET: 'change-me-groups-event-secret-at-least-32-chars',
-          EVENT_VERIFY_KEYS: 'identity:change-me-identity-event-secret-at-least-32-chars',
+          EVENT_SIGNING_KEY: 'change-me-groups-event-private-key',
+          EVENT_VERIFY_KEYS: 'identity:change-me-identity-event-public-key',
         }),
       ).toThrow(
-        /EVENT_SIGNING_SECRET[\s\S]*EVENT_VERIFY_KEYS|EVENT_VERIFY_KEYS[\s\S]*EVENT_SIGNING_SECRET/,
+        /EVENT_SIGNING_KEY: is a placeholder[\s\S]*EVENT_VERIFY_KEYS: identity: is a placeholder/,
       );
     });
   });

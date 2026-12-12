@@ -25,7 +25,7 @@ Status: living document. Last updated 2026-12-12.
         JWT + JWKS      matching, quotes, channel adapters   │
                         bookings, admin                      │
                         analytics                            │
-             │  outbox ──HMAC-signed HTTP events──►  /internal/events
+             │  outbox ─Ed25519-signed HTTP events─►  /internal/events
              └──────────────────────────────────────────────►
 ```
 
@@ -57,8 +57,8 @@ See `docs/adr/` for the decision records.
 - **Synchronous:** web → gateway → service, JSON over HTTP. Contracts are zod schemas in `@ft/contracts`.
 - **Asynchronous events:** transactional outbox. A producer writes the business change and the event row in the
   same transaction (`enqueueEvent(tx, ...)`). `OutboxRelay` polls and POSTs each event to every subscriber URL with an
-  HMAC-SHA256 signature made with **the producer's own key** (`x-ft-signature: t=<ms>,v1=<hex>`, 5-minute replay
-  window). Delivery is at-least-once; consumers dedupe on event id (`processed_events`) inside the handling
+  Ed25519 signature made with **the producer's own private key** (`x-ft-signature: t=<ms>,v2=<base64url>` over
+  `"FlyTogether event signature v2\n" + t + "\n" + body`, 5-minute replay window). Delivery is at-least-once; consumers dedupe on event id (`processed_events`) inside the handling
   transaction. Failed deliveries back off exponentially (2 s, 4 s, … cap 10 min) and become dead letters after 15
   attempts (at most ~69 min of automatic retries).
 - **Retention (F15):** published outbox rows are deleted after `OUTBOX_RETENTION_DAYS` (7), dead letters after
@@ -108,19 +108,24 @@ events notify nobody and carry `{ userId, purpose, version }` instead.
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can
   only read/modify their own memberships, bookings and notifications.
-- **Service-to-service:** `/internal/*` routes require the HMAC signature and are blocked at the gateway. Consumers
-  also check the event's `source` against an allow-list per event type (`DEFAULT_EVENT_SOURCES` in `@ft/contracts`:
-  `user.*` from identity, `group.*` from groups; `registerEventConsumer` applies it unless given its own
-  `allowedSources`) and answer `403 FORBIDDEN` without processing otherwise.
-- **Per-producer event keys (F9):** each producer signs with its own `EVENT_SIGNING_SECRET`; each consumer holds
-  `EVENT_VERIFY_KEYS=identity:<key>,groups:<key>` for exactly the producers it reads from (groups: identity;
-  notifications: identity and groups; the gateway: none). An event is accepted only if the key of its declared
-  `source` verifies the signature (`401` otherwise), so a leaked groups key cannot forge identity events. Two keys
-  per source are accepted during a rotation. Production refuses missing, placeholder/dev-only, or shared keys.
-  **Remaining limit:** HMAC keys are symmetric, so a consumer that holds identity's key (notifications, groups) could
-  still forge identity events if that whole service were compromised. **Next step:** Ed25519 event signatures
-  (consumers hold only public keys) or per-(producer, consumer) keys, with the destination bound into the signed
-  string.
+- **Service-to-service:** `/internal/*` routes require a valid event signature and are blocked at the gateway.
+  Consumers also check the event's `source` against an allow-list per event type (`DEFAULT_EVENT_SOURCES` in
+  `@ft/contracts`: `user.*` from identity, `group.*` from groups; `registerEventConsumer` applies it unless given its
+  own `allowedSources`) and answer `403 FORBIDDEN` without processing otherwise.
+- **Per-producer Ed25519 event keys (F9):** each producer signs with its own private key (`EVENT_SIGNING_KEY`); each
+  consumer holds only public keys, `EVENT_VERIFY_KEYS=identity:<public key>,groups:<public key>`, for exactly the
+  producers it reads from (groups: identity; notifications: identity and groups; the gateway: none). An event is
+  accepted only if the public key of its declared `source` verifies the signature (`401` otherwise). Because a
+  consumer holds no key that can sign, a compromised notifications (or groups) cannot forge identity events such
+  as `user.erased`; a compromised producer can still forge only its own event types. The signed message starts with
+  a fixed context string so a signature made by the same key for another purpose never verifies as an event. Two
+  keys per source are accepted during a rotation; production refuses missing, malformed, placeholder or shared
+  keys. Events are sent unchanged to every subscriber, so the destination is not part of the signed message: a
+  consumer could only pass on, within 5 minutes, an event the other consumers receive anyway (dedupe by id makes
+  that a no-op). If a producer ever sends different events to different consumers, bind the destination into the
+  signature.
+- **Hash keys stay in identity:** the consent IP hash and the login-throttle keys derive (HKDF, one label each) from
+  `IDENTITY_HASH_SECRET`, which only identity has; they no longer derive from the event key.
 - **Consent withdrawal (F8d):** withdrawing `group-booking-data-sharing` in identity emits `user.consent_withdrawn`
   (and giving it again `user.consent_granted`), each with a per-(user, purpose) `version`. Groups keeps the newest
   state in `user_consents`, refuses quote confirmations with `422 CONSENT_REQUIRED`, cancels unbooked
@@ -162,13 +167,13 @@ services/<name>/
 
 ## 7. Ports and configuration
 
-| Service       | Port | Key env                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| web           | 3000 | `GATEWAY_URL`, `SESSION_COOKIE_SECURE`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| gateway       | 4000 | `IDENTITY_URL`, `GROUPS_URL`, `NOTIFICATIONS_URL`, `JWKS_URL`, `CORS_ORIGINS`, `RATE_LIMIT_*`                                                                                                                                                                                                                                                                                                                                                                                   |
-| identity      | 4001 | `DATABASE_URL`, `JWT_PRIVATE_KEY`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET` (identity's own key), `DEAD_LETTER_RETENTION_DAYS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PHONE_OTP_SECRET`, `PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY`                                                                                                                                                                                                                                                    |
-| groups        | 4002 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_SECRET` (groups' own key), `EVENT_VERIFY_KEYS` (`identity:<key>`), `PROCESSED_EVENTS_RETENTION_DAYS`, `DEAD_LETTER_RETENTION_DAYS`, `PLATFORM_FEE_PER_SEAT_PAISE`, `DEFAULT_MIN_GROUP_SIZE`, `DEFAULT_TARGET_SIZE`, `BOOKING_DEADLINE_DAYS_BEFORE`, `MATCH_TOLERANCE_DAYS`, `MAX_ACTIVE_GROUPS_PER_USER`, `MAX_SEATS_PER_MEMBER`, `MAX_MEMBER_SHARE_BPS`, `REJOIN_COOLDOWN_HOURS`, `REQUIRE_PHONE_VERIFICATION` |
-| notifications | 4003 | `DATABASE_URL`, `JWKS_URL`, `EVENT_VERIFY_KEYS` (`identity:<key>,groups:<key>`), `PROCESSED_EVENTS_RETENTION_DAYS`                                                                                                                                                                                                                                                                                                                                                              |
+| Service       | Port | Key env                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| web           | 3000 | `GATEWAY_URL`, `SESSION_COOKIE_SECURE`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| gateway       | 4000 | `IDENTITY_URL`, `GROUPS_URL`, `NOTIFICATIONS_URL`, `JWKS_URL`, `CORS_ORIGINS`, `RATE_LIMIT_*`                                                                                                                                                                                                                                                                                                                                                             |
+| identity      | 4001 | `DATABASE_URL`, `JWT_PRIVATE_KEY`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_KEY` (identity's private key), `IDENTITY_HASH_SECRET`, `DEAD_LETTER_RETENTION_DAYS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PHONE_OTP_SECRET`, `PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY`                                                                                                                                                                                                     |
+| groups        | 4002 | `DATABASE_URL`, `JWKS_URL`, `EVENT_SUBSCRIBERS`, `EVENT_SIGNING_KEY` (groups' private key), `EVENT_VERIFY_KEYS` (`identity:<public key>`), `PROCESSED_EVENTS_RETENTION_DAYS`, `DEAD_LETTER_RETENTION_DAYS`, `PLATFORM_FEE_PER_SEAT_PAISE`, `DEFAULT_MIN_GROUP_SIZE`, `DEFAULT_TARGET_SIZE`, `BOOKING_DEADLINE_DAYS_BEFORE`, `MATCH_TOLERANCE_DAYS`, `MAX_ACTIVE_GROUPS_PER_USER`, `MAX_SEATS_PER_MEMBER`, `MAX_MEMBER_SHARE_BPS`, `REJOIN_COOLDOWN_HOURS` |
+| notifications | 4003 | `DATABASE_URL`, `JWKS_URL`, `EVENT_VERIFY_KEYS` (`identity:<public key>,groups:<public key>`), `PROCESSED_EVENTS_RETENTION_DAYS`                                                                                                                                                                                                                                                                                                                          |
 
 Without `DATABASE_URL` (development only) each service opens an embedded PGlite database under `PGLITE_DIR/<service>`.
 Production refuses to start without `DATABASE_URL`.

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '@ft/platform';
+import { createEventKeyPair } from '@ft/platform/testing';
 import { loadNotificationsConfig } from '../../src/config';
 
+const IDENTITY = createEventKeyPair();
+const GROUPS = createEventKeyPair();
 const env = {
   JWKS_URL: 'http://localhost:4001/.well-known/jwks.json',
-  EVENT_SIGNING_SECRET: 's'.repeat(32),
+  EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv},groups:${GROUPS.publicKeyEnv}`,
 };
 
 describe('notifications config', () => {
@@ -25,69 +28,73 @@ describe('notifications config', () => {
     expect(c.NOTIFY_SMS_LOG).toBe(false);
     expect(() => loadNotificationsConfig({ ...env, NOTIFY_SMS_LOG: 'yes' })).toThrow(ConfigError);
   });
-  it('requires JWKS_URL and a strong legacy signing secret when one is given', () => {
+  it('requires JWKS_URL', () => {
     expect(() => loadNotificationsConfig({ ...env, JWKS_URL: undefined })).toThrow(ConfigError);
-    expect(() => loadNotificationsConfig({ ...env, EVENT_SIGNING_SECRET: 'short' })).toThrow(
-      /EVENT_SIGNING_SECRET/,
-    );
   });
 
-  // F9: notifications produces no events; it holds one verify key per producer it consumes.
+  // F9: notifications produces no events; it holds only the public key of each producer.
   describe('event keys', () => {
-    const ID = 'i'.repeat(40);
-    const GR = 'g'.repeat(40);
-    const keysOnly = { JWKS_URL: env.JWKS_URL, EVENT_VERIFY_KEYS: `identity:${ID},groups:${GR}` };
-    const prod = {
-      ...keysOnly,
-      NODE_ENV: 'production',
-      DATABASE_URL: 'postgres://u:p@db:5432/notifications',
-    };
+    const prod = { ...env, NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@db/n' };
 
-    it('needs no signing secret of its own when verify keys are given', () => {
-      const c = loadNotificationsConfig(keysOnly);
-      expect(c.EVENT_VERIFY_KEYS).toEqual({ identity: [ID], groups: [GR] });
-      expect(c.EVENT_SIGNING_SECRET).toBeUndefined();
+    it('holds public keys only: no signing key of its own, nothing that can sign', () => {
+      const c = loadNotificationsConfig(env);
+      expect(c.EVENT_VERIFY_KEYS.identity?.[0]?.equals(IDENTITY.publicKey)).toBe(true);
+      expect(c.EVENT_VERIFY_KEYS.groups?.[0]?.equals(GROUPS.publicKey)).toBe(true);
+      for (const k of Object.values(c.EVENT_VERIFY_KEYS).flat()) expect(k.type).toBe('public');
+      expect(c).not.toHaveProperty('EVENT_SIGNING_KEY');
+      expect(c).not.toHaveProperty('EVENT_SIGNING_SECRET');
     });
 
-    it('needs either verify keys or (development only) the old shared secret', () => {
+    it('needs EVENT_VERIFY_KEYS in every environment (the old shared secret is gone)', () => {
       expect(() => loadNotificationsConfig({ JWKS_URL: env.JWKS_URL })).toThrow(
         /EVENT_VERIFY_KEYS/,
       );
+      expect(() =>
+        loadNotificationsConfig({ JWKS_URL: env.JWKS_URL, EVENT_SIGNING_SECRET: 's'.repeat(40) }),
+      ).toThrow(/EVENT_VERIFY_KEYS/);
     });
 
     it('accepts distinct real keys in production', () => {
-      expect(loadNotificationsConfig(prod).EVENT_VERIFY_KEYS).toEqual({
-        identity: [ID],
-        groups: [GR],
-      });
+      expect(Object.keys(loadNotificationsConfig(prod).EVENT_VERIFY_KEYS).sort()).toEqual([
+        'groups',
+        'identity',
+      ]);
     });
 
     it.each([
-      ['a missing groups key', { EVENT_VERIFY_KEYS: `identity:${ID}` }, /groups/],
+      [
+        'a missing groups key',
+        { EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv}` },
+        /groups/,
+      ],
       [
         'one key shared by identity and groups',
-        { EVENT_VERIFY_KEYS: `identity:${ID},groups:${ID}` },
+        {
+          EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv},groups:${IDENTITY.publicKeyEnv}`,
+        },
         /share a key/,
       ],
       [
-        'a placeholder key',
-        { EVENT_VERIFY_KEYS: `identity:${ID},groups:change-me-${GR}` },
-        /placeholder/,
+        'a private key',
+        { EVENT_VERIFY_KEYS: `identity:${IDENTITY.privateKeyEnv},groups:${GROUPS.publicKeyEnv}` },
+        /identity.*not a private key/,
       ],
       [
-        'only the old shared secret',
-        { EVENT_VERIFY_KEYS: undefined, EVENT_SIGNING_SECRET: ID },
-        /EVENT_VERIFY_KEYS/,
+        'the .env.example placeholders',
+        {
+          EVENT_VERIFY_KEYS:
+            'identity:change-me-identity-event-public-key,groups:change-me-groups-event-public-key',
+        },
+        /identity: is a placeholder[\s\S]*groups: is a placeholder/,
       ],
     ])('refuses %s in production', (_label, patch, message) => {
       expect(() => loadNotificationsConfig({ ...prod, ...patch })).toThrow(message);
     });
   });
   it('refuses production without DATABASE_URL', () => {
-    const keys = `identity:${'i'.repeat(32)},groups:${'g'.repeat(32)}`;
-    expect(() =>
-      loadNotificationsConfig({ ...env, EVENT_VERIFY_KEYS: keys, NODE_ENV: 'production' }),
-    ).toThrow(/DATABASE_URL/);
+    expect(() => loadNotificationsConfig({ ...env, NODE_ENV: 'production' })).toThrow(
+      /DATABASE_URL/,
+    );
   });
 
   // F15: consumer dedupe rows are purged after this many days.

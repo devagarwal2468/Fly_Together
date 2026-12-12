@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import { describe, expect, it, afterEach } from 'vitest';
 import type { EventType } from '@ft/contracts';
 import { createHttpServer } from '../../src/http';
@@ -7,14 +7,21 @@ import { processedEvents } from '../../src/outbox';
 import { signPayload } from '../../src/signing';
 import { createTestDb, silentLogger } from '../../src/testing';
 
-// F9: every producer signs with its own key; the consumer holds one key per producer.
-const KEYS = {
-  identity: 'i'.repeat(32),
-  groups: 'g'.repeat(32),
-  notifications: 'n'.repeat(32),
-  'identity-v2': 'v'.repeat(32),
-  anyone: 'a'.repeat(32),
+// F9: every producer signs with its own Ed25519 private key; the consumer holds public keys only.
+const pair = () => generateKeyPairSync('ed25519');
+const PAIRS = {
+  identity: pair(),
+  groups: pair(),
+  notifications: pair(),
+  'identity-v2': pair(),
+  anyone: pair(),
 };
+const KEYS = Object.fromEntries(
+  Object.entries(PAIRS).map(([source, p]) => [source, p.privateKey]),
+) as Record<keyof typeof PAIRS, KeyObject>;
+const PUBLIC = Object.fromEntries(
+  Object.entries(PAIRS).map(([source, p]) => [source, [p.publicKey]]),
+) as Record<keyof typeof PAIRS, KeyObject[]>;
 const sourceOf = (body: string): string => {
   try {
     return (JSON.parse(body) as { source: string }).source;
@@ -30,9 +37,7 @@ afterEach(async () => {
 
 async function build(
   allowedSources?: Partial<Record<EventType, string[]>>,
-  verifyKeys: Record<string, string[]> = Object.fromEntries(
-    Object.entries(KEYS).map(([source, key]) => [source, [key]]),
-  ),
+  verifyKeys: Record<string, KeyObject[]> = PUBLIC,
 ) {
   const { db, close } = await createTestDb({ processed_events: processedEvents });
   closers.push(close);
@@ -53,7 +58,7 @@ async function build(
   return { app, handled, db };
 }
 
-const post = (body: string, sig = signPayload(keyFor(body), body)) => ({
+const post = (body: string, sig: string = signPayload(keyFor(body), body)) => ({
   method: 'POST' as const,
   url: '/internal/events',
   headers: { 'content-type': 'application/json', 'x-ft-signature': sig },
@@ -79,6 +84,7 @@ describe('registerEventConsumer', () => {
   it('rejects unsigned events with 401', async () => {
     const { app } = await build();
     expect((await app.inject(post(event, 't=1,v1=00'))).statusCode).toBe(401);
+    expect((await app.inject(post(event, ''))).statusCode).toBe(401);
   });
 
   it('answers 400 (not 500) for signed but malformed JSON', async () => {
@@ -175,7 +181,7 @@ describe('registerEventConsumer', () => {
     });
 
     it('refuses a source the consumer holds no key for (least privilege: groups only holds identity keys)', async () => {
-      const { app, handled } = await build(undefined, { identity: [KEYS.identity] });
+      const { app, handled } = await build(undefined, { identity: PUBLIC.identity });
       const created = JSON.stringify({
         id: randomUUID(),
         type: 'group.created',
@@ -198,15 +204,76 @@ describe('registerEventConsumer', () => {
     });
 
     it('accepts both keys of a source during rotation, and nothing else', async () => {
-      const next = 'k'.repeat(32);
-      const { app, handled } = await build(undefined, { identity: [KEYS.identity, next] });
+      const next = pair();
+      const { app, handled } = await build(undefined, {
+        identity: [PAIRS.identity.publicKey, next.publicKey],
+      });
       const a = erasedBody();
       const b = erasedBody();
       expect((await app.inject(post(a, signPayload(KEYS.identity, a)))).statusCode).toBe(200);
-      expect((await app.inject(post(b, signPayload(next, b)))).statusCode).toBe(200);
+      expect((await app.inject(post(b, signPayload(next.privateKey, b)))).statusCode).toBe(200);
       const c = erasedBody();
-      expect((await app.inject(post(c, signPayload('z'.repeat(32), c)))).statusCode).toBe(401);
+      expect((await app.inject(post(c, signPayload(pair().privateKey, c)))).statusCode).toBe(401);
       expect(handled).toHaveLength(2);
+    });
+  });
+
+  // F9 (closed): what a consumer holds is every producer's *public* key. With all of them in hand
+  // (notifications' position: identity + groups) it still cannot make a signature any consumer
+  // accepts, so a compromised consumer cannot forge user.erased into groups.
+  describe('a service holding every public key cannot forge', () => {
+    const forgedErase = () =>
+      JSON.stringify({
+        id: randomUUID(),
+        type: 'user.erased',
+        occurredAt: new Date().toISOString(),
+        source: 'identity',
+        payload: { userId: 'victim', recipientUserIds: [] },
+      });
+    // Everything an attacker inside notifications can read from its own configuration.
+    const stolen = Object.values(PUBLIC).flat();
+    const encodings = (k: KeyObject) => [
+      k.export({ type: 'spki', format: 'der' }),
+      k.export({ type: 'spki', format: 'der' }).toString('base64'),
+      k.export({ type: 'spki', format: 'pem' }).toString(),
+    ];
+
+    it('holds no private key: none of the public keys can sign', () => {
+      for (const k of stolen) {
+        expect(k.type).toBe('public');
+        expect(() => signPayload(k, forgedErase())).toThrow();
+      }
+    });
+
+    it('every attempt is refused with 401, and nothing is handled or recorded', async () => {
+      const { app, handled, db } = await build();
+      const now = Date.now();
+      const attempts: Array<[string, string]> = [];
+      for (const k of stolen) {
+        for (const secret of encodings(k)) {
+          // The old scheme: HMAC keyed with the verification key the consumer holds.
+          const body = forgedErase();
+          const mac = createHmac('sha256', secret).update(`${now}.${body}`).digest('hex');
+          attempts.push([body, `t=${now},v1=${mac}`]);
+          // The same bytes presented as a v2 value.
+          const body2 = forgedErase();
+          const mac2 = createHmac('sha512', secret).update(`${now}\n${body2}`).digest('base64url');
+          attempts.push([body2, `t=${now},v2=${mac2}`]);
+        }
+      }
+      // Its own (or any fresh) Ed25519 key: a valid signature, but not identity's.
+      const own = forgedErase();
+      attempts.push([own, signPayload(pair().privateKey, own)]);
+      // A genuine identity signature moved onto a different body.
+      const genuine = signPayload(KEYS.identity, forgedErase());
+      attempts.push([forgedErase(), genuine]);
+
+      for (const [body, sig] of attempts) {
+        const res = await app.inject(post(body, sig));
+        expect(res.statusCode, sig.slice(0, 40)).toBe(401);
+      }
+      expect(handled).toHaveLength(0);
+      expect(await db.select().from(processedEvents)).toHaveLength(0);
     });
   });
 });

@@ -14,7 +14,7 @@ export type EventHandler = (
 /** Allowed producers per event type. A type without an entry accepts any source. */
 export type AllowedEventSources = Partial<Record<EventType, readonly string[]>>;
 
-/** Producers whose key verifies the signature over the raw body (normally exactly one). */
+/** Producers whose public key verifies the signature over the raw body (normally exactly one). */
 function signersOf(keys: EventVerifyKeys, raw: string, header: string | undefined): string[] {
   return Object.entries(keys)
     .filter(([, list]) => list.some((key) => verifySignature(key, raw, header)))
@@ -23,7 +23,8 @@ function signersOf(keys: EventVerifyKeys, raw: string, header: string | undefine
 
 /**
  * Registers POST /internal/events (security review F9):
- * 1. Authenticates the signer: some producer's key must verify the HMAC over the raw body (401).
+ * 1. Authenticates the signer: some producer's Ed25519 public key must verify the signature over
+ *    the raw body (401).
  * 2. Validates the envelope (400).
  * 3. The declared `source` must be a producer whose key verified the signature (401), so one
  *    producer's key cannot vouch for another producer's events.
@@ -31,8 +32,9 @@ function signersOf(keys: EventVerifyKeys, raw: string, header: string | undefine
  * Nothing is recorded for a refused event. The handler runs exactly once per event id (dedupe
  * row written in the same transaction).
  *
- * `verifyKeys` holds only the producers this service consumes from (least privilege).
-
+ * `verifyKeys` holds only the public keys of the producers this service consumes from (least
+ * privilege). Holding them does not let this service sign: it cannot forge events for others.
+ *
  * `allowedSources` defaults to DEFAULT_EVENT_SOURCES (user.* from identity, group.* from groups).
  * A map passed in replaces the defaults entirely.
  */

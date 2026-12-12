@@ -6,8 +6,8 @@ Turns domain events into per-user inbox items. Port **4003**. Owns the `notifica
 ## How it works
 
 ```
-producer outbox ──HMAC-signed POST──► /internal/events
-                                       │ verify x-ft-signature (5 min window)
+producer outbox ─Ed25519-signed POST─► /internal/events
+                                       │ verify x-ft-signature with the source's public key (5 min window)
                                        │ validate DomainEvent envelope (@ft/contracts)
                                        │ BEGIN; insert processed_events (dedupe by event id)
                                        │   notificationsFor(event) → one item per recipient
@@ -48,17 +48,16 @@ DTOs: `packages/contracts/src/notifications.ts`.
 
 ## Configuration
 
-| Env                                   | Default         | Notes                                                                                   |
-| ------------------------------------- | --------------- | --------------------------------------------------------------------------------------- |
-| `PORT`                                | `4003`          |                                                                                         |
-| `JWKS_URL`                            | — (required)    | e.g. `http://identity:4001/.well-known/jwks.json`                                       |
-| `EVENT_VERIFY_KEYS`                   | — (required)    | `identity:<identity's key>,groups:<groups' key>` (F9); 2 keys per source while rotating |
-| `EVENT_SIGNING_SECRET`                | —               | development fallback only: the old shared secret, used for both producers               |
-| `PROCESSED_EVENTS_RETENTION_DAYS`     | `35`            | dedupe rows older than this are deleted hourly (2–365, F15)                             |
-| `DATABASE_URL`                        | —               | required in production; without it (dev only) PGlite under `PGLITE_DIR/notifications`   |
-| `PGLITE_DIR`                          | `.data`         |                                                                                         |
-| `NOTIFY_EMAIL_LOG` / `NOTIFY_SMS_LOG` | `false`         | enable the log-only placeholder channels                                                |
-| `LOG_LEVEL`, `LOG_PRETTY`             | `info`, `false` |                                                                                         |
+| Env                                   | Default         | Notes                                                                                                                                                                       |
+| ------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                | `4003`          |                                                                                                                                                                             |
+| `JWKS_URL`                            | — (required)    | e.g. `http://identity:4001/.well-known/jwks.json`                                                                                                                           |
+| `EVENT_VERIFY_KEYS`                   | — (required)    | `identity:<identity's public key>,groups:<groups' public key>` (F9); 2 keys per source while rotating. Public keys only: notifications holds nothing that can sign an event |
+| `PROCESSED_EVENTS_RETENTION_DAYS`     | `35`            | dedupe rows older than this are deleted hourly (2–365, F15)                                                                                                                 |
+| `DATABASE_URL`                        | —               | required in production; without it (dev only) PGlite under `PGLITE_DIR/notifications`                                                                                       |
+| `PGLITE_DIR`                          | `.data`         |                                                                                                                                                                             |
+| `NOTIFY_EMAIL_LOG` / `NOTIFY_SMS_LOG` | `false`         | enable the log-only placeholder channels                                                                                                                                    |
+| `LOG_LEVEL`, `LOG_PRETTY`             | `info`, `false` |                                                                                                                                                                             |
 
 ## Scripts
 

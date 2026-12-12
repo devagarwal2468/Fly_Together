@@ -1,9 +1,10 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ConfigError } from '@ft/platform';
+import { ConfigError, encodeEventKey } from '@ft/platform';
+import { createEventKeyPair } from '@ft/platform/testing';
 import {
-  DEV_EVENT_SIGNING_SECRET,
+  DEV_IDENTITY_HASH_SECRET,
   DEV_PHONE_OTP_SECRET,
   loadIdentityConfig,
 } from '../../src/config';
@@ -20,12 +21,14 @@ const envExample = Object.fromEntries(
 const pem = generateKeyPairSync('ed25519')
   .privateKey.export({ type: 'pkcs8', format: 'pem' })
   .toString();
-const SECRET = 's'.repeat(32);
+const EVENT_KEY = createEventKeyPair();
+const HASH_SECRET = 'h'.repeat(40);
 const prodBase = {
   NODE_ENV: 'production',
   DATABASE_URL: 'postgres://u:p@db:5432/identity',
   JWT_PRIVATE_KEY: pem,
-  EVENT_SIGNING_SECRET: SECRET,
+  EVENT_SIGNING_KEY: EVENT_KEY.privateKeyEnv,
+  IDENTITY_HASH_SECRET: HASH_SECRET,
   PHONE_OTP_SECRET: 'p'.repeat(32),
 };
 
@@ -37,7 +40,8 @@ describe('identity config', () => {
     expect(c.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
     expect(c.REFRESH_TOKEN_TTL_DAYS).toBe(30);
     expect(c.EVENT_SUBSCRIBERS).toEqual([]);
-    expect(c.EVENT_SIGNING_SECRET).toBe(DEV_EVENT_SIGNING_SECRET);
+    expect(c.EVENT_SIGNING_KEY).toBeUndefined();
+    expect(c.IDENTITY_HASH_SECRET).toBe(DEV_IDENTITY_HASH_SECRET);
     expect(c.JWT_PRIVATE_KEY).toBeUndefined();
     expect(c.ADMIN_EMAIL).toBeUndefined();
     expect(c.OUTBOX_RETENTION_DAYS).toBe(7);
@@ -52,6 +56,7 @@ describe('identity config', () => {
 
   it('parses subscribers as csv and coerces numbers', () => {
     const c = loadIdentityConfig({
+      EVENT_SIGNING_KEY: EVENT_KEY.privateKeyEnv,
       EVENT_SUBSCRIBERS: 'http://a/internal/events, http://b/internal/events',
       ACCESS_TOKEN_TTL_SECONDS: '600',
       REFRESH_TOKEN_TTL_DAYS: '7',
@@ -65,6 +70,8 @@ describe('identity config', () => {
     const c = loadIdentityConfig(prodBase);
     expect(c.NODE_ENV).toBe('production');
     expect(c.JWT_PRIVATE_KEY).toContain('BEGIN PRIVATE KEY');
+    expect(c.EVENT_SIGNING_KEY?.equals(EVENT_KEY.privateKey)).toBe(true);
+    expect(c.IDENTITY_HASH_SECRET).toBe(HASH_SECRET);
   });
 
   it('accepts a PEM whose newlines were escaped as \\n (single-line env var)', () => {
@@ -74,7 +81,8 @@ describe('identity config', () => {
 
   it.each([
     ['JWT_PRIVATE_KEY', { JWT_PRIVATE_KEY: undefined }],
-    ['EVENT_SIGNING_SECRET', { EVENT_SIGNING_SECRET: undefined }],
+    ['EVENT_SIGNING_KEY', { EVENT_SIGNING_KEY: undefined }],
+    ['IDENTITY_HASH_SECRET', { IDENTITY_HASH_SECRET: undefined }],
     ['DATABASE_URL', { DATABASE_URL: undefined }],
     ['PHONE_OTP_SECRET', { PHONE_OTP_SECRET: undefined }],
   ])('refuses to start in production without %s', (key, override) => {
@@ -82,10 +90,34 @@ describe('identity config', () => {
     expect(() => loadIdentityConfig({ ...prodBase, ...override })).toThrow(key);
   });
 
-  it('refuses the development signing secret in production', () => {
-    expect(() =>
-      loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: DEV_EVENT_SIGNING_SECRET }),
-    ).toThrow(/EVENT_SIGNING_SECRET/);
+  // F9: identity signs its events with an Ed25519 private key; consumers get the public half.
+  describe('event signing key', () => {
+    it('accepts base64 DER or PEM and refuses anything that is not an Ed25519 private key', () => {
+      const pemKey = EVENT_KEY.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+      expect(
+        loadIdentityConfig({ EVENT_SIGNING_KEY: pemKey }).EVENT_SIGNING_KEY?.equals(
+          EVENT_KEY.privateKey,
+        ),
+      ).toBe(true);
+      for (const bad of [EVENT_KEY.publicKeyEnv, 's'.repeat(32), 'garbage']) {
+        expect(() => loadIdentityConfig({ EVENT_SIGNING_KEY: bad })).toThrow(
+          /EVENT_SIGNING_KEY.*Ed25519 private key/,
+        );
+      }
+    });
+
+    it('is needed in development only once events are delivered', () => {
+      expect(() => loadIdentityConfig({ EVENT_SUBSCRIBERS: 'http://n/internal/events' })).toThrow(
+        /EVENT_SIGNING_KEY.*EVENT_SUBSCRIBERS/,
+      );
+    });
+
+    it('must not be the access-token key in production', () => {
+      const jwtKey = createPrivateKey(pem);
+      expect(() =>
+        loadIdentityConfig({ ...prodBase, EVENT_SIGNING_KEY: encodeEventKey(jwtKey) }),
+      ).toThrow(/EVENT_SIGNING_KEY.*JWT_PRIVATE_KEY/);
+    });
   });
 
   it('phone verification (F6): a dev OTP secret and a per-IP daily cap of 30 by default', () => {
@@ -111,8 +143,21 @@ describe('identity config', () => {
     }
   });
 
-  it('rejects a short signing secret', () => {
-    expect(() => loadIdentityConfig({ EVENT_SIGNING_SECRET: 'short' })).toThrow(ConfigError);
+  // The consent IP hash and login-throttle keys have their own root, not the event key (F9).
+  describe('IDENTITY_HASH_SECRET', () => {
+    it('refuses the development default and placeholders in production', () => {
+      for (const value of [DEV_IDENTITY_HASH_SECRET, `change-me-${HASH_SECRET}`]) {
+        expect(() => loadIdentityConfig({ ...prodBase, IDENTITY_HASH_SECRET: value })).toThrow(
+          /IDENTITY_HASH_SECRET/,
+        );
+      }
+    });
+
+    it('must be at least 32 characters', () => {
+      expect(() => loadIdentityConfig({ IDENTITY_HASH_SECRET: 'short' })).toThrow(
+        /IDENTITY_HASH_SECRET/,
+      );
+    });
   });
 
   it('rejects a JWT_PRIVATE_KEY that is not an Ed25519 PKCS8 PEM', () => {
@@ -151,20 +196,27 @@ describe('identity config', () => {
   // F9b: `cp .env.example .env && docker compose up` runs with NODE_ENV=production; the public
   // example values must not be accepted there.
   describe('placeholders from .env.example', () => {
-    it('refuses the example identity event secret in production', () => {
-      expect(envExample.IDENTITY_EVENT_SECRET).toBeTruthy();
-      expect(() =>
-        loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: envExample.IDENTITY_EVENT_SECRET }),
-      ).toThrow(/EVENT_SIGNING_SECRET/);
+    it('ships no key material: the example event keys are placeholders, refused everywhere', () => {
+      for (const name of [
+        'IDENTITY_EVENT_PRIVATE_KEY',
+        'IDENTITY_EVENT_PUBLIC_KEY',
+        'GROUPS_EVENT_PRIVATE_KEY',
+        'GROUPS_EVENT_PUBLIC_KEY',
+      ]) {
+        expect(envExample[name], name).toMatch(/^change-me-/);
+      }
+      for (const env of [{}, prodBase]) {
+        expect(() =>
+          loadIdentityConfig({ ...env, EVENT_SIGNING_KEY: envExample.IDENTITY_EVENT_PRIVATE_KEY }),
+        ).toThrow(/EVENT_SIGNING_KEY: is a placeholder/);
+      }
     });
 
-    it('refuses the dev-only key from scripts/dev.mjs in production', () => {
+    it('refuses the example IDENTITY_HASH_SECRET in production', () => {
+      expect(envExample.IDENTITY_HASH_SECRET).toBeTruthy();
       expect(() =>
-        loadIdentityConfig({
-          ...prodBase,
-          EVENT_SIGNING_SECRET: 'dev-only-identity-event-key-not-for-production-01',
-        }),
-      ).toThrow(/EVENT_SIGNING_SECRET/);
+        loadIdentityConfig({ ...prodBase, IDENTITY_HASH_SECRET: envExample.IDENTITY_HASH_SECRET }),
+      ).toThrow(/IDENTITY_HASH_SECRET/);
     });
 
     it.each([
@@ -182,7 +234,7 @@ describe('identity config', () => {
 
     it('still accepts them outside production (local development)', () => {
       const c = loadIdentityConfig({
-        EVENT_SIGNING_SECRET: envExample.IDENTITY_EVENT_SECRET,
+        IDENTITY_HASH_SECRET: envExample.IDENTITY_HASH_SECRET,
         ADMIN_EMAIL: envExample.ADMIN_EMAIL,
         ADMIN_PASSWORD: envExample.ADMIN_PASSWORD,
       });

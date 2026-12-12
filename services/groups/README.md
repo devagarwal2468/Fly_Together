@@ -33,9 +33,9 @@ applied to the fare on booking). Until then, operators should treat held seats a
 ```bash
 # from the repository root
 npm install
+# Standalone: no event keys, so incoming events are refused (401) and its own events stay in the
+# outbox. `npm run dev` at the root starts the whole stack with freshly generated event keys.
 JWKS_URL=http://localhost:4001/.well-known/jwks.json \
-EVENT_SIGNING_SECRET=dev-only-groups-event-key-not-for-production-0001 \
-EVENT_VERIFY_KEYS=identity:dev-only-identity-event-key-not-for-production-01 \
 npm run dev -w @ft/groups-service          # tsx watch, embedded PGlite under PGLITE_DIR/groups
 
 npm run build -w @ft/groups-service        # tsup bundle → services/groups/dist/main.js
@@ -48,28 +48,28 @@ Docker (build context = repository root):
 
 ## Configuration
 
-| Variable                          | Default            | Notes                                                                                                          |
-| --------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `PORT` / `HOST`                   | `4002` / `0.0.0.0` |                                                                                                                |
-| `DATABASE_URL`                    | —                  | Required in production. Without it (dev only) PGlite is used under `PGLITE_DIR/groups`.                        |
-| `JWKS_URL`                        | required           | Identity service JWKS; access tokens are verified with the EdDSA key set.                                      |
-| `EVENT_SUBSCRIBERS`               | empty              | Comma-separated `/internal/events` URLs. Empty: events stay in the outbox.                                     |
-| `EVENT_SIGNING_SECRET`            | required           | groups' own event key (≥ 32 chars); signs the events groups produces (F9).                                     |
-| `EVENT_VERIFY_KEYS`               | required in prod   | `identity:<identity's key>` (a second `identity:` entry while rotating). Dev fallback: `EVENT_SIGNING_SECRET`. |
-| `PROCESSED_EVENTS_RETENTION_DAYS` | `35`               | Consumer dedupe rows older than this are deleted hourly (2–365, F15).                                          |
-| `DEAD_LETTER_RETENTION_DAYS`      | `30`               | Dead-lettered outbox events are deleted this long after they died, logged first.                               |
-| `PLATFORM_FEE_PER_SEAT_PAISE`     | `19900`            |                                                                                                                |
-| `FEE_TAX_BPS`                     | `0`                | Tax on the platform fee, basis points (1800 = 18%).                                                            |
-| `DEFAULT_MIN_GROUP_SIZE`          | `10`               | Matches typical airline group thresholds.                                                                      |
-| `DEFAULT_TARGET_SIZE`             | `40`               |                                                                                                                |
-| `BOOKING_DEADLINE_DAYS_BEFORE`    | `21`               | Deadline = travel date − N days at 23:59 IST, never sooner than now + 24h.                                     |
-| `MAX_BOOKING_HORIZON_DAYS`        | `330`              |                                                                                                                |
-| `MATCH_TOLERANCE_DAYS`            | `0`                | Used by search when `toleranceDays` is not given.                                                              |
-| `MAX_ACTIVE_GROUPS_PER_USER`      | `3`                | Open groups (not booked/cancelled) one user may be in, creating included. 1–100.                               |
-| `MAX_SEATS_PER_MEMBER`            | `6`                | Seats one member may hold in one group, creator included. 1–9.                                                 |
-| `REJOIN_COOLDOWN_HOURS`           | `24`               | After leaving, the same group cannot be joined again for this long (0 disables). 0–720.                        |
-| `MAX_MEMBER_SHARE_BPS`            | `2500`             | Share of `targetSize` one member may hold (25%), never capped below 2 seats.                                   |
-| `MIGRATIONS_DIR`                  | `./drizzle`        | Override only if migrations live elsewhere.                                                                    |
+| Variable                          | Default            | Notes                                                                                                                                                                   |
+| --------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT` / `HOST`                   | `4002` / `0.0.0.0` |                                                                                                                                                                         |
+| `DATABASE_URL`                    | —                  | Required in production. Without it (dev only) PGlite is used under `PGLITE_DIR/groups`.                                                                                 |
+| `JWKS_URL`                        | required           | Identity service JWKS; access tokens are verified with the EdDSA key set.                                                                                               |
+| `EVENT_SUBSCRIBERS`               | empty              | Comma-separated `/internal/events` URLs. Empty: events stay in the outbox.                                                                                              |
+| `EVENT_SIGNING_KEY`               | required in prod   | groups' own Ed25519 private key (PKCS8, base64 DER or PEM); signs the events groups produces (F9). Also required whenever `EVENT_SUBSCRIBERS` is set.                   |
+| `EVENT_VERIFY_KEYS`               | required in prod   | `identity:<identity's public key>` (a second `identity:` entry while rotating). Public keys only; a private key is refused. Empty (dev): every incoming event gets 401. |
+| `PROCESSED_EVENTS_RETENTION_DAYS` | `35`               | Consumer dedupe rows older than this are deleted hourly (2–365, F15).                                                                                                   |
+| `DEAD_LETTER_RETENTION_DAYS`      | `30`               | Dead-lettered outbox events are deleted this long after they died, logged first.                                                                                        |
+| `PLATFORM_FEE_PER_SEAT_PAISE`     | `19900`            |                                                                                                                                                                         |
+| `FEE_TAX_BPS`                     | `0`                | Tax on the platform fee, basis points (1800 = 18%).                                                                                                                     |
+| `DEFAULT_MIN_GROUP_SIZE`          | `10`               | Matches typical airline group thresholds.                                                                                                                               |
+| `DEFAULT_TARGET_SIZE`             | `40`               |                                                                                                                                                                         |
+| `BOOKING_DEADLINE_DAYS_BEFORE`    | `21`               | Deadline = travel date − N days at 23:59 IST, never sooner than now + 24h.                                                                                              |
+| `MAX_BOOKING_HORIZON_DAYS`        | `330`              |                                                                                                                                                                         |
+| `MATCH_TOLERANCE_DAYS`            | `0`                | Used by search when `toleranceDays` is not given.                                                                                                                       |
+| `MAX_ACTIVE_GROUPS_PER_USER`      | `3`                | Open groups (not booked/cancelled) one user may be in, creating included. 1–100.                                                                                        |
+| `MAX_SEATS_PER_MEMBER`            | `6`                | Seats one member may hold in one group, creator included. 1–9.                                                                                                          |
+| `REJOIN_COOLDOWN_HOURS`           | `24`               | After leaving, the same group cannot be joined again for this long (0 disables). 0–720.                                                                                 |
+| `MAX_MEMBER_SHARE_BPS`            | `2500`             | Share of `targetSize` one member may hold (25%), never capped below 2 seats.                                                                                            |
+| `MIGRATIONS_DIR`                  | `./drizzle`        | Override only if migrations live elsewhere.                                                                                                                             |
 
 ## API
 

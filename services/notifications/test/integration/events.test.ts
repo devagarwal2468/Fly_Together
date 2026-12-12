@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { count, eq } from 'drizzle-orm';
 import { signPayload } from '@ft/platform';
+import { createEventKeyPair } from '@ft/platform/testing';
 import { notifications, processedEvents } from '../../src/db/schema';
 import { GROUPS_SECRET, SECRET, makeEvent, postEvent, quoteAdded, setupApp } from './helpers';
 
@@ -54,7 +55,7 @@ describe('POST /internal/events', () => {
 
   it('rejects a bad signature with 401 and writes nothing', async () => {
     const ev = quoteAdded(['sig-victim']);
-    const res = await postEvent(ctx.app, ev, { secret: 'another-secret-that-is-long-enough!!' });
+    const res = await postEvent(ctx.app, ev, { secret: createEventKeyPair().privateKey });
     expect(res.statusCode).toBe(401);
     expect(res.json().error.code).toBe('UNAUTHENTICATED');
     expect(await countFor('sig-victim')).toBe(0);
@@ -65,8 +66,8 @@ describe('POST /internal/events', () => {
     expect(Number(dedupe!.n)).toBe(0);
   });
 
-  // F9: groups' key cannot vouch for an identity event (each producer has its own key).
-  it("rejects an identity event signed with groups' key: 401, nothing written", async () => {
+  // F9: groups' private key cannot vouch for an identity event (each producer has its own key).
+  it("rejects an identity event signed with groups' private key: 401, nothing written", async () => {
     const ev = makeEvent('user.registered', {
       userId: 'forged-welcome',
       name: 'Forged',

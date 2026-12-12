@@ -42,35 +42,51 @@ invalid or missing value; production refuses to start without `DATABASE_URL`).
 Generate secrets once per environment and store them in the platform's secret manager (never in git):
 
 ```bash
-openssl genpkey -algorithm ed25519            # JWT_PRIVATE_KEY (identity only)
-openssl rand -hex 32                          # IDENTITY_EVENT_SECRET (identity's event key)
-openssl rand -hex 32                          # GROUPS_EVENT_SECRET (groups' event key; must differ)
+openssl genpkey -algorithm ed25519                         # JWT_PRIVATE_KEY (identity only)
+openssl rand -base64 48                                    # IDENTITY_HASH_SECRET (identity only)
+# One event key pair per producer (never reuse the JWT key):
+openssl genpkey -algorithm ed25519 -out identity-event.pem
+openssl pkey -in identity-event.pem -pubout -out identity-event.pub.pem
+sed -n 2p identity-event.pem        # IDENTITY_EVENT_PRIVATE_KEY  (identity only)
+sed -n 2p identity-event.pub.pem    # IDENTITY_EVENT_PUBLIC_KEY   (groups, notifications)
+# ...and the same for groups-event.pem -> GROUPS_EVENT_PRIVATE_KEY / GROUPS_EVENT_PUBLIC_KEY
 ```
 
 Rotate `JWT_PRIVATE_KEY` by deploying a new key: verifiers fetch identity's JWKS and pick keys by `kid`.
 
 ### Event keys (security review F9)
 
-Each producer has its own HMAC key; each consumer holds only the keys of the producers it reads from:
+Events are signed with Ed25519. Each producer holds only its own **private** key; each consumer holds only the
+**public** keys of the producers it reads from, so no consumer holds anything that can sign an event:
 
-| Service       | `EVENT_SIGNING_SECRET` | `EVENT_VERIFY_KEYS`                              |
-| ------------- | ---------------------- | ------------------------------------------------ |
-| identity      | identity's key         | — (consumes nothing)                             |
-| groups        | groups' key            | `identity:<identity's key>`                      |
-| notifications | — (produces nothing)   | `identity:<identity's key>,groups:<groups' key>` |
-| gateway       | —                      | —                                                |
+| Service       | `EVENT_SIGNING_KEY` (private, PKCS8) | `EVENT_VERIFY_KEYS` (public, SPKI)                             |
+| ------------- | ------------------------------------ | -------------------------------------------------------------- |
+| identity      | identity's private key               | — (consumes nothing)                                           |
+| groups        | groups' private key                  | `identity:<identity's public key>`                             |
+| notifications | — (produces nothing)                 | `identity:<identity's public key>,groups:<groups' public key>` |
+| gateway       | —                                    | —                                                              |
 
-Production refuses to start when a consumer lacks a key for a producer it reads from, when a key starts with
-`change-me` or `dev-only`, when two producers share a key, or when a service's own key is listed as another
-producer's key. Keys must be at least 32 characters and contain no commas.
+Key format: the one-line base64 of the DER (the middle line of the PEM, as above), or the whole PEM with `\n`
+escapes. Every service refuses, in any environment, a value that is not an Ed25519 key of the right kind (a
+private key in `EVENT_VERIFY_KEYS` included) and the `change-me-...` placeholders from `.env.example` (no key
+material is committed anywhere, so there is no published key to block). Production also refuses to start when a
+producer has no private key, a consumer lacks a public key for a producer it reads from, one public key is listed
+for two producers, a producer's own key pair is listed as another producer's key, or identity's event key is its
+`JWT_PRIVATE_KEY`. At start-up each service logs key **fingerprints** (`sha256:<16 hex>`, the same for a private
+key and its public half): compare the producer's `event relay started` line with the consumers'
+`event verify keys loaded` line.
 
-**Rotating a producer key** (no downtime): (1) add the new key as a second entry for that source on every consumer
-(`EVENT_VERIFY_KEYS=identity:<old>,identity:<new>,...`) and deploy them; (2) set the producer's
-`EVENT_SIGNING_SECRET` to the new key and deploy it; (3) once no event signed with the old key can still arrive
-(signatures are valid for 5 minutes and are made at send time, so a few minutes after step 2), remove the old entry
-from the consumers. At most two keys per source are accepted. Note: identity's key is also the HKDF root of the
-consent IP hash and the login-throttle keys, so rotating it makes old and new consent IP hashes uncorrelatable and
-resets throttle counters.
+`IDENTITY_HASH_SECRET` (identity only, at least 32 characters) is the HKDF root of the consent IP hash and the
+login-throttle keys. It is separate from the event key so that nothing a consumer holds can compute those hashes.
+Rotating it makes old and new consent IP hashes uncorrelatable and resets throttle counters; event keys can be
+rotated without touching it.
+
+**Rotating a producer key pair** (no downtime): (1) add the new public key as a second entry for that source on
+every consumer (`EVENT_VERIFY_KEYS=identity:<old public>,identity:<new public>,...`) and deploy them; (2) set the
+producer's `EVENT_SIGNING_KEY` to the new private key and deploy it; (3) once no event signed with the old key can
+still arrive (signatures are valid for 5 minutes and are made at each delivery attempt, so a few minutes after step
+2), remove the old entry from the consumers and destroy the old private key. At most two keys per source are
+accepted. Only the producer's secret store ever holds a private key; public keys may be shared freely.
 
 ### Retention jobs (security review F15)
 

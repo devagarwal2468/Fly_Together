@@ -92,8 +92,9 @@ export type PayloadOf<T extends EventType> = z.infer<(typeof EventPayloads)[T]>;
 
 /**
  * Which `source` may produce each event type. Consumers refuse an event whose source is not
- * listed (403). Each producer also signs with its own key and consumers verify with the key of
- * the claimed source (security review F9), so the source itself is authenticated.
+ * listed (403). Each producer also signs with its own Ed25519 private key and consumers verify
+ * with the public key of the claimed source (security review F9), so the source itself is
+ * authenticated.
  */
 export const DEFAULT_EVENT_SOURCES: Readonly<Record<EventType, readonly string[]>> = {
   'user.registered': ['identity'],

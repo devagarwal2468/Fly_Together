@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import {
-  baseConfigSchema,
-  eventKeyIssues,
-  eventVerifyKeysEnv,
-  loadConfig,
-  resolveEventVerifyKeys,
-  secret,
-} from '@ft/platform';
+import { baseConfigSchema, eventKeyIssues, eventVerifyKeysEnv, loadConfig } from '@ft/platform';
 
 /** Producers whose events notifications consumes. */
 export const CONSUMES_FROM = ['identity', 'groups'] as const;
@@ -22,13 +15,11 @@ export const notificationsConfigSchema = baseConfigSchema
     PORT: z.coerce.number().int().min(0).max(65535).default(4003),
     /** identity's /.well-known/jwks.json, used to verify access tokens. */
     JWKS_URL: z.string().url(),
-    /** `identity:<identity's key>,groups:<groups' key>` (F9: one key per producer). */
-    EVENT_VERIFY_KEYS: eventVerifyKeysEnv,
     /**
-     * Development only: the old single secret shared by every service, used for every producer
-     * when EVENT_VERIFY_KEYS is empty. Notifications produces no events, so it needs no key of its own.
+     * `identity:<identity's public key>,groups:<groups' public key>` (F9). Public keys only:
+     * notifications produces no events and holds nothing that can sign one.
      */
-    EVENT_SIGNING_SECRET: secret(32).optional(),
+    EVENT_VERIFY_KEYS: eventVerifyKeysEnv,
     /** Placeholder channels: log a structured record instead of sending email / SMS. */
     NOTIFY_EMAIL_LOG: flag,
     NOTIFY_SMS_LOG: flag,
@@ -41,32 +32,19 @@ export const notificationsConfigSchema = baseConfigSchema
   .superRefine((c, ctx) => {
     for (const issue of eventKeyIssues({
       nodeEnv: c.NODE_ENV,
-      signingSecret: undefined,
       verifyKeys: c.EVENT_VERIFY_KEYS,
       requiredSources: CONSUMES_FROM,
     })) {
       ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
     }
-    if (Object.keys(eventVerifyKeysFor(c).keys).length === 0) {
+    if (Object.keys(c.EVENT_VERIFY_KEYS).length === 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['EVENT_VERIFY_KEYS'],
-        message: 'required (identity:<key>,groups:<key>)',
+        message: 'required (identity:<public key>,groups:<public key>)',
       });
     }
   });
-
-/** Verify keys, with the development-only fallback to the old shared secret. */
-export function eventVerifyKeysFor(
-  c: Pick<NotificationsConfig, 'NODE_ENV' | 'EVENT_VERIFY_KEYS' | 'EVENT_SIGNING_SECRET'>,
-) {
-  return resolveEventVerifyKeys({
-    nodeEnv: c.NODE_ENV,
-    keys: c.EVENT_VERIFY_KEYS,
-    legacySecret: c.EVENT_SIGNING_SECRET,
-    sources: CONSUMES_FROM,
-  });
-}
 
 export type NotificationsConfig = z.infer<typeof notificationsConfigSchema>;
 
