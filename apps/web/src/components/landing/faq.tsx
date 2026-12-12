@@ -28,9 +28,12 @@ const FAQS: Array<{ q: string; a: ReactNode }> = [
     q: 'What about refunds and cancellations?',
     a: (
       <>
-        Before you confirm, you can leave any time. After an airline quote is confirmed, the airline&apos;s group rules
-        apply and we list them with the quote. Read the{' '}
-        <Link href="/legal/refunds" className="font-semibold text-navy-600 underline underline-offset-2">
+        Before you confirm, you can leave any time. After an airline quote is confirmed, the
+        airline&apos;s group rules apply and we list them with the quote. Read the{' '}
+        <Link
+          href="/legal/refunds"
+          className="font-semibold text-navy-600 underline underline-offset-2"
+        >
           refund policy
         </Link>
         .
@@ -41,10 +44,13 @@ const FAQS: Array<{ q: string; a: ReactNode }> = [
     q: 'Who sees my data?',
     a: (
       <>
-        Other members see only a seat count, plus your first name and initial if you choose to share it. Your phone
-        number is visible only to our operations team. You can withdraw consent or delete your account from your
-        profile. See the{' '}
-        <Link href="/legal/privacy" className="font-semibold text-navy-600 underline underline-offset-2">
+        Other members see only a seat count, plus your first name and initial if you choose to share
+        it. Your phone number is visible only to our operations team. You can withdraw consent or
+        delete your account from your profile. See the{' '}
+        <Link
+          href="/legal/privacy"
+          className="font-semibold text-navy-600 underline underline-offset-2"
+        >
           privacy policy
         </Link>
         .
@@ -64,7 +70,10 @@ export function Faq() {
         <SectionHeading id="faq-title" eyebrow="FAQ" title="Straight answers." />
         <div className="mt-10 grid gap-x-10 md:grid-cols-2">
           {[FAQS.slice(0, 4), FAQS.slice(4)].map((col, i) => (
-            <div key={i} className="divide-y divide-gray-200 border-y border-gray-200 md:border-b-0 md:first:border-b">
+            <div
+              key={i}
+              className="divide-y divide-gray-200 border-y border-gray-200 md:border-b-0 md:first:border-b"
+            >
               {col.map((f) => (
                 <details key={f.q} className="group">
                   <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 py-4 text-left text-base font-semibold text-navy-950 hover:text-navy-700">
@@ -74,7 +83,9 @@ export function Faq() {
                       className="size-5 shrink-0 text-gray-500 transition-transform duration-[var(--ft-dur-base)] group-open:rotate-180"
                     />
                   </summary>
-                  <div className="pb-5 text-sm leading-relaxed text-gray-700 md:text-base">{f.a}</div>
+                  <div className="pb-5 text-sm leading-relaxed text-gray-700 md:text-base">
+                    {f.a}
+                  </div>
                 </details>
               ))}
             </div>

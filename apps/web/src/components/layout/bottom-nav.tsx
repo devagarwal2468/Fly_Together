@@ -7,9 +7,21 @@ import { cn } from '@/lib/cn';
 
 const ITEMS = [
   { href: '/', label: 'Explore', match: (p: string) => p === '/' || p.startsWith('/search') },
-  { href: '/dashboard', label: 'My groups', match: (p: string) => p === '/dashboard' || p === '/dashboard/bookings' },
-  { href: '/dashboard/notifications', label: 'Alerts', match: (p: string) => p.startsWith('/dashboard/notifications') },
-  { href: '/dashboard/profile', label: 'Profile', match: (p: string) => p.startsWith('/dashboard/profile') || p === '/login' || p === '/register' },
+  {
+    href: '/dashboard',
+    label: 'My groups',
+    match: (p: string) => p === '/dashboard' || p === '/dashboard/bookings',
+  },
+  {
+    href: '/dashboard/notifications',
+    label: 'Alerts',
+    match: (p: string) => p.startsWith('/dashboard/notifications'),
+  },
+  {
+    href: '/dashboard/profile',
+    label: 'Profile',
+    match: (p: string) => p.startsWith('/dashboard/profile') || p === '/login' || p === '/register',
+  },
 ];
 
 /** Group detail pages swap the nav for their sticky action bar (spec §3.17). */
@@ -19,7 +31,13 @@ const hiddenOn = (p: string) => /^\/groups\/(?!new$)[^/]+$/.test(p) || p.startsW
  * Mobile bottom navigation, 4 destinations with always-visible labels (spec §3.17). Icons are
  * rendered on the server and passed in by href, so no icon code ships to the browser.
  */
-export function BottomNav({ unread = 0, icons }: { unread?: number; icons: Record<string, ReactNode> }) {
+export function BottomNav({
+  unread = 0,
+  icons,
+}: {
+  unread?: number;
+  icons: Record<string, ReactNode>;
+}) {
   const pathname = usePathname();
   if (hiddenOn(pathname)) return null;
   return (
@@ -37,10 +55,17 @@ export function BottomNav({ unread = 0, icons }: { unread?: number; icons: Recor
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex h-full flex-col items-center justify-center gap-1 text-xs font-semibold',
-                  active ? 'text-navy-900 [&_svg]:stroke-[2.25]' : 'text-gray-500 hover:text-navy-800 [&_svg]:stroke-[1.75]',
+                  active
+                    ? 'text-navy-900 [&_svg]:stroke-[2.25]'
+                    : 'text-gray-500 hover:text-navy-800 [&_svg]:stroke-[1.75]',
                 )}
               >
-                {active ? <span aria-hidden className="absolute top-0 h-[3px] w-10 rounded-b-full bg-orange-600" /> : null}
+                {active ? (
+                  <span
+                    aria-hidden
+                    className="absolute top-0 h-[3px] w-10 rounded-b-full bg-orange-600"
+                  />
+                ) : null}
                 <span className="relative">
                   {icons[href]}
                   {href === '/dashboard/notifications' && unread > 0 ? (

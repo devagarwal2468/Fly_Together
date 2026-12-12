@@ -28,5 +28,9 @@ export function computeIllustrativeSaving(input: {
     platformFeePerSeat: PLATFORM_FEE_PER_SEAT_PAISE,
     seats: input.seats,
   });
-  return { ok: true, breakdown, perSeatSaving: Math.round(breakdown.estimatedSaving / input.seats) };
+  return {
+    ok: true,
+    breakdown,
+    perSeatSaving: Math.round(breakdown.estimatedSaving / input.seats),
+  };
 }

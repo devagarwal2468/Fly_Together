@@ -46,13 +46,21 @@ export function FareComparison({ group, size = 'md' }: { group: FareGroup; size?
           <dt className="text-sm text-gray-600">
             {f.groupKind === 'quote' ? 'Group fare (airline quote)' : 'Group target'}
             <span className="block text-xs text-gray-600">
-              incl. <Money amount={f.fee} size="inline" className="[&>[data-money]]:text-gray-600" /> service fee
+              incl.{' '}
+              <Money amount={f.fee} size="inline" className="[&>[data-money]]:text-gray-600" />{' '}
+              service fee
             </span>
           </dt>
           <dd>
             {f.groupAllIn != null ? (
               f.groupKind === 'quote' && quote ? (
-                <Money amount={f.groupAllIn} kind="quote" per="person" size={moneySize} validUntil={quote.validUntil} />
+                <Money
+                  amount={f.groupAllIn}
+                  kind="quote"
+                  per="person"
+                  size={moneySize}
+                  validUntil={quote.validUntil}
+                />
               ) : (
                 <Money
                   amount={f.groupAllIn}
@@ -73,8 +81,17 @@ export function FareComparison({ group, size = 'md' }: { group: FareGroup; size?
         <p className="inline-flex items-center gap-1.5 rounded-md bg-orange-50 px-2.5 py-1.5 text-sm font-semibold text-orange-700">
           <TrendingDown aria-hidden className="size-4" />
           <span>
-            You could save ~<Money amount={f.saving} kind="plain" size="sm" className="[&>[data-money]]:text-orange-700" /> / person{' '}
-            <span className="font-medium">({f.groupKind === 'quote' ? 'vs solo estimate' : 'estimate'})</span>
+            You could save ~
+            <Money
+              amount={f.saving}
+              kind="plain"
+              size="sm"
+              className="[&>[data-money]]:text-orange-700"
+            />{' '}
+            / person{' '}
+            <span className="font-medium">
+              ({f.groupKind === 'quote' ? 'vs solo estimate' : 'estimate'})
+            </span>
           </span>
         </p>
       ) : null}

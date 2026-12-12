@@ -1,7 +1,11 @@
 'use client';
 
 import { useActionState, useEffect, useState } from 'react';
-import { deleteAccountAction, updateProfileAction, withdrawConsentAction } from '@/lib/actions/account';
+import {
+  deleteAccountAction,
+  updateProfileAction,
+  withdrawConsentAction,
+} from '@/lib/actions/account';
 import { idle, type ActionState } from '@/lib/actions/state';
 import { CityCombobox } from '@/components/search/city-combobox';
 import { Alert } from '@/components/ui/alert';
@@ -32,7 +36,12 @@ export function ProfileForm({
           {state.message}
         </Alert>
       ) : null}
-      <Field id="profile-name" label="Full name" hint="As on your government photo ID." error={fe.name}>
+      <Field
+        id="profile-name"
+        label="Full name"
+        hint="As on your government photo ID."
+        error={fe.name}
+      >
         <Input
           name="name"
           autoComplete="name"
@@ -43,7 +52,12 @@ export function ProfileForm({
         />
       </Field>
       <Field id="profile-email" label="Email" hint="Email changes are not available in this MVP.">
-        <Input value={initial.email} readOnly disabled {...fieldAria('profile-email', { hint: true })} />
+        <Input
+          value={initial.email}
+          readOnly
+          disabled
+          {...fieldAria('profile-email', { hint: true })}
+        />
       </Field>
       <Field id="profile-phone" label="Mobile number" optional error={fe.phone}>
         <PhoneInput
@@ -54,7 +68,13 @@ export function ProfileForm({
         />
       </Field>
       <div className="space-y-1.5">
-        <CityCombobox label="Home city" name="homeCityCode" value={city} onChange={setCity} error={fe.homeCityCode} />
+        <CityCombobox
+          label="Home city"
+          name="homeCityCode"
+          value={city}
+          onChange={setCity}
+          error={fe.homeCityCode}
+        />
         <p className="text-sm text-gray-600">Used to suggest groups flying from or to your city.</p>
       </div>
       <Button type="submit" variant="primary" loading={pending}>
@@ -68,12 +88,19 @@ export function WithdrawConsentButton({ purpose, label }: { purpose: string; lab
   const toast = useToast();
   const [state, action, pending] = useActionState(async (prev: ActionState) => {
     const r = await withdrawConsentAction(purpose, prev);
-    if (r.status === 'success') toast({ tone: 'success', title: 'Consent withdrawn', description: label });
+    if (r.status === 'success')
+      toast({ tone: 'success', title: 'Consent withdrawn', description: label });
     return r;
   }, idle);
   return (
     <form action={action} className="shrink-0">
-      <Button type="submit" variant="secondary" size="sm" loading={pending} aria-label={`Withdraw consent: ${label}`}>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        loading={pending}
+        aria-label={`Withdraw consent: ${label}`}
+      >
         Withdraw
       </Button>
       {state.status === 'error' && state.message ? (

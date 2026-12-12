@@ -2,14 +2,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 export type BadgeTone =
-  | 'navy'
-  | 'success'
-  | 'success-solid'
-  | 'info'
-  | 'warning'
-  | 'danger'
-  | 'neutral'
-  | 'orange';
+  'navy' | 'success' | 'success-solid' | 'info' | 'warning' | 'danger' | 'neutral' | 'orange';
 
 const tones: Record<BadgeTone, string> = {
   navy: 'bg-navy-50 text-navy-700 border-navy-200',

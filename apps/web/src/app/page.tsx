@@ -40,10 +40,14 @@ export default function HomePage() {
       <HowItWorks />
       <section aria-labelledby="calc-title" className="pb-12 md:pb-20 lg:pb-28">
         <div className="container-page">
-          <SectionHeading id="calc-title" eyebrow="Savings calculator" title="Do the maths before you book.">
+          <SectionHeading
+            id="calc-title"
+            eyebrow="Savings calculator"
+            title="Do the maths before you book."
+          >
             Enter what you would pay alone and a group fare you think is possible. We add our{' '}
-            <Money amount={PLATFORM_FEE_PER_SEAT_PAISE} size="inline" /> per-seat service fee
-            and show the difference.
+            <Money amount={PLATFORM_FEE_PER_SEAT_PAISE} size="inline" /> per-seat service fee and
+            show the difference.
           </SectionHeading>
           <div className="mt-8">
             <SavingsCalculator />

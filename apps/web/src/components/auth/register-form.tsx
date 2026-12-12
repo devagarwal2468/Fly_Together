@@ -22,8 +22,19 @@ export function RegisterForm({ next }: { next: string }) {
           {state.message}
         </Alert>
       ) : null}
-      <Field id="reg-name" label="Full name" error={fe.name} hint="As you would like other members and our team to address you.">
-        <Input {...fieldAria('reg-name', { hint: true, error: fe.name })} name="name" autoComplete="name" required defaultValue={v.name ?? ''} />
+      <Field
+        id="reg-name"
+        label="Full name"
+        error={fe.name}
+        hint="As you would like other members and our team to address you."
+      >
+        <Input
+          {...fieldAria('reg-name', { hint: true, error: fe.name })}
+          name="name"
+          autoComplete="name"
+          required
+          defaultValue={v.name ?? ''}
+        />
       </Field>
       <Field id="reg-email" label="Email" error={fe.email}>
         <Input
@@ -51,8 +62,18 @@ export function RegisterForm({ next }: { next: string }) {
           required
         />
       </Field>
-      <Field id="reg-phone" label="Mobile number" optional error={fe.phone} hint="Used only by our team to reach you about a group.">
-        <PhoneInput {...fieldAria('reg-phone', { hint: true, error: fe.phone })} name="phone" defaultValue={v.phone ?? ''} />
+      <Field
+        id="reg-phone"
+        label="Mobile number"
+        optional
+        error={fe.phone}
+        hint="Used only by our team to reach you about a group."
+      >
+        <PhoneInput
+          {...fieldAria('reg-phone', { hint: true, error: fe.phone })}
+          name="phone"
+          defaultValue={v.phone ?? ''}
+        />
       </Field>
       <div className="space-y-1.5 rounded-lg border border-gray-200 bg-gray-50 p-4">
         <div className="flex gap-3">
@@ -71,11 +92,19 @@ export function RegisterForm({ next }: { next: string }) {
         </div>
         <p id="reg-terms-desc" className="pl-8 text-sm text-gray-600">
           Read the{' '}
-          <Link href="/legal/terms" target="_blank" className="font-semibold text-navy-600 underline underline-offset-2">
+          <Link
+            href="/legal/terms"
+            target="_blank"
+            className="font-semibold text-navy-600 underline underline-offset-2"
+          >
             Terms of use
           </Link>{' '}
           and{' '}
-          <Link href="/legal/privacy" target="_blank" className="font-semibold text-navy-600 underline underline-offset-2">
+          <Link
+            href="/legal/privacy"
+            target="_blank"
+            className="font-semibold text-navy-600 underline underline-offset-2"
+          >
             Privacy policy
           </Link>
           . We record this consent; you can withdraw it later from your profile.

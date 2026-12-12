@@ -1,7 +1,15 @@
 'use client';
 
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
-import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 type ToastTone = 'success' | 'error' | 'info';
 interface ToastItem {
@@ -44,7 +52,9 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
       )}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{item.title}</p>
-        {item.description ? <p className="mt-0.5 text-sm text-navy-200">{item.description}</p> : null}
+        {item.description ? (
+          <p className="mt-0.5 text-sm text-navy-200">{item.description}</p>
+        ) : null}
       </div>
       <button
         type="button"
@@ -74,7 +84,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const text = [t.title, t.description].filter(Boolean).join('. ');
     setAnnounce((a) => (t.tone === 'error' ? { ...a, assertive: text } : { ...a, polite: text }));
   }, []);
-  const dismiss = useCallback((id: number) => setItems((prev) => prev.filter((x) => x.id !== id)), []);
+  const dismiss = useCallback(
+    (id: number) => setItems((prev) => prev.filter((x) => x.id !== id)),
+    [],
+  );
 
   // Clear the announcement once read, so the same message can be announced again.
   useEffect(() => {

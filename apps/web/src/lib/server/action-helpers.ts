@@ -24,11 +24,20 @@ export function textValues(form: FormData, keys: string[]): Record<string, strin
 
 /** Maps a gateway error to a human message. Never echoes raw upstream payloads. */
 export function errorState(error: ApiError, values?: Record<string, string>): ActionState {
-  const base: ActionState = { status: 'error', values, reason: error.reason, requestId: error.requestId, at: Date.now() };
+  const base: ActionState = {
+    status: 'error',
+    values,
+    reason: error.reason,
+    requestId: error.requestId,
+    at: Date.now(),
+  };
   switch (error.code) {
     case 'UPSTREAM_UNAVAILABLE':
     case 'INVALID_RESPONSE':
-      return { ...base, message: 'The service is not reachable right now. Please try again in a minute.' };
+      return {
+        ...base,
+        message: 'The service is not reachable right now. Please try again in a minute.',
+      };
     case 'UNAUTHENTICATED':
       return { ...base, message: 'Your session has ended. Please sign in again.' };
     case 'FORBIDDEN':
@@ -36,7 +45,11 @@ export function errorState(error: ApiError, values?: Record<string, string>): Ac
     case 'RATE_LIMITED':
       return { ...base, message: 'Too many attempts. Please wait a few minutes and try again.' };
     case 'VALIDATION_FAILED':
-      return { ...base, message: error.message || 'Some details need fixing.', fieldErrors: detailsToFieldErrors(error.details) };
+      return {
+        ...base,
+        message: error.message || 'Some details need fixing.',
+        fieldErrors: detailsToFieldErrors(error.details),
+      };
     default:
       return { ...base, message: error.message || 'That did not work. Please try again.' };
   }
@@ -46,7 +59,11 @@ function detailsToFieldErrors(details: unknown): Record<string, string> | undefi
   if (!Array.isArray(details)) return undefined;
   const out: Record<string, string> = {};
   for (const d of details as Array<{ path?: unknown; message?: unknown }>) {
-    const path = Array.isArray(d?.path) ? d.path.join('.') : typeof d?.path === 'string' ? d.path : null;
+    const path = Array.isArray(d?.path)
+      ? d.path.join('.')
+      : typeof d?.path === 'string'
+        ? d.path
+        : null;
     if (path && typeof d.message === 'string' && !out[path]) out[path] = d.message;
   }
   return Object.keys(out).length ? out : undefined;

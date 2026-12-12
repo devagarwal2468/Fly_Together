@@ -7,9 +7,18 @@ type Tone = 'info' | 'success' | 'warning' | 'danger' | 'navy';
 const tones: Record<Tone, { box: string; icon: ReactNode }> = {
   info: { box: 'bg-info-50 border-info-200 text-info-800', icon: <Info aria-hidden /> },
   navy: { box: 'bg-navy-50 border-navy-100 text-navy-800', icon: <Info aria-hidden /> },
-  success: { box: 'bg-success-50 border-success-200 text-success-800', icon: <CircleCheck aria-hidden /> },
-  warning: { box: 'bg-warning-50 border-warning-200 text-warning-800', icon: <TriangleAlert aria-hidden /> },
-  danger: { box: 'bg-danger-50 border-danger-200 text-danger-800', icon: <CircleAlert aria-hidden /> },
+  success: {
+    box: 'bg-success-50 border-success-200 text-success-800',
+    icon: <CircleCheck aria-hidden />,
+  },
+  warning: {
+    box: 'bg-warning-50 border-warning-200 text-warning-800',
+    icon: <TriangleAlert aria-hidden />,
+  },
+  danger: {
+    box: 'bg-danger-50 border-danger-200 text-danger-800',
+    icon: <CircleAlert aria-hidden />,
+  },
 };
 
 export function Alert({
@@ -40,7 +49,11 @@ export function Alert({
       {t.icon}
       <div className="min-w-0 flex-1 space-y-1">
         {title ? <p className="font-semibold">{title}</p> : null}
-        {children ? <div className="leading-relaxed [&_a]:font-semibold [&_a]:underline [&_a]:underline-offset-2">{children}</div> : null}
+        {children ? (
+          <div className="leading-relaxed [&_a]:font-semibold [&_a]:underline [&_a]:underline-offset-2">
+            {children}
+          </div>
+        ) : null}
         {action ? <div className="pt-2">{action}</div> : null}
       </div>
     </div>

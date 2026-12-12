@@ -12,7 +12,11 @@ export const metadata: Metadata = {
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-async function CreateBody({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function CreateBody({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const sp = await searchParams;
   const user = await requireUser('/groups/new');
   if (!user) return <ServiceUnavailable retryHref="/groups/new" />;
@@ -42,14 +46,25 @@ export default function NewGroupPage({ searchParams }: PageProps<'/groups/new'>)
   return (
     <div className="bg-gray-50">
       <div className="container-page py-8 sm:py-12">
-        <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">Start a group</p>
+        <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
+          Start a group
+        </p>
         <h1 className="mt-2 text-h2 sm:text-h1">Start a group for your trip</h1>
         <p className="mt-2 max-w-2xl text-gray-600">
-          If a group already exists for your route and date, we will point you to it so demand isn&apos;t split.
+          If a group already exists for your route and date, we will point you to it so demand
+          isn&apos;t split.
         </p>
         <div className="mt-8 grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
-            <Suspense fallback={<div className="h-[36rem] rounded-xl bg-gray-100" aria-busy="true" aria-label="Loading form" />}>
+            <Suspense
+              fallback={
+                <div
+                  className="h-[36rem] rounded-xl bg-gray-100"
+                  aria-busy="true"
+                  aria-label="Loading form"
+                />
+              }
+            >
               <CreateBody searchParams={searchParams} />
             </Suspense>
           </div>

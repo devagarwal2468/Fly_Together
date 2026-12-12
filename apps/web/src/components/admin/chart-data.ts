@@ -2,7 +2,14 @@ import { ALL_STATUSES, STATUS_ORDER, type GroupStatus } from '@ft/domain';
 import { STATUS_SHORT } from '@/lib/status';
 
 /** Ordinal navy ramp, stage 1 light -> stage 6 dark; every step >= 3:1 on white (spec §2.2). */
-export const STAGE_RAMP = ['#7692C7', '#5171AC', '#365692', '#26437A', '#183060', '#0F2248'] as const;
+export const STAGE_RAMP = [
+  '#7692C7',
+  '#5171AC',
+  '#365692',
+  '#26437A',
+  '#183060',
+  '#0F2248',
+] as const;
 export const CANCELLED_FILL = '#8E939A';
 /** Funnel uses the same ordinal ramp, light -> dark by stage. */
 export const FUNNEL_RAMP = ['#7692C7', '#365692', '#183060', '#0F2248'] as const;
@@ -28,7 +35,12 @@ export function statusBars(byStatus: Record<string, number>): Bar[] {
   });
 }
 
-export function funnelBars(c: { created: number; reachedMinimum: number; quoted: number; booked: number }): Bar[] {
+export function funnelBars(c: {
+  created: number;
+  reachedMinimum: number;
+  quoted: number;
+  booked: number;
+}): Bar[] {
   const steps: Array<[string, string, number]> = [
     ['created', 'Created', c.created],
     ['reachedMinimum', 'Reached minimum', c.reachedMinimum],
@@ -62,16 +74,31 @@ export function topRoutes(routes: RouteRow[], n = 8): Bar[] {
   }));
   const rest = sorted.slice(n);
   if (rest.length) {
-    head.push({ key: 'other', label: `Other (${rest.length})`, value: rest.reduce((s, r) => s + r.seats, 0), fill: '#8E939A' });
+    head.push({
+      key: 'other',
+      label: `Other (${rest.length})`,
+      value: rest.reduce((s, r) => s + r.seats, 0),
+      fill: '#8E939A',
+    });
   }
   return head;
 }
 
-const weekFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+const weekFmt = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+});
 
 export function weekPoints(weeks: Array<{ weekStart: string; count: number }>) {
   return weeks.map((w) => {
-    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(w.weekStart) ? `${w.weekStart}T00:00:00+05:30` : w.weekStart);
-    return { key: w.weekStart, label: Number.isNaN(d.getTime()) ? w.weekStart : weekFmt.format(d), value: w.count };
+    const d = new Date(
+      /^\d{4}-\d{2}-\d{2}$/.test(w.weekStart) ? `${w.weekStart}T00:00:00+05:30` : w.weekStart,
+    );
+    return {
+      key: w.weekStart,
+      label: Number.isNaN(d.getTime()) ? w.weekStart : weekFmt.format(d),
+      value: w.count,
+    };
   });
 }

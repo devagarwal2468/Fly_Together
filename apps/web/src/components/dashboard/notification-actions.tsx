@@ -17,7 +17,15 @@ export function MarkAllReadButton({ disabled }: { disabled: boolean }) {
   }, idle);
   return (
     <form action={action}>
-      <Button type="submit" variant="ghost" size="sm" loading={pending} disabled={disabled} icon={<CheckCheck aria-hidden className="size-4" />} aria-describedby={state.status === 'error' ? 'mark-all-error' : undefined}>
+      <Button
+        type="submit"
+        variant="ghost"
+        size="sm"
+        loading={pending}
+        disabled={disabled}
+        icon={<CheckCheck aria-hidden className="size-4" />}
+        aria-describedby={state.status === 'error' ? 'mark-all-error' : undefined}
+      >
         Mark all as read
       </Button>
     </form>
@@ -31,7 +39,14 @@ export function MarkReadButton({ id, title }: { id: string; title: string }) {
   }, idle);
   return (
     <form action={action} className="relative z-10">
-      <Button type="submit" variant="ghost" size="sm" loading={pending} aria-label={`Mark "${title}" as read`} className="min-h-11 sm:min-h-9">
+      <Button
+        type="submit"
+        variant="ghost"
+        size="sm"
+        loading={pending}
+        aria-label={`Mark "${title}" as read`}
+        className="min-h-11 sm:min-h-9"
+      >
         Mark read
       </Button>
     </form>

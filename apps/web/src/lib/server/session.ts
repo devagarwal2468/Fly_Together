@@ -8,9 +8,7 @@ import { COOKIE_NAMES } from './session-config';
 import { safeNextPath } from '../safe-path';
 
 export type Session =
-  | { status: 'authenticated'; user: User }
-  | { status: 'anonymous' }
-  | { status: 'unavailable' };
+  { status: 'authenticated'; user: User } | { status: 'anonymous' } | { status: 'unavailable' };
 
 /**
  * Verifies the session by asking the gateway who the token belongs to. Cached per request with
@@ -28,7 +26,8 @@ export const getSession = cache(async (): Promise<Session> => {
 /** Page/layout guard. Redirects anonymous visitors to /login; returns null when unverifiable. */
 export async function requireUser(nextPath: string): Promise<User | null> {
   const s = await getSession();
-  if (s.status === 'anonymous') redirect(`/login?next=${encodeURIComponent(safeNextPath(nextPath))}`);
+  if (s.status === 'anonymous')
+    redirect(`/login?next=${encodeURIComponent(safeNextPath(nextPath))}`);
   return s.status === 'authenticated' ? s.user : null;
 }
 

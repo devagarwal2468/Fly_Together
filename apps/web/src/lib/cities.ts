@@ -10,12 +10,7 @@ export interface CityMatch {
   score: number;
 }
 
-const norm = (s: string) =>
-  s
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
+const norm = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 function scoreCity(city: City, q: string): { score: number; alias: string | null } | null {
   const code = city.code.toLowerCase();

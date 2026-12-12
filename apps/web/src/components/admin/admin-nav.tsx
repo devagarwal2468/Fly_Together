@@ -15,7 +15,8 @@ const ITEMS = [
 /** Sidebar on large screens, a scrollable tab row on small ones. Quieter than the content. */
 export function AdminNav() {
   const pathname = usePathname();
-  const isActive = (href: string, exact: boolean) => (exact ? pathname === href : pathname.startsWith(href));
+  const isActive = (href: string, exact: boolean) =>
+    exact ? pathname === href : pathname.startsWith(href);
   return (
     <nav aria-label="Admin">
       <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:px-0">
@@ -33,7 +34,10 @@ export function AdminNav() {
                     : 'text-gray-700 hover:bg-gray-100 hover:text-navy-900',
                 )}
               >
-                <Icon aria-hidden className={cn('size-4', active ? 'text-orange-600' : 'text-gray-500')} />
+                <Icon
+                  aria-hidden
+                  className={cn('size-4', active ? 'text-orange-600' : 'text-gray-500')}
+                />
                 {label}
               </Link>
             </li>

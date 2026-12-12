@@ -39,7 +39,10 @@ async function Bookings({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="space-y-4">
-      <nav aria-label="Filter by booking status" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
+      <nav
+        aria-label="Filter by booking status"
+        className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]"
+      >
         <ul className="flex gap-1.5">
           {[undefined, ...Object.keys(BOOKING_STATUS_LABELS)].map((s) => (
             <li key={s ?? 'all'} className="shrink-0">
@@ -48,7 +51,9 @@ async function Bookings({ searchParams }: { searchParams: SP }) {
                 aria-current={s === status ? 'page' : undefined}
                 className={cn(
                   'inline-flex h-9 items-center rounded-full border px-3 text-sm font-medium',
-                  s === status ? 'border-navy-900 bg-navy-900 text-white' : 'border-gray-300 bg-white text-navy-800 hover:border-gray-400',
+                  s === status
+                    ? 'border-navy-900 bg-navy-900 text-white'
+                    : 'border-gray-300 bg-white text-navy-800 hover:border-gray-400',
                 )}
               >
                 {s ? BOOKING_STATUS_LABELS[s] : 'All'}
@@ -60,16 +65,31 @@ async function Bookings({ searchParams }: { searchParams: SP }) {
       {groupId ? (
         <p className="text-sm text-gray-600">
           Showing one group.{' '}
-          <Link href={href(status)} className="font-semibold text-navy-600 underline underline-offset-2">Show all groups</Link>
+          <Link
+            href={href(status)}
+            className="font-semibold text-navy-600 underline underline-offset-2"
+          >
+            Show all groups
+          </Link>
         </p>
       ) : null}
       {!res.ok ? (
-        <ServiceUnavailable title="Bookings could not be loaded" retryHref={href(status, groupId)} requestId={res.error.requestId} />
+        <ServiceUnavailable
+          title="Bookings could not be loaded"
+          retryHref={href(status, groupId)}
+          requestId={res.error.requestId}
+        />
       ) : res.data.bookings.length === 0 ? (
         <EmptyState
           icon={<Ticket aria-hidden />}
           title="No bookings match"
-          action={status || groupId ? <ButtonLink href="/admin/bookings" variant="secondary" size="sm">Clear filters</ButtonLink> : undefined}
+          action={
+            status || groupId ? (
+              <ButtonLink href="/admin/bookings" variant="secondary" size="sm">
+                Clear filters
+              </ButtonLink>
+            ) : undefined
+          }
         >
           A booking appears when a member confirms an airline quote. In this MVP no money moves.
         </EmptyState>
@@ -79,32 +99,63 @@ async function Bookings({ searchParams }: { searchParams: SP }) {
             <caption className="sr-only">Booking requests</caption>
             <thead>
               <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-600">
-                <th scope="col" className="px-4 py-3">Group</th>
-                <th scope="col" className="px-4 py-3 text-right">Seats</th>
-                <th scope="col" className="px-4 py-3 text-right">Total</th>
-                <th scope="col" className="px-4 py-3">Passengers (as on ID)</th>
-                <th scope="col" className="px-4 py-3">Updated</th>
-                <th scope="col" className="px-4 py-3">Status</th>
+                <th scope="col" className="px-4 py-3">
+                  Group
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Seats
+                </th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Total
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Passengers (as on ID)
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Updated
+                </th>
+                <th scope="col" className="px-4 py-3">
+                  Status
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {res.data.bookings.map((b) => (
                 <tr key={b.id} className="align-top hover:bg-gray-50">
                   <th scope="row" className="px-4 py-3 text-left">
-                    <Link href={`/admin/groups/${b.groupId}`} className="font-semibold text-navy-950 hover:underline">
+                    <Link
+                      href={`/admin/groups/${b.groupId}`}
+                      className="font-semibold text-navy-950 hover:underline"
+                    >
                       {b.group ? `${b.group.originCode} → ${b.group.destinationCode}` : 'Group'}
                     </Link>
-                    {b.group ? <span className="block text-xs font-normal text-gray-600">{formatTravelDate(b.group.travelDate)}</span> : null}
+                    {b.group ? (
+                      <span className="block text-xs font-normal text-gray-600">
+                        {formatTravelDate(b.group.travelDate)}
+                      </span>
+                    ) : null}
                   </th>
                   <td className="px-4 py-3 text-right tabular-nums">{b.seats}</td>
                   <td className="px-4 py-3 text-right">
-                    {b.totalPayable != null ? <Money amount={b.totalPayable} kind="paid" size="sm" /> : '—'}
-                    {b.paymentStatus === 'SIMULATED' ? <span className="block text-xs text-gray-600">simulated, no payment</span> : null}
+                    {b.totalPayable != null ? (
+                      <Money amount={b.totalPayable} kind="paid" size="sm" />
+                    ) : (
+                      '—'
+                    )}
+                    {b.paymentStatus === 'SIMULATED' ? (
+                      <span className="block text-xs text-gray-600">simulated, no payment</span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-navy-900">
-                    {b.passengerNames?.length ? b.passengerNames.join(', ') : <span className="text-gray-600">—</span>}
+                    {b.passengerNames?.length ? (
+                      b.passengerNames.join(', ')
+                    ) : (
+                      <span className="text-gray-600">—</span>
+                    )}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-gray-700">{formatShortDateTime(b.updatedAt ?? b.createdAt)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-gray-700">
+                    {formatShortDateTime(b.updatedAt ?? b.createdAt)}
+                  </td>
                   <td className="px-4 py-2">
                     <BookingStatusForm bookingId={b.id} status={b.status} />
                   </td>
@@ -121,7 +172,10 @@ async function Bookings({ searchParams }: { searchParams: SP }) {
 export default function AdminBookingsPage({ searchParams }: { searchParams: SP }) {
   return (
     <div className="space-y-6">
-      <AdminPageHeader title="Bookings" description="Booking requests recorded when members confirm a quote. Simulated: no payment is taken." />
+      <AdminPageHeader
+        title="Bookings"
+        description="Booking requests recorded when members confirm a quote. Simulated: no payment is taken."
+      />
       <Suspense fallback={<AdminSkeleton />}>
         <Bookings searchParams={searchParams} />
       </Suspense>

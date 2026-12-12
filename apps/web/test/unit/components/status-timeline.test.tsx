@@ -21,7 +21,9 @@ describe('<StatusTimeline>', () => {
   it('shows where a cancelled group stopped', () => {
     render(<StatusTimeline status="CANCELLED" cancelledAfter="REQUESTING_QUOTES" />);
     expect(screen.getByText(/Stopped here/)).toBeInTheDocument();
-    expect(screen.queryAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'step')).toHaveLength(0);
+    expect(
+      screen.queryAllByRole('listitem').filter((li) => li.getAttribute('aria-current') === 'step'),
+    ).toHaveLength(0);
   });
 
   it('compact variant keeps a text label for the current stage', () => {

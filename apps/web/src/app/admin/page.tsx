@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ChartCard } from '@/components/admin/chart-card';
-import { funnelBars, percent, statusBars, topRoutes, weekPoints } from '@/components/admin/chart-data';
+import {
+  funnelBars,
+  percent,
+  statusBars,
+  topRoutes,
+  weekPoints,
+} from '@/components/admin/chart-data';
 import { Columns, HBars } from '@/components/admin/overview-charts';
 import { AdminPageHeader, AdminSkeleton } from '@/components/admin/page-header';
 import { StatTile } from '@/components/admin/stat-tile';
@@ -20,7 +26,11 @@ async function Overview() {
   const res = await getAdminOverview();
   if (!res.ok) {
     return (
-      <ServiceUnavailable title="Analytics are unavailable right now" retryHref="/admin" requestId={res.error.requestId}>
+      <ServiceUnavailable
+        title="Analytics are unavailable right now"
+        retryHref="/admin"
+        requestId={res.error.requestId}
+      >
         <p>The gateway could not compose the overview. Group and user management may still work.</p>
       </ServiceUnavailable>
     );
@@ -38,7 +48,11 @@ async function Overview() {
           <StatTile
             label="Active groups"
             value={groups ? num(groups.activeGroups) : '—'}
-            sub={groups ? `of ${formatCount(groups.totalGroups)} created` : 'Groups service unavailable'}
+            sub={
+              groups
+                ? `of ${formatCount(groups.totalGroups)} created`
+                : 'Groups service unavailable'
+            }
           />
         </li>
         <li>
@@ -52,14 +66,22 @@ async function Overview() {
           <StatTile
             label="Registered users"
             value={users ? num(users.totalUsers) : '—'}
-            sub={users ? `+${formatCount(users.newUsersLast7Days)} in the last 7 days` : 'Identity service unavailable'}
+            sub={
+              users
+                ? `+${formatCount(users.newUsersLast7Days)} in the last 7 days`
+                : 'Identity service unavailable'
+            }
           />
         </li>
         <li>
           <StatTile
             label="Groups booked"
             value={groups ? num(groups.conversion.booked) : '—'}
-            sub={groups ? `${percent(groups.conversion.booked, groups.conversion.created)} of groups created` : undefined}
+            sub={
+              groups
+                ? `${percent(groups.conversion.booked, groups.conversion.created)} of groups created`
+                : undefined
+            }
           />
         </li>
       </ul>

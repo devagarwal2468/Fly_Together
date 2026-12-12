@@ -39,12 +39,17 @@ export function HowItWorks() {
         />
         <ol className="mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
           {STEPS.map((s, i) => (
-            <li key={s.title} className="relative rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
+            <li
+              key={s.title}
+              className="relative rounded-xl border border-gray-200 bg-white p-6 shadow-xs"
+            >
               <div className="flex items-center gap-3">
                 <span className="grid size-8 place-items-center rounded-full bg-navy-50 font-display text-sm font-bold text-navy-900 ring-1 ring-navy-100">
                   {i + 1}
                 </span>
-                <span className="text-xs font-semibold tracking-wide text-gray-600">{s.detail}</span>
+                <span className="text-xs font-semibold tracking-wide text-gray-600">
+                  {s.detail}
+                </span>
               </div>
               <h3 className="mt-5 text-h4">{s.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-gray-600">{s.body}</p>

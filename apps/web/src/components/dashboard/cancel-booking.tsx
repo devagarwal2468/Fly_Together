@@ -23,13 +23,20 @@ export function CancelBookingButton({ bookingId, label }: { bookingId: string; l
     <Dialog
       open={open}
       onOpenChange={setOpen}
-      trigger={<Button variant="secondary" size="sm">Cancel booking</Button>}
+      trigger={
+        <Button variant="secondary" size="sm">
+          Cancel booking
+        </Button>
+      }
       title={`Cancel your booking on ${label}?`}
       description="Your confirmed seats will be released. If the airline booking has already been made, the airline's group rules apply instead."
     >
       <form action={action} className="space-y-4">
         {state.status === 'error' && state.message ? (
-          <Alert tone={state.reason === 'REFUND_POLICY_OFFLINE' ? 'warning' : 'danger'} role="alert">
+          <Alert
+            tone={state.reason === 'REFUND_POLICY_OFFLINE' ? 'warning' : 'danger'}
+            role="alert"
+          >
             {state.message}
           </Alert>
         ) : null}

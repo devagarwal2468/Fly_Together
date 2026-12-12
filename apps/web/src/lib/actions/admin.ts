@@ -18,16 +18,34 @@ import type { ActionState } from './state';
 async function assertAdmin(): Promise<ActionState | null> {
   const s = await getSession();
   if (s.status === 'unavailable') {
-    return { status: 'error', message: 'The service is not reachable right now. Please try again in a minute.', at: Date.now() };
+    return {
+      status: 'error',
+      message: 'The service is not reachable right now. Please try again in a minute.',
+      at: Date.now(),
+    };
   }
-  if (s.status !== 'authenticated') return { status: 'error', message: 'Your session has ended. Please sign in again.', at: Date.now() };
-  if (s.user.role !== 'ADMIN') return { status: 'error', message: 'You do not have permission to do that.', at: Date.now() };
+  if (s.status !== 'authenticated')
+    return {
+      status: 'error',
+      message: 'Your session has ended. Please sign in again.',
+      at: Date.now(),
+    };
+  if (s.user.role !== 'ADMIN')
+    return { status: 'error', message: 'You do not have permission to do that.', at: Date.now() };
   return null;
 }
 
-const Id = z.string().min(1).max(64).regex(/^[A-Za-z0-9-]+$/);
+const Id = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9-]+$/);
 
-function fail(message: string, fieldErrors: Record<string, string>, values?: Record<string, string>): ActionState {
+function fail(
+  message: string,
+  fieldErrors: Record<string, string>,
+  values?: Record<string, string>,
+): ActionState {
   return { status: 'error', message, fieldErrors, values, at: Date.now() };
 }
 
@@ -43,14 +61,19 @@ function str(form: FormData, key: string): string {
 
 const STATUS_SET = new Set<string>(ALL_STATUSES);
 
-export async function changeStatusAction(groupId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+export async function changeStatusAction(
+  groupId: string,
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   const denied = await assertAdmin();
   if (denied) return denied;
   if (!Id.safeParse(groupId).success) return fail('Unknown group.', {});
   const status = str(form, 'status');
   const note = str(form, 'note');
   if (!STATUS_SET.has(status)) return fail('Choose a valid status.', {});
-  if (note.length > 500) return fail('Keep the note under 500 characters.', { note: 'At most 500 characters' });
+  if (note.length > 500)
+    return fail('Keep the note under 500 characters.', { note: 'At most 500 characters' });
 
   // Re-read the current status so a stale page cannot request a transition the workflow forbids.
   const current = await getAdminGroup(groupId);
@@ -79,7 +102,11 @@ const EDIT_KEYS = [
   'bookingDeadline',
 ];
 
-export async function updateGroupAction(groupId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+export async function updateGroupAction(
+  groupId: string,
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   const denied = await assertAdmin();
   if (denied) return denied;
   if (!Id.safeParse(groupId).success) return fail('Unknown group.', {});
@@ -93,9 +120,12 @@ export async function updateGroupAction(groupId: string, _prev: ActionState, for
 
   const min = Number(str(form, 'minGroupSize'));
   const target = Number(str(form, 'targetSize'));
-  if (!Number.isInteger(min) || min < 2 || min > 500) errors.minGroupSize = 'Whole number from 2 to 500';
-  if (!Number.isInteger(target) || target < 2 || target > 500) errors.targetSize = 'Whole number from 2 to 500';
-  if (!errors.minGroupSize && !errors.targetSize && min > target) errors.minGroupSize = 'Minimum cannot exceed the target size';
+  if (!Number.isInteger(min) || min < 2 || min > 500)
+    errors.minGroupSize = 'Whole number from 2 to 500';
+  if (!Number.isInteger(target) || target < 2 || target > 500)
+    errors.targetSize = 'Whole number from 2 to 500';
+  if (!errors.minGroupSize && !errors.targetSize && min > target)
+    errors.minGroupSize = 'Minimum cannot exceed the target size';
   if (!errors.minGroupSize) body.minGroupSize = min;
   if (!errors.targetSize) body.targetSize = target;
 
@@ -116,7 +146,8 @@ export async function updateGroupAction(groupId: string, _prev: ActionState, for
     errors.individualFareBasis = 'Say where the solo-fare estimate comes from';
   }
   const observed = str(form, 'individualFareObservedAt');
-  if (observed && !/^\d{4}-\d{2}-\d{2}$/.test(observed)) errors.individualFareObservedAt = 'Use a date';
+  if (observed && !/^\d{4}-\d{2}-\d{2}$/.test(observed))
+    errors.individualFareObservedAt = 'Use a date';
   body.individualFareObservedAt = observed === '' ? null : observed;
 
   const deadline = str(form, 'bookingDeadline');
@@ -155,7 +186,11 @@ const QUOTE_KEYS = [
   'bestIndividualFareAtQuote',
 ];
 
-export async function addQuoteAction(groupId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+export async function addQuoteAction(
+  groupId: string,
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   const denied = await assertAdmin();
   if (denied) return denied;
   if (!Id.safeParse(groupId).success) return fail('Unknown group.', {});
@@ -164,12 +199,14 @@ export async function addQuoteAction(groupId: string, _prev: ActionState, form: 
   const body: Record<string, unknown> = {};
 
   const airline = str(form, 'airline');
-  if (airline.length < 2 || airline.length > 60) errors.airline = 'Enter the airline name (2 to 60 characters)';
+  if (airline.length < 2 || airline.length > 60)
+    errors.airline = 'Enter the airline name (2 to 60 characters)';
   else body.airline = airline;
 
   const flightNumber = str(form, 'flightNumber');
   if (flightNumber) {
-    if (flightNumber.length < 2 || flightNumber.length > 12) errors.flightNumber = 'Use 2 to 12 characters, e.g. 6E 2134';
+    if (flightNumber.length < 2 || flightNumber.length > 12)
+      errors.flightNumber = 'Use 2 to 12 characters, e.g. 6E 2134';
     else body.flightNumber = flightNumber;
   }
   const flightDetails = str(form, 'flightDetails');
@@ -208,7 +245,8 @@ export async function addQuoteAction(groupId: string, _prev: ActionState, form: 
   const seatsOffered = str(form, 'seatsOffered');
   if (seatsOffered) {
     const n = Number(seatsOffered);
-    if (!Number.isInteger(n) || n < 1 || n > 500) errors.seatsOffered = 'Whole number from 1 to 500';
+    if (!Number.isInteger(n) || n < 1 || n > 500)
+      errors.seatsOffered = 'Whole number from 1 to 500';
     else body.seatsOffered = n;
   }
 
@@ -232,7 +270,8 @@ export async function addQuoteAction(groupId: string, _prev: ActionState, form: 
     if (v.length > 2000) errors[key] = 'At most 2000 characters';
     else if (v) body[key] = v;
   }
-  if (body.bestIndividualFareAtQuote != null) body.bestIndividualFareObservedAt = new Date().toISOString();
+  if (body.bestIndividualFareAtQuote != null)
+    body.bestIndividualFareObservedAt = new Date().toISOString();
 
   if (Object.keys(errors).length) return fail('Some quote details need fixing.', errors, values);
   const res = await api(`/api/admin/groups/${encodeURIComponent(groupId)}/quotes`, {
@@ -247,7 +286,11 @@ export async function addQuoteAction(groupId: string, _prev: ActionState, form: 
 
 const BOOKING_STATUSES = new Set(['CONFIRMED', 'DECLINED', 'BOOKED', 'CANCELLED']);
 
-export async function updateBookingStatusAction(bookingId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+export async function updateBookingStatusAction(
+  bookingId: string,
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   const denied = await assertAdmin();
   if (denied) return denied;
   if (!Id.safeParse(bookingId).success) return fail('Unknown booking.', {});

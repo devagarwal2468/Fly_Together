@@ -26,7 +26,11 @@ export async function FeaturedGroups() {
       <EmptyState
         icon={<Plane aria-hidden />}
         title="No groups are forming yet"
-        action={<ButtonLink href="/groups/new" variant="primary">Start the first group for your route</ButtonLink>}
+        action={
+          <ButtonLink href="/groups/new" variant="primary">
+            Start the first group for your route
+          </ButtonLink>
+        }
       >
         Groups appear here as soon as travellers start them. Nothing on this list is invented.
       </EmptyState>
@@ -53,7 +57,10 @@ export async function FeaturedGroups() {
       {groups.length < 3 ? (
         <p className="text-sm text-gray-600">
           Don&apos;t see your route?{' '}
-          <Link href="/groups/new" className="font-semibold text-navy-600 underline underline-offset-2">
+          <Link
+            href="/groups/new"
+            className="font-semibold text-navy-600 underline underline-offset-2"
+          >
             Start the first group for it
           </Link>
           .
@@ -65,7 +72,11 @@ export async function FeaturedGroups() {
 
 export function FeaturedGroupsSkeleton() {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading groups">
+    <div
+      className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+      aria-busy="true"
+      aria-label="Loading groups"
+    >
       <GroupCardSkeleton />
       <div className="hidden md:block">
         <GroupCardSkeleton />

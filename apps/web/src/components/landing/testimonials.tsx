@@ -13,12 +13,14 @@ const STORIES = [
   {
     name: 'Arjun',
     route: 'BOM → LKO',
-    quote: 'Booking for my parents and me, the per-person breakdown with every fee listed made it easy to compare.',
+    quote:
+      'Booking for my parents and me, the per-person breakdown with every fee listed made it easy to compare.',
   },
   {
     name: 'Meena',
     route: 'DEL → CCU',
-    quote: 'The status steps told me exactly what was happening and what I had to do next. No surprises.',
+    quote:
+      'The status steps told me exactly what was happening and what I had to do next. No surprises.',
   },
 ];
 
@@ -30,7 +32,11 @@ export function Testimonials() {
           <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0" />
           Demo content: sample stories written for this prototype, not real customers.
         </div>
-        <SectionHeading id="stories-title" eyebrow="What we are designing for" title="Stories we want to make true." />
+        <SectionHeading
+          id="stories-title"
+          eyebrow="What we are designing for"
+          title="Stories we want to make true."
+        />
         <ul className="mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
           {STORIES.map((s) => (
             <li key={s.name}>

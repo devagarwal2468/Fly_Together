@@ -43,12 +43,21 @@ export function StatusTransitions({
   const reasons = forward.map((s) => [s, blockedReason(s)] as const).filter(([, r]) => r);
 
   if (next.length === 0) {
-    return <p className="text-sm text-gray-600">This group is in a final state. No further status changes are possible.</p>;
+    return (
+      <p className="text-sm text-gray-600">
+        This group is in a final state. No further status changes are possible.
+      </p>
+    );
   }
   return (
     <div className="space-y-4">
       <form action={action} className="space-y-4">
-        <Field id="status-note" label="Note to members" optional hint="Included in the status-change notification. Max 500 characters.">
+        <Field
+          id="status-note"
+          label="Note to members"
+          optional
+          hint="Included in the status-change notification. Max 500 characters."
+        >
           <Textarea
             {...fieldAria('status-note', { hint: true })}
             name="note"
@@ -77,7 +86,14 @@ export function StatusTransitions({
             </Button>
           ))}
           {canCancel ? (
-            <Button type="button" variant="secondary" size="sm" className="min-h-11 text-danger-700 sm:min-h-9" onClick={() => setConfirmOpen(true)} disabled={pending}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-11 text-danger-700 sm:min-h-9"
+              onClick={() => setConfirmOpen(true)}
+              disabled={pending}
+            >
               Cancel group…
             </Button>
           ) : null}
@@ -99,7 +115,11 @@ export function StatusTransitions({
           title={`Cancel the ${route} group?`}
           description="Members are notified and nobody can join or confirm afterwards. This cannot be undone."
         >
-          <form action={action} onSubmit={() => setConfirmOpen(false)} className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <form
+            action={action}
+            onSubmit={() => setConfirmOpen(false)}
+            className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
+          >
             <input type="hidden" name="note" value={note} />
             <DialogClose>
               <Button variant="secondary">Keep group</Button>
@@ -111,7 +131,9 @@ export function StatusTransitions({
         </Dialog>
       ) : null}
       {state.status === 'error' ? (
-        <p role="alert" className="text-sm font-medium text-danger-700">{state.message}</p>
+        <p role="alert" className="text-sm font-medium text-danger-700">
+          {state.message}
+        </p>
       ) : null}
     </div>
   );

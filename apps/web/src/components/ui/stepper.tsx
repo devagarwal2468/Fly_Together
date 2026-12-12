@@ -38,7 +38,11 @@ export function Stepper({
     'disabled:border-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed motion-safe:active:scale-95 ' +
     (size === 'sm' ? 'size-10' : 'size-11');
   return (
-    <div className={cn('flex items-center justify-between gap-4', className)} role="group" aria-labelledby={`${id}-label`}>
+    <div
+      className={cn('flex items-center justify-between gap-4', className)}
+      role="group"
+      aria-labelledby={`${id}-label`}
+    >
       <div className="min-w-0">
         <div id={`${id}-label`} className="text-sm font-semibold text-navy-900">
           {label}

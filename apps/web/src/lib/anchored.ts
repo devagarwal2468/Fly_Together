@@ -45,7 +45,12 @@ export interface Placement {
 }
 
 /** Pure placement maths, unit tested. */
-export function computePlacement(anchor: Rect, box: Box, viewport: Box, opts: PlaceOptions = {}): Placement {
+export function computePlacement(
+  anchor: Rect,
+  box: Box,
+  viewport: Box,
+  opts: PlaceOptions = {},
+): Placement {
   const { side = 'bottom', align = 'start', offset = 8, padding = 12 } = opts;
   const above = anchor.top - offset - padding;
   const below = viewport.height - anchor.bottom - offset - padding;
@@ -91,7 +96,11 @@ export function place(anchor: Element, floating: HTMLElement, opts: PlaceOptions
  * Positions `floating` before the next paint and keeps it attached while the page scrolls or
  * resizes. Returns a cleanup function.
  */
-export function autoPlace(anchor: Element, floating: HTMLElement, opts: PlaceOptions = {}): () => void {
+export function autoPlace(
+  anchor: Element,
+  floating: HTMLElement,
+  opts: PlaceOptions = {},
+): () => void {
   let frame = requestAnimationFrame(() => place(anchor, floating, opts));
   const update = (e?: Event) => {
     if (e?.target === floating) return; // scrolling inside the popover itself

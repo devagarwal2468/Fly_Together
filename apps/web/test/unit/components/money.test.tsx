@@ -13,7 +13,9 @@ describe('<Money>', () => {
   });
 
   it('rounds estimates to whole rupees and always shows the Estimate badge', () => {
-    const { container } = render(<Money amount={1234567} kind="estimate" basis="Lowest fare seen" observedAt="2026-12-01" />);
+    const { container } = render(
+      <Money amount={1234567} kind="estimate" basis="Lowest fare seen" observedAt="2026-12-01" />,
+    );
     expect(container.querySelector('[data-money]')).toHaveTextContent('Estimated ₹12,346');
     expect(screen.getByRole('button', { name: /estimate/i })).toBeInTheDocument();
   });

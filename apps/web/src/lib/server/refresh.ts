@@ -2,9 +2,7 @@ import { AuthResult } from '@ft/contracts';
 import { GATEWAY_URL, type SessionTokens } from './session-config';
 
 export type RefreshOutcome =
-  | { kind: 'ok'; tokens: SessionTokens }
-  | { kind: 'invalid' }
-  | { kind: 'unavailable' };
+  { kind: 'ok'; tokens: SessionTokens } | { kind: 'invalid' } | { kind: 'unavailable' };
 
 /**
  * Refresh tokens rotate on every use and reuse revokes the whole family, so concurrent requests

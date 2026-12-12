@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /*
  * FlyTogether India design tokens. Source of truth: docs/research/02-design-system.md §6.
@@ -211,7 +211,7 @@
 /* Font families reference next/font CSS variables, so they must be inline. */
 @theme inline {
   --font-sans:
-    var(--font-inter), ui-sans-serif, system-ui, "Segoe UI", Roboto, var(--font-deva, sans-serif),
+    var(--font-inter), ui-sans-serif, system-ui, 'Segoe UI', Roboto, var(--font-deva, sans-serif),
     sans-serif;
   --font-display:
     var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, var(--font-deva, sans-serif),
@@ -329,7 +329,7 @@
     display: none;
   }
   button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]) {
+  [role='button']:not([aria-disabled='true']) {
     cursor: pointer;
   }
 

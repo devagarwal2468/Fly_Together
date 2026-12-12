@@ -36,10 +36,21 @@ export function perPersonFares(g: FareSource): PerPersonFares {
   const groupFare = quote ? quote.farePerSeat : g.targetGroupFare;
   const groupKind = quote ? 'quote' : g.targetGroupFare != null ? 'estimate' : null;
   const seats = g.fareEstimate?.seats && g.fareEstimate.seats > 0 ? g.fareEstimate.seats : null;
-  const fee = seats ? Math.round(g.fareEstimate!.platformFeeTotal / seats) : PLATFORM_FEE_PER_SEAT_PAISE;
+  const fee = seats
+    ? Math.round(g.fareEstimate!.platformFeeTotal / seats)
+    : PLATFORM_FEE_PER_SEAT_PAISE;
   const feeTax = seats ? Math.round(g.fareEstimate!.feeTax / seats) : 0;
   const groupAllIn = groupFare != null ? groupFare + fee + feeTax : null;
   const solo = g.estimatedIndividualFare;
   const saving = solo != null && groupAllIn != null ? solo - groupAllIn : null;
-  return { solo, groupFare, groupKind, fee, feeTax, groupAllIn, saving, isSaving: (saving ?? 0) > 0 };
+  return {
+    solo,
+    groupFare,
+    groupKind,
+    fee,
+    feeTax,
+    groupAllIn,
+    saving,
+    isSaving: (saving ?? 0) > 0,
+  };
 }

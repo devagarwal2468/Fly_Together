@@ -49,11 +49,30 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-function RupeeField({ id, name, label, hint, error, optional, defaultValue }: { id: string; name: string; label: ReactNode; hint: string; error?: string; optional?: boolean; defaultValue?: string }) {
+function RupeeField({
+  id,
+  name,
+  label,
+  hint,
+  error,
+  optional,
+  defaultValue,
+}: {
+  id: string;
+  name: string;
+  label: ReactNode;
+  hint: string;
+  error?: string;
+  optional?: boolean;
+  defaultValue?: string;
+}) {
   return (
     <Field id={id} label={label} hint={hint} error={error} optional={optional}>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-display font-semibold text-gray-600">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-display font-semibold text-gray-600"
+        >
           ₹
         </span>
         <input
@@ -79,20 +98,27 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
   const now = useNow(60 * 60_000);
   const minDate = now ? todayIst(now) : undefined;
   // The groups service's default booking horizon; the service still enforces its own setting.
-  const maxDate = now ? todayIst(new Date(now.getTime() + BOOKING_HORIZON_DAYS * 86_400_000)) : undefined;
+  const maxDate = now
+    ? todayIst(new Date(now.getTime() + BOOKING_HORIZON_DAYS * 86_400_000))
+    : undefined;
   const sameCity = from && to && from === to ? "Choose a different city from 'From'" : undefined;
   const errorList = Object.entries(fe);
 
   return (
     <form action={action} noValidate className="space-y-6">
       {state.reason === 'MATCHING_GROUP_EXISTS' ? (
-        <Alert tone="info" role="alert" title="A group for this route and date already exists — join it">
+        <Alert
+          tone="info"
+          role="alert"
+          title="A group for this route and date already exists — join it"
+        >
           <p>{state.message}</p>
           <ul className="mt-2 space-y-1">
             {(state.groupIds?.length ? state.groupIds : []).map((id, i) => (
               <li key={id}>
                 <Link href={`/groups/${id}`} className="inline-flex items-center gap-1">
-                  View the existing group{state.groupIds && state.groupIds.length > 1 ? ` ${i + 1}` : ''}
+                  View the existing group
+                  {state.groupIds && state.groupIds.length > 1 ? ` ${i + 1}` : ''}
                   <ArrowRight aria-hidden className="size-4" />
                 </Link>
               </li>
@@ -113,27 +139,94 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
 
       <Step n={1} title="Route and dates">
         <div className="grid gap-5 sm:grid-cols-2">
-          <CityCombobox label="From" name="originCode" value={from} onChange={setFrom} icon={<PlaneTakeoff />} error={fe.originCode} />
-          <CityCombobox label="To" name="destinationCode" value={to} onChange={setTo} icon={<PlaneLanding />} error={fe.destinationCode ?? sameCity} />
+          <CityCombobox
+            label="From"
+            name="originCode"
+            value={from}
+            onChange={setFrom}
+            icon={<PlaneTakeoff />}
+            error={fe.originCode}
+          />
+          <CityCombobox
+            label="To"
+            name="destinationCode"
+            value={to}
+            onChange={setTo}
+            icon={<PlaneLanding />}
+            error={fe.destinationCode ?? sameCity}
+          />
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field id="cg-date" label="Travel date" error={fe.travelDate}>
-            <Input {...fieldAria('cg-date', { error: fe.travelDate })} type="date" name="travelDate" min={minDate} max={maxDate} required defaultValue={v.travelDate ?? defaults.date ?? ''} />
+            <Input
+              {...fieldAria('cg-date', { error: fe.travelDate })}
+              type="date"
+              name="travelDate"
+              min={minDate}
+              max={maxDate}
+              required
+              defaultValue={v.travelDate ?? defaults.date ?? ''}
+            />
           </Field>
-          <Field id="cg-return" label="Return date" optional error={fe.returnDate} hint="Leave empty for one way.">
-            <Input {...fieldAria('cg-return', { hint: true, error: fe.returnDate })} type="date" name="returnDate" min={minDate} max={maxDate} defaultValue={v.returnDate ?? ''} />
+          <Field
+            id="cg-return"
+            label="Return date"
+            optional
+            error={fe.returnDate}
+            hint="Leave empty for one way."
+          >
+            <Input
+              {...fieldAria('cg-return', { hint: true, error: fe.returnDate })}
+              type="date"
+              name="returnDate"
+              min={minDate}
+              max={maxDate}
+              defaultValue={v.returnDate ?? ''}
+            />
           </Field>
         </div>
       </Step>
 
       <Step n={2} title="Your travellers">
-        <Stepper label="Seats" hint="You and the people travelling with you" value={seats} onChange={setSeats} min={1} max={MAX_SEATS_PER_BOOKING} name="seats" unit="seat" />
+        <Stepper
+          label="Seats"
+          hint="You and the people travelling with you"
+          value={seats}
+          onChange={setSeats}
+          min={1}
+          max={MAX_SEATS_PER_BOOKING}
+          name="seats"
+          unit="seat"
+        />
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="cg-airline" label="Preferred airline" optional error={fe.preferredAirline} hint="A preference only. We will ask more than one airline.">
-            <Input {...fieldAria('cg-airline', { hint: true, error: fe.preferredAirline })} name="preferredAirline" maxLength={60} defaultValue={v.preferredAirline ?? ''} />
+          <Field
+            id="cg-airline"
+            label="Preferred airline"
+            optional
+            error={fe.preferredAirline}
+            hint="A preference only. We will ask more than one airline."
+          >
+            <Input
+              {...fieldAria('cg-airline', { hint: true, error: fe.preferredAirline })}
+              name="preferredAirline"
+              maxLength={60}
+              defaultValue={v.preferredAirline ?? ''}
+            />
           </Field>
-          <Field id="cg-title" label="Group name" optional error={fe.title} hint="Shown to others. Empty means we name it after the route.">
-            <Input {...fieldAria('cg-title', { hint: true, error: fe.title })} name="title" maxLength={80} placeholder="e.g. Chhath at home, Patna" defaultValue={v.title ?? ''} />
+          <Field
+            id="cg-title"
+            label="Group name"
+            optional
+            error={fe.title}
+            hint="Shown to others. Empty means we name it after the route."
+          >
+            <Input
+              {...fieldAria('cg-title', { hint: true, error: fe.title })}
+              name="title"
+              maxLength={80}
+              placeholder="e.g. Chhath at home, Patna"
+              defaultValue={v.title ?? ''}
+            />
           </Field>
         </div>
       </Step>
@@ -158,15 +251,38 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
             defaultValue={v.referenceIndividualFare}
           />
         </div>
-        <Field id="cg-phone" label="Mobile number" error={fe.contactPhone} hint="Only our team sees it, to coordinate this group.">
-          <PhoneInput {...fieldAria('cg-phone', { hint: true, error: fe.contactPhone })} name="contactPhone" required defaultValue={v.contactPhone ?? defaults.phone ?? ''} />
+        <Field
+          id="cg-phone"
+          label="Mobile number"
+          error={fe.contactPhone}
+          hint="Only our team sees it, to coordinate this group."
+        >
+          <PhoneInput
+            {...fieldAria('cg-phone', { hint: true, error: fe.contactPhone })}
+            name="contactPhone"
+            required
+            defaultValue={v.contactPhone ?? defaults.phone ?? ''}
+          />
         </Field>
-        <Checkbox id="cg-share" name="shareNameWithGroup" label="Show my first name and initial to other members" description="Off by default. Otherwise you appear as “Traveller”." />
+        <Checkbox
+          id="cg-share"
+          name="shareNameWithGroup"
+          label="Show my first name and initial to other members"
+          description="Off by default. Otherwise you appear as “Traveller”."
+        />
       </Step>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-600">Creating a group is free and does not commit you to buy anything.</p>
-        <Button type="submit" variant="accent" size="lg" loading={pending} disabled={Boolean(sameCity)}>
+        <p className="text-sm text-gray-600">
+          Creating a group is free and does not commit you to buy anything.
+        </p>
+        <Button
+          type="submit"
+          variant="accent"
+          size="lg"
+          loading={pending}
+          disabled={Boolean(sameCity)}
+        >
           Create group
         </Button>
       </div>

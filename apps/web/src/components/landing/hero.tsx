@@ -11,8 +11,14 @@ const TRUST = [
 export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="relative isolate overflow-hidden">
-      <div aria-hidden className="bg-dot-grid absolute inset-x-0 top-0 -z-10 h-[70%] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[38%] bg-navy-50 lg:h-[34%]" />
+      <div
+        aria-hidden
+        className="bg-dot-grid absolute inset-x-0 top-0 -z-10 h-[70%] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 -z-10 h-[38%] bg-navy-50 lg:h-[34%]"
+      />
       <div className="container-page pt-10 pb-12 sm:pt-14 lg:pt-20 lg:pb-20">
         <div className="grid items-center gap-8 lg:grid-cols-[1.25fr_1fr]">
           <div className="max-w-[40rem]">
@@ -25,8 +31,8 @@ export function Hero() {
               <span className="text-navy-700">Not Broke.</span>
             </h1>
             <p className="mt-5 max-w-[34rem] text-lg text-gray-600">
-              Join travellers flying your route on your date. When the group is big enough, we ask airlines for a group
-              fare, and you decide only after you see the real quote.
+              Join travellers flying your route on your date. When the group is big enough, we ask
+              airlines for a group fare, and you decide only after you see the real quote.
             </p>
           </div>
           <div className="relative hidden lg:block">

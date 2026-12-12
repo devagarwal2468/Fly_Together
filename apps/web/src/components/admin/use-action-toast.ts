@@ -11,8 +11,13 @@ export function useActionToast(state: ActionState, successTitle?: string) {
   useEffect(() => {
     if (!state.at || state.at === seen.current) return;
     seen.current = state.at;
-    if (state.status === 'success') toast({ tone: 'success', title: successTitle ?? state.message ?? 'Saved' });
+    if (state.status === 'success')
+      toast({ tone: 'success', title: successTitle ?? state.message ?? 'Saved' });
     else if (state.status === 'error')
-      toast({ tone: 'error', title: state.message ?? 'That did not work', description: state.requestId ? `Reference: ${state.requestId}` : undefined });
+      toast({
+        tone: 'error',
+        title: state.message ?? 'That did not work',
+        description: state.requestId ? `Reference: ${state.requestId}` : undefined,
+      });
   }, [state, toast, successTitle]);
 }

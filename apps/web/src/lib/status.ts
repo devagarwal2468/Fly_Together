@@ -55,7 +55,8 @@ export function buildTimeline(
   const finalDone = s === 'BOOKING_CONFIRMED';
   return STATUS_ORDER.map((st, i) => {
     let state: StageState;
-    if (blockedAt >= 0) state = i < blockedAt ? 'complete' : i === blockedAt ? 'blocked' : 'upcoming';
+    if (blockedAt >= 0)
+      state = i < blockedAt ? 'complete' : i === blockedAt ? 'blocked' : 'upcoming';
     else if (i < current || (finalDone && i === current)) state = 'complete';
     else if (i === current) state = 'current';
     else state = 'upcoming';

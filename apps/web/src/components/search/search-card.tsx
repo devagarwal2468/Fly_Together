@@ -1,7 +1,14 @@
 'use client';
 
 import { MAX_SEATS_PER_BOOKING } from '@ft/domain';
-import { ArrowLeftRight, CalendarDays, CalendarRange, PlaneLanding, PlaneTakeoff, Search } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  CalendarRange,
+  PlaneLanding,
+  PlaneTakeoff,
+  Search,
+} from 'lucide-react';
 import Form from 'next/form';
 import { useId, useState, type FormEvent } from 'react';
 import { useNow } from '@/lib/hooks/use-now';
@@ -25,7 +32,6 @@ const TOLERANCES = [
   { value: 2, label: '± 2 days' },
   { value: 3, label: '± 3 days' },
 ];
-
 
 /**
  * Hero / results search (design spec §3.2). Submits a GET to /search via next/form, so it works
@@ -74,9 +80,16 @@ export function SearchCard({
     setSwapTurn((t) => !t);
   };
 
-  const segment = 'relative flex min-h-[3.5rem] flex-col justify-center px-4 py-2 lg:min-h-0 lg:py-0';
+  const segment =
+    'relative flex min-h-[3.5rem] flex-col justify-center px-4 py-2 lg:min-h-0 lg:py-0';
   return (
-    <Form action="/search" onSubmit={validate} noValidate aria-label="Find a travel group" className="w-full">
+    <Form
+      action="/search"
+      onSubmit={validate}
+      noValidate
+      aria-label="Find a travel group"
+      className="w-full"
+    >
       <div
         className={cn(
           'rounded-2xl border border-gray-200 bg-white shadow-lg',
@@ -114,7 +127,9 @@ export function SearchCard({
                 )}
               />
             </button>
-            <div className={cn(segment, 'border-b border-gray-200 lg:flex-1 lg:border-b-0 lg:pl-8')}>
+            <div
+              className={cn(segment, 'border-b border-gray-200 lg:flex-1 lg:border-b-0 lg:pl-8')}
+            >
               <CityCombobox
                 variant="segment"
                 label="To"
@@ -135,7 +150,10 @@ export function SearchCard({
               Travel date
             </label>
             <div className="relative flex items-center">
-              <CalendarDays aria-hidden className="pointer-events-none absolute left-0 size-5 text-navy-400" />
+              <CalendarDays
+                aria-hidden
+                className="pointer-events-none absolute left-0 size-5 text-navy-400"
+              />
               <input
                 id={`${id}-date`}
                 type="date"
@@ -174,7 +192,12 @@ export function SearchCard({
           <div className="p-2 pt-3 lg:flex lg:items-center lg:p-0 lg:pl-2">
             <button
               type="submit"
-              className={buttonClasses({ variant: ctaVariant, size: 'lg', block: true, className: 'lg:w-auto lg:px-5' })}
+              className={buttonClasses({
+                variant: ctaVariant,
+                size: 'lg',
+                block: true,
+                className: 'lg:w-auto lg:px-5',
+              })}
             >
               <Search aria-hidden className="size-5" />
               {ctaLabel}
@@ -183,7 +206,13 @@ export function SearchCard({
         </div>
       </div>
       {!showTolerance ? <input type="hidden" name="tolerance" value={tolerance} /> : null}
-      <fieldset className={cn('mt-3 flex flex-wrap items-center gap-x-3 gap-y-2', !showTolerance && 'hidden')} disabled={!showTolerance}>
+      <fieldset
+        className={cn(
+          'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2',
+          !showTolerance && 'hidden',
+        )}
+        disabled={!showTolerance}
+      >
         <legend className="sr-only">Date flexibility</legend>
         <span aria-hidden className="flex items-center gap-1.5 text-sm font-medium text-gray-600">
           <CalendarRange className="size-4 text-navy-400" />

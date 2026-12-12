@@ -24,7 +24,8 @@ export function QuoteResponseForm({
   const toast = useToast();
   const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await respondToQuoteAction(groupId, seats, prev, fd);
-    if (r.status === 'success') toast({ tone: 'success', title: 'Response recorded', description: r.message });
+    if (r.status === 'success')
+      toast({ tone: 'success', title: 'Response recorded', description: r.message });
     return r;
   }, idle);
   const fe = state.fieldErrors ?? {};
@@ -38,15 +39,21 @@ export function QuoteResponseForm({
       <fieldset className="space-y-4">
         <legend className="text-sm font-semibold text-navy-950">Passenger names</legend>
         <p className="text-sm text-gray-600">
-          Exactly as printed on the Aadhaar, passport or other government photo ID each traveller will show at the
-          airport. Airlines usually do not allow name changes after names are submitted
+          Exactly as printed on the Aadhaar, passport or other government photo ID each traveller
+          will show at the airport. Airlines usually do not allow name changes after names are
+          submitted
           {nameDeadline ? ` (names are needed by ${nameDeadline})` : ''}.
         </p>
         {Array.from({ length: seats }, (_, i) => {
           const id = `pax-${groupId}-${i}`;
           const err = fe[`passenger-${i}`];
           return (
-            <Field key={i} id={id} label={`Passenger ${i + 1} full name (as on government ID)`} error={err}>
+            <Field
+              key={i}
+              id={id}
+              label={`Passenger ${i + 1} full name (as on government ID)`}
+              error={err}
+            >
               <Input
                 {...fieldAria(id, { error: err })}
                 name={`passenger-${i}`}
@@ -68,7 +75,10 @@ export function QuoteResponseForm({
             aria-describedby={fe.namesMatchGovernmentId ? `names-ok-${groupId}-error` : undefined}
             className="mt-0.5 size-5 shrink-0 accent-navy-900"
           />
-          <label htmlFor={`names-ok-${groupId}`} className="text-sm leading-snug font-medium text-navy-900">
+          <label
+            htmlFor={`names-ok-${groupId}`}
+            className="text-sm leading-snug font-medium text-navy-900"
+          >
             The names above exactly match each traveller&apos;s government photo ID
           </label>
         </div>
@@ -77,10 +87,25 @@ export function QuoteResponseForm({
         </div>
       </div>
       <div className="flex flex-col gap-3">
-        <Button type="submit" name="decision" value="CONFIRM" variant="accent" size="lg" block loading={pending}>
+        <Button
+          type="submit"
+          name="decision"
+          value="CONFIRM"
+          variant="accent"
+          size="lg"
+          block
+          loading={pending}
+        >
           Confirm my seats
         </Button>
-        <Button type="submit" name="decision" value="REJECT" variant="secondary" block disabled={pending}>
+        <Button
+          type="submit"
+          name="decision"
+          value="REJECT"
+          variant="secondary"
+          block
+          disabled={pending}
+        >
           Decline quote
         </Button>
       </div>

@@ -2,7 +2,15 @@
 
 import { resolveCity, type City } from '@ft/domain';
 import { MapPin } from 'lucide-react';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { autoPlace, place } from '@/lib/anchored';
 import { cn } from '@/lib/cn';
 import { filterCities } from '@/lib/cities';
@@ -72,7 +80,13 @@ export function CityCombobox({
     // Browsers without the Popover API still get a fixed-position list from place().
     if (typeof list.showPopover === 'function') list.showPopover();
     // Like the old in-flow list it opens below the field; it flips only when fewer than ~3 rows fit.
-    const opts = { side: 'bottom', align: 'start', offset: 8, matchWidth: true, minHeight: 180 } as const;
+    const opts = {
+      side: 'bottom',
+      align: 'start',
+      offset: 8,
+      matchWidth: true,
+      minHeight: 180,
+    } as const;
     place(root, list, opts);
     return autoPlace(root, list, opts);
   }, [open]);
@@ -144,14 +158,22 @@ export function CityCombobox({
         htmlFor={inputId}
         className={cn(
           'block',
-          variant === 'segment' ? 'text-xs font-semibold text-gray-600' : 'mb-1.5 text-sm font-semibold text-navy-900',
+          variant === 'segment'
+            ? 'text-xs font-semibold text-gray-600'
+            : 'mb-1.5 text-sm font-semibold text-navy-900',
         )}
       >
         {label}
       </label>
       <div className="relative flex items-center">
         {icon ? (
-          <span aria-hidden className={cn('pointer-events-none absolute text-navy-400 [&_svg]:size-5', variant === 'segment' ? 'left-0' : 'left-3')}>
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute text-navy-400 [&_svg]:size-5',
+              variant === 'segment' ? 'left-0' : 'left-3',
+            )}
+          >
             {icon}
           </span>
         ) : null}
@@ -163,7 +185,9 @@ export function CityCombobox({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
-          aria-activedescendant={open && matches[activeIndex] ? `${id}-opt-${matches[activeIndex].city.code}` : undefined}
+          aria-activedescendant={
+            open && matches[activeIndex] ? `${id}-opt-${matches[activeIndex].city.code}` : undefined
+          }
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           autoComplete="off"
@@ -226,9 +250,7 @@ export function CityCombobox({
           {matches.length === 0 ? (
             <li role="presentation" className="flex gap-3 p-3 text-sm text-gray-600">
               <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>
-                We don&apos;t serve &lsquo;{query}&rsquo; yet. Try a nearby airport.
-              </span>
+              <span>We don&apos;t serve &lsquo;{query}&rsquo; yet. Try a nearby airport.</span>
             </li>
           ) : (
             matches.map((m, i) => (
@@ -255,7 +277,8 @@ export function CityCombobox({
                   <span className="block truncate text-sm text-gray-600">
                     {m.matchedAlias ? (
                       <>
-                        Also known as <Highlight text={titleCase(m.matchedAlias)} query={query ?? ''} />
+                        Also known as{' '}
+                        <Highlight text={titleCase(m.matchedAlias)} query={query ?? ''} />
                       </>
                     ) : (
                       m.city.state

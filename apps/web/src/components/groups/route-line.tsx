@@ -20,7 +20,10 @@ export function RouteLine({
       <span className="sr-only">
         {cityShortName(from)} to {cityShortName(to)}
       </span>
-      <span aria-hidden className={cn('font-display font-extrabold tracking-tight text-navy-950', code)}>
+      <span
+        aria-hidden
+        className={cn('font-display font-extrabold tracking-tight text-navy-950', code)}
+      >
         {from}
       </span>
       <span aria-hidden className="relative flex min-w-10 flex-1 items-center">
@@ -29,7 +32,10 @@ export function RouteLine({
           <Plane className="size-3.5 rotate-45 text-navy-400" />
         </span>
       </span>
-      <span aria-hidden className={cn('font-display font-extrabold tracking-tight text-navy-950', code)}>
+      <span
+        aria-hidden
+        className={cn('font-display font-extrabold tracking-tight text-navy-950', code)}
+      >
         {to}
       </span>
     </div>

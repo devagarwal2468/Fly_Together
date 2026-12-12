@@ -3,20 +3,44 @@ import { parseSearchParams, searchHref } from '@/lib/search-params';
 
 describe('parseSearchParams', () => {
   it('resolves city names and aliases to IATA codes', () => {
-    const p = parseSearchParams({ from: 'bangalore', to: 'DEL', date: '2026-10-27', seats: '2', tolerance: '1' });
-    expect(p).toMatchObject({ from: 'BLR', to: 'DEL', date: '2026-10-27', seats: 2, tolerance: 1, errors: [], empty: false });
+    const p = parseSearchParams({
+      from: 'bangalore',
+      to: 'DEL',
+      date: '2026-10-27',
+      seats: '2',
+      tolerance: '1',
+    });
+    expect(p).toMatchObject({
+      from: 'BLR',
+      to: 'DEL',
+      date: '2026-10-27',
+      seats: 2,
+      tolerance: 1,
+      errors: [],
+      empty: false,
+    });
   });
   it('clamps seats and tolerance', () => {
-    const p = parseSearchParams({ from: 'BLR', to: 'DEL', date: '2026-10-27', seats: '40', tolerance: '9' });
+    const p = parseSearchParams({
+      from: 'BLR',
+      to: 'DEL',
+      date: '2026-10-27',
+      seats: '40',
+      tolerance: '9',
+    });
     expect(p.seats).toBe(9);
     expect(p.tolerance).toBe(3);
   });
   it('reports unknown cities, same-city routes and bad dates', () => {
-    expect(parseSearchParams({ from: 'Atlantis', to: 'DEL', date: '2026-10-27' }).errors[0]).toMatch(/Atlantis/);
+    expect(
+      parseSearchParams({ from: 'Atlantis', to: 'DEL', date: '2026-10-27' }).errors[0],
+    ).toMatch(/Atlantis/);
     expect(parseSearchParams({ from: 'DEL', to: 'delhi', date: '2026-10-27' }).errors).toContain(
       'From and To must be different cities.',
     );
-    expect(parseSearchParams({ from: 'DEL', to: 'PAT', date: '2026-02-30' }).errors).toContain('The travel date is not valid.');
+    expect(parseSearchParams({ from: 'DEL', to: 'PAT', date: '2026-02-30' }).errors).toContain(
+      'The travel date is not valid.',
+    );
   });
   it('treats an empty query as the blank search form', () => {
     expect(parseSearchParams({}).empty).toBe(true);

@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 
-export function AuthCard({ title, subtitle, children, footer }: { title: string; subtitle: ReactNode; children: ReactNode; footer?: ReactNode }) {
+export function AuthCard({
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  title: string;
+  subtitle: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
   return (
     <div className="bg-gray-50 bg-dot-grid">
       <div className="container-page flex min-h-[calc(100dvh-10rem)] items-start justify-center py-10 sm:items-center sm:py-16">
@@ -10,7 +20,9 @@ export function AuthCard({ title, subtitle, children, footer }: { title: string;
             <p className="mt-2 text-sm text-gray-600">{subtitle}</p>
             <div className="mt-6">{children}</div>
           </div>
-          {footer ? <div className="mt-5 px-2 text-center text-sm text-gray-600">{footer}</div> : null}
+          {footer ? (
+            <div className="mt-5 px-2 text-center text-sm text-gray-600">{footer}</div>
+          ) : null}
         </div>
       </div>
     </div>

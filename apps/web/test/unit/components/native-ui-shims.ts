@@ -18,7 +18,8 @@ function show(el: HTMLElement, invoker?: HTMLElement) {
   if (openPopovers.has(el)) return;
   el.dispatchEvent(toggleEvent('beforetoggle', 'closed', 'open'));
   if (el.getAttribute('popover') !== 'manual') {
-    for (const other of [...openPopovers]) if (other.getAttribute('popover') !== 'manual') hide(other);
+    for (const other of [...openPopovers])
+      if (other.getAttribute('popover') !== 'manual') hide(other);
   }
   openPopovers.add(el);
   el.setAttribute('data-shim-popover-open', '');
@@ -57,7 +58,9 @@ export function installNativeUiShims() {
   D.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
     (this as typeof D).__modal = true;
-    const first = this.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    const first = this.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
     first?.focus();
   };
   D.close = function (this: HTMLDialogElement) {

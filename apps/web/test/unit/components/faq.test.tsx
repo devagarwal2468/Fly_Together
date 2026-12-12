@@ -16,7 +16,9 @@ describe('<Faq>', () => {
       expect(d.firstElementChild?.tagName).toBe('SUMMARY');
       expect(d).not.toHaveAttribute('open');
     }
-    expect(screen.getByRole('region', { name: 'Straight answers.' })).toBe(container.querySelector('#faq'));
+    expect(screen.getByRole('region', { name: 'Straight answers.' })).toBe(
+      container.querySelector('#faq'),
+    );
   });
 
   it('opens and closes an answer from its summary', async () => {

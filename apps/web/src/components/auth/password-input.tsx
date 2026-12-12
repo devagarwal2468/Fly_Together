@@ -10,7 +10,11 @@ export function PasswordInput({ className, ...rest }: Omit<ComponentProps<'input
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <input type={show ? 'text' : 'password'} className={cn(inputClasses, 'pr-12', className)} {...rest} />
+      <input
+        type={show ? 'text' : 'password'}
+        className={cn(inputClasses, 'pr-12', className)}
+        {...rest}
+      />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}

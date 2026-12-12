@@ -88,7 +88,11 @@ export function Checkbox({
   description,
   id,
   ...rest
-}: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; description?: ReactNode; id: string }) {
+}: Omit<ComponentProps<'input'>, 'type'> & {
+  label: ReactNode;
+  description?: ReactNode;
+  id: string;
+}) {
   return (
     <div className={cn('flex gap-3', className)}>
       <input

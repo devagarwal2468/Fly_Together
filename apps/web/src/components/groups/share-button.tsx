@@ -22,7 +22,18 @@ export function ShareButton({ title, path }: { title: string; path: string }) {
     }
   };
   return (
-    <Button variant="secondary" block onClick={onClick} icon={copied ? <Check aria-hidden className="size-4" /> : <Share2 aria-hidden className="size-4" />}>
+    <Button
+      variant="secondary"
+      block
+      onClick={onClick}
+      icon={
+        copied ? (
+          <Check aria-hidden className="size-4" />
+        ) : (
+          <Share2 aria-hidden className="size-4" />
+        )
+      }
+    >
       <span aria-live="polite">{copied ? 'Link copied' : 'Invite family'}</span>
     </Button>
   );

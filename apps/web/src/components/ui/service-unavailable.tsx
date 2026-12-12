@@ -18,9 +18,20 @@ export function ServiceUnavailable({
     <EmptyState
       icon={<CloudOff aria-hidden />}
       title={title}
-      action={retryHref ? <ButtonLink href={retryHref} variant="secondary" size="sm" prefetch={false}>Try again</ButtonLink> : undefined}
+      action={
+        retryHref ? (
+          <ButtonLink href={retryHref} variant="secondary" size="sm" prefetch={false}>
+            Try again
+          </ButtonLink>
+        ) : undefined
+      }
     >
-      {children ?? <p>Our group service did not respond. Nothing you entered has been lost; please try again in a minute.</p>}
+      {children ?? (
+        <p>
+          Our group service did not respond. Nothing you entered has been lost; please try again in
+          a minute.
+        </p>
+      )}
       {requestId ? <p className="mt-2 text-xs text-gray-600">Reference: {requestId}</p> : null}
     </EmptyState>
   );

@@ -12,7 +12,13 @@ import { formatDeadline, formatTravelDate } from '@/lib/format';
  * the estimate and that airlines set the final fare. Never claims more than the data says.
  * Elements are spans because Money can sit inside a paragraph.
  */
-export function EstimateBadge({ basis, observedAt }: { basis: string | null; observedAt: string | null }) {
+export function EstimateBadge({
+  basis,
+  observedAt,
+}: {
+  basis: string | null;
+  observedAt: string | null;
+}) {
   const id = useId();
   const popId = `${id}-pop`;
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -61,14 +67,19 @@ export function EstimateBadge({ basis, observedAt }: { basis: string | null; obs
           {observedAt ? (
             <>
               {' '}
-              Checked <span className="whitespace-nowrap">{formatTravelDate(observedAt.slice(0, 10))}</span>.
+              Checked{' '}
+              <span className="whitespace-nowrap">{formatTravelDate(observedAt.slice(0, 10))}</span>
+              .
             </>
           ) : null}
         </span>
         <span className="mt-2 block text-gray-600">
           Airlines set the final group fare. It can be higher or lower than this estimate.
         </span>
-        <Link href="/how-it-works#fares" className="mt-2 inline-block font-semibold text-navy-600 underline underline-offset-2">
+        <Link
+          href="/how-it-works#fares"
+          className="mt-2 inline-block font-semibold text-navy-600 underline underline-offset-2"
+        >
           How fares work
         </Link>
         <svg

@@ -1,7 +1,20 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { formatPhone, istLocalToIso, isoToIstLocal, maskPhone, percentToBps } from '@/components/admin/admin-format';
-import { funnelBars, percent, STAGE_RAMP, statusBars, topRoutes, weekPoints } from '@/components/admin/chart-data';
+import {
+  formatPhone,
+  istLocalToIso,
+  isoToIstLocal,
+  maskPhone,
+  percentToBps,
+} from '@/components/admin/admin-format';
+import {
+  funnelBars,
+  percent,
+  STAGE_RAMP,
+  statusBars,
+  topRoutes,
+  weekPoints,
+} from '@/components/admin/chart-data';
 
 describe('maskPhone / formatPhone', () => {
   it('masks all but the first two and last three digits', () => {
@@ -19,7 +32,9 @@ describe('maskPhone / formatPhone', () => {
 describe('IST datetime-local conversion', () => {
   it('treats the wall-clock value as IST', () => {
     expect(istLocalToIso('2026-10-15T14:00')).toBe('2026-10-15T14:00:00+05:30');
-    expect(new Date(istLocalToIso('2026-10-15T14:00')!).toISOString()).toBe('2026-10-15T08:30:00.000Z');
+    expect(new Date(istLocalToIso('2026-10-15T14:00')!).toISOString()).toBe(
+      '2026-10-15T08:30:00.000Z',
+    );
   });
   it('rejects malformed or impossible values', () => {
     expect(istLocalToIso('')).toBeNull();
@@ -60,19 +75,28 @@ describe('chart data shaping', () => {
   });
 
   it('builds the conversion funnel in stage order', () => {
-    expect(funnelBars({ created: 10, reachedMinimum: 6, quoted: 3, booked: 1 }).map((b) => b.value)).toEqual([10, 6, 3, 1]);
+    expect(
+      funnelBars({ created: 10, reachedMinimum: 6, quoted: 3, booked: 1 }).map((b) => b.value),
+    ).toEqual([10, 6, 3, 1]);
     expect(percent(1, 10)).toBe('10%');
     expect(percent(1, 0)).toBe('—');
   });
 
   it('keeps the top routes and folds the rest into Other', () => {
-    const routes = Array.from({ length: 10 }, (_, i) => ({ originCode: 'DEL', destinationCode: `C${i}`, groups: 1, seats: i + 1 }));
+    const routes = Array.from({ length: 10 }, (_, i) => ({
+      originCode: 'DEL',
+      destinationCode: `C${i}`,
+      groups: 1,
+      seats: i + 1,
+    }));
     const bars = topRoutes(routes, 3);
     expect(bars.map((b) => b.label)).toEqual(['DEL → C9', 'DEL → C8', 'DEL → C7', 'Other (7)']);
     expect(bars[3]?.value).toBe(28);
   });
 
   it('labels weeks in IST', () => {
-    expect(weekPoints([{ weekStart: '2026-12-07', count: 3 }])).toEqual([{ key: '2026-12-07', label: '7 Dec', value: 3 }]);
+    expect(weekPoints([{ weekStart: '2026-12-07', count: 3 }])).toEqual([
+      { key: '2026-12-07', label: '7 Dec', value: 3 },
+    ]);
   });
 });

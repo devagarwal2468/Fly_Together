@@ -29,7 +29,9 @@ export function SeatProgress({
           <span className="text-gray-600"> of {targetSize} travellers</span>
         </p>
         {!compact ? (
-          <p className={cn('text-right font-medium', reached ? 'text-success-700' : 'text-gray-600')}>
+          <p
+            className={cn('text-right font-medium', reached ? 'text-success-700' : 'text-gray-600')}
+          >
             {reached ? 'Minimum reached' : `${remaining} more to reach minimum`}
           </p>
         ) : null}

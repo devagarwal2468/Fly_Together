@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react';
 
 /** Stat tile contract (spec §3.10): sentence-case label, display value, optional context line. */
-export function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function StatTile({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+}) {
   return (
     <div className="flex min-h-28 flex-col rounded-xl border border-gray-200 bg-white p-5">
       <p className="text-sm text-gray-600">{label}</p>

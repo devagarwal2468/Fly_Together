@@ -122,7 +122,10 @@ export function Dialog({
         {open ? (
           <CloseContext value={close}>
             <div className="p-6 pb-[max(24px,env(safe-area-inset-bottom))] sm:pb-6">
-              <div aria-hidden className="mx-auto -mt-2 mb-4 h-1 w-9 rounded-full bg-gray-300 sm:hidden" />
+              <div
+                aria-hidden
+                className="mx-auto -mt-2 mb-4 h-1 w-9 rounded-full bg-gray-300 sm:hidden"
+              />
               <div className="flex items-start justify-between gap-4">
                 <h2 id={`${id}-title`} className="font-display text-h3 text-navy-950">
                   {title}

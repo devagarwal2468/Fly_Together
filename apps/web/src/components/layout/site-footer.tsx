@@ -39,16 +39,22 @@ export function SiteFooter() {
               Together We Fly. Together We Save.
             </p>
             <p className="text-sm text-navy-200">
-              A student incubation project. Group fares for festival travel across India, shown honestly.
+              A student incubation project. Group fares for festival travel across India, shown
+              honestly.
             </p>
           </div>
           {COLUMNS.map((col) => (
             <nav key={col.title} aria-label={col.title}>
-              <h2 className="font-sans text-xs font-semibold tracking-[0.08em] text-navy-300 uppercase">{col.title}</h2>
+              <h2 className="font-sans text-xs font-semibold tracking-[0.08em] text-navy-300 uppercase">
+                {col.title}
+              </h2>
               <ul className="mt-4 space-y-1">
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="inline-flex min-h-10 items-center text-sm text-navy-200 hover:text-white md:min-h-8">
+                    <Link
+                      href={l.href}
+                      className="inline-flex min-h-10 items-center text-sm text-navy-200 hover:text-white md:min-h-8"
+                    >
                       {l.label}
                     </Link>
                   </li>
@@ -59,8 +65,9 @@ export function SiteFooter() {
         </div>
         <div className="mt-12 space-y-3 border-t border-navy-800 pt-6 text-xs leading-relaxed text-navy-300">
           <p>
-            Fares shown are estimates until an airline quote is received. Group fares are set by airlines and can be
-            higher or lower than individual fares. This MVP does not take payments or issue tickets.
+            Fares shown are estimates until an airline quote is received. Group fares are set by
+            airlines and can be higher or lower than individual fares. This MVP does not take
+            payments or issue tickets.
           </p>
           <p>© 2026 FlyTogether India · MVP demo, not a registered travel agency.</p>
         </div>

@@ -9,7 +9,11 @@ import { installNativeUiShims, isPopoverOpen, resetNativeUiShims } from './nativ
 
 vi.mock('@/lib/actions/auth', () => ({ logoutAction: vi.fn() }));
 vi.mock('next/link', () => ({
-  default: ({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+  default: ({
+    href,
+    onClick,
+    ...rest
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
     <a
       href={href}
       {...rest}
@@ -51,9 +55,14 @@ describe('<AccountMenu> / <UserMenu>', () => {
     await user.click(trigger);
     expect(isPopoverOpen(panel)).toBe(true);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    const links = within(panel).getAllByRole('link').map((a) => a.textContent?.trim());
+    const links = within(panel)
+      .getAllByRole('link')
+      .map((a) => a.textContent?.trim());
     expect(links).toEqual(['My groups', 'Bookings', 'Notifications', 'Profile & privacy']);
-    expect(within(panel).getByRole('button', { name: 'Sign out' })).toHaveAttribute('type', 'submit');
+    expect(within(panel).getByRole('button', { name: 'Sign out' })).toHaveAttribute(
+      'type',
+      'submit',
+    );
     expect(panel).toHaveTextContent('priya@example.com');
   });
 
@@ -61,7 +70,10 @@ describe('<AccountMenu> / <UserMenu>', () => {
     const user = userEvent.setup();
     const { trigger, panel } = setup(true);
     await user.click(trigger);
-    expect(within(panel).getByRole('link', { name: 'Admin console' })).toHaveAttribute('href', '/admin');
+    expect(within(panel).getByRole('link', { name: 'Admin console' })).toHaveAttribute(
+      'href',
+      '/admin',
+    );
   });
 
   it('ArrowDown opens it on the first item; arrows, Home and End move; Escape returns focus', async () => {

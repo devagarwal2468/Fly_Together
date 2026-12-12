@@ -6,7 +6,9 @@ const base = { seatsTaken: 7, minGroupSize: 10, bookingDeadline: '2026-10-16T18:
 describe('nextStep', () => {
   it('counts travellers still needed while gathering', () => {
     expect(nextStep({ ...base, status: 'GATHERING' }).now).toMatch(/^3 more travellers are needed/);
-    expect(nextStep({ ...base, seatsTaken: 9, status: 'GATHERING' }).now).toMatch(/^1 more traveller is needed/);
+    expect(nextStep({ ...base, seatsTaken: 9, status: 'GATHERING' }).now).toMatch(
+      /^1 more traveller is needed/,
+    );
   });
 
   it('asks a member to respond when a quote is active and undecided', () => {

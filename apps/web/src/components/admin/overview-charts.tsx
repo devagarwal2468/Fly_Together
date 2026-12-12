@@ -22,6 +22,12 @@ export function HBars({ data, unit }: { data: Bar[]; unit: string }) {
   return <HBarChart data={data} unit={unit} />;
 }
 
-export function Columns({ data, unit }: { data: Array<{ key: string; label: string; value: number }>; unit: string }) {
+export function Columns({
+  data,
+  unit,
+}: {
+  data: Array<{ key: string; label: string; value: number }>;
+  unit: string;
+}) {
   return <ColumnChart data={data} unit={unit} />;
 }

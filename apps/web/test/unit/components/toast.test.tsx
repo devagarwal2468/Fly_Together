@@ -14,7 +14,13 @@ function Pusher() {
   const toast = useToast();
   return (
     <>
-      <button onClick={() => toast({ tone: 'success', title: 'Seats released', description: 'See you again.' })}>ok</button>
+      <button
+        onClick={() =>
+          toast({ tone: 'success', title: 'Seats released', description: 'See you again.' })
+        }
+      >
+        ok
+      </button>
       <button onClick={() => toast({ tone: 'error', title: 'Could not join' })}>fail</button>
     </>
   );

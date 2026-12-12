@@ -43,7 +43,14 @@ export function RouteArcs({ className }: { className?: string }) {
       })}
       {nodes.map((n) => (
         <g key={n.code}>
-          <circle cx={n.x} cy={n.y} r={n.code === 'DEL' || n.code === 'PAT' ? 6 : 4.5} fill="#FFFFFF" stroke="#0F2248" strokeWidth="2" />
+          <circle
+            cx={n.x}
+            cy={n.y}
+            r={n.code === 'DEL' || n.code === 'PAT' ? 6 : 4.5}
+            fill="#FFFFFF"
+            stroke="#0F2248"
+            strokeWidth="2"
+          />
           <text
             x={n.x + 10}
             y={n.y - 8}

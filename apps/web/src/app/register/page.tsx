@@ -12,7 +12,11 @@ export const metadata: Metadata = {
   description: 'Create a FlyTogether India account to join or start travel groups.',
 };
 
-async function RegisterBody({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function RegisterBody({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const sp = await searchParams;
   const next = safeNextPath(sp.next, '');
   const session = await getSession();

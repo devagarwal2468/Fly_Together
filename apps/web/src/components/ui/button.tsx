@@ -3,7 +3,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Spinner } from './spinner';
 
-export type ButtonVariant = 'accent' | 'primary' | 'secondary' | 'ghost' | 'link' | 'danger' | 'inverse';
+export type ButtonVariant =
+  'accent' | 'primary' | 'secondary' | 'ghost' | 'link' | 'danger' | 'inverse';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const base =
@@ -20,7 +21,8 @@ const variants: Record<ButtonVariant, string> = {
     'bg-white text-navy-900 border border-gray-300 hover:bg-gray-50 hover:border-gray-400 disabled:text-gray-500 shadow-xs',
   ghost: 'bg-transparent text-navy-800 hover:bg-gray-100 disabled:text-gray-500',
   link: 'bg-transparent text-navy-600 underline underline-offset-[3px] hover:text-navy-800 !px-0 !h-auto',
-  danger: 'bg-danger-600 text-white hover:bg-danger-700 disabled:bg-gray-100 disabled:text-gray-500',
+  danger:
+    'bg-danger-600 text-white hover:bg-danger-700 disabled:bg-gray-100 disabled:text-gray-500',
   inverse: 'bg-white text-navy-950 hover:bg-navy-50 disabled:opacity-60',
 };
 
@@ -86,7 +88,15 @@ interface ButtonLinkProps extends ComponentProps<typeof Link> {
   icon?: ReactNode;
 }
 
-export function ButtonLink({ variant, size, block, icon, className, children, ...rest }: ButtonLinkProps) {
+export function ButtonLink({
+  variant,
+  size,
+  block,
+  icon,
+  className,
+  children,
+  ...rest
+}: ButtonLinkProps) {
   return (
     <Link className={buttonClasses({ variant, size, block, className })} {...rest}>
       {icon}

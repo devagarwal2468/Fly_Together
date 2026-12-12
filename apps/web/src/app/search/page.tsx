@@ -36,7 +36,9 @@ function ToleranceLinks({ p }: { p: ParsedSearch & { from: string; to: string; d
           scroll={false}
           className={cn(
             'inline-flex h-9 items-center rounded-full border px-3 text-sm font-medium transition-colors',
-            p.tolerance === t ? 'border-navy-900 bg-navy-900 text-white' : 'border-gray-300 bg-white text-navy-800 hover:border-gray-400',
+            p.tolerance === t
+              ? 'border-navy-900 bg-navy-900 text-white'
+              : 'border-gray-300 bg-white text-navy-800 hover:border-gray-400',
           )}
         >
           {label}
@@ -58,8 +60,15 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
   const route = `${cityShortName(p.from)} → ${cityShortName(p.to)}`;
   if (!res.ok) {
     return (
-      <ServiceUnavailable title="We couldn't search groups right now" retryHref={searchHref(p)} requestId={res.error.requestId}>
-        <p>The group service did not respond. Your search is saved in the address bar, so you can retry.</p>
+      <ServiceUnavailable
+        title="We couldn't search groups right now"
+        retryHref={searchHref(p)}
+        requestId={res.error.requestId}
+      >
+        <p>
+          The group service did not respond. Your search is saved in the address bar, so you can
+          retry.
+        </p>
       </ServiceUnavailable>
     );
   }
@@ -68,8 +77,10 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
   return (
     <div className="space-y-5">
       <p role="status" className="text-sm text-gray-700">
-        <span className="font-semibold text-navy-950">{pluralize(groups.length, 'group')} found</span> for {route} ·{' '}
-        {formatTravelDate(p.date)}
+        <span className="font-semibold text-navy-950">
+          {pluralize(groups.length, 'group')} found
+        </span>{' '}
+        for {route} · {formatTravelDate(p.date)}
         {p.tolerance ? ` ± ${p.tolerance} ${p.tolerance === 1 ? 'day' : 'days'}` : ''}
         {groups.length > 0 ? '. Join one, or start your own if none fits.' : ''}
       </p>
@@ -79,7 +90,11 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
           title={`No group for ${route} on ${formatTravelDate(p.date)} yet`}
           action={
             <>
-              <ButtonLink href={startHref} variant="accent" icon={<Plus aria-hidden className="size-5" />}>
+              <ButtonLink
+                href={startHref}
+                variant="accent"
+                icon={<Plus aria-hidden className="size-5" />}
+              >
                 Start a group for this route
               </ButtonLink>
               {p.tolerance < 3 ? (
@@ -90,8 +105,8 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
             </>
           }
         >
-          Start one and other travellers on this route can find and join it. It&apos;s free, and nobody pays anything
-          unless they confirm an airline quote.
+          Start one and other travellers on this route can find and join it. It&apos;s free, and
+          nobody pays anything unless they confirm an airline quote.
         </EmptyState>
       ) : (
         <>
@@ -104,7 +119,10 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
           </ul>
           <p className="text-sm text-gray-600">
             None of these fit?{' '}
-            <Link href={startHref} className="font-semibold text-navy-600 underline underline-offset-2">
+            <Link
+              href={startHref}
+              className="font-semibold text-navy-600 underline underline-offset-2"
+            >
               Start a group for this route
             </Link>
             .
@@ -140,7 +158,13 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
           <div className="mt-5">
             <SearchCard
               key={`${p.from}-${p.to}-${p.date}-${p.seats}-${p.tolerance}`}
-              defaults={{ from: p.from, to: p.to, date: p.date, seats: p.seats, tolerance: p.tolerance }}
+              defaults={{
+                from: p.from,
+                to: p.to,
+                date: p.date,
+                seats: p.seats,
+                tolerance: p.tolerance,
+              }}
               ctaLabel="Search groups"
               ctaVariant="primary"
               showTolerance={!ready}
@@ -165,7 +189,11 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
             <Suspense
               key={searchHref(p as ParsedSearch & { from: string; to: string; date: string })}
               fallback={
-                <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Searching groups">
+                <div
+                  className="grid gap-4 lg:grid-cols-2"
+                  aria-busy="true"
+                  aria-label="Searching groups"
+                >
                   <GroupCardSkeleton />
                   <GroupCardSkeleton />
                 </div>

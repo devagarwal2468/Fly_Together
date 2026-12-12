@@ -3,9 +3,25 @@ import { formatDeadline } from '@/lib/format';
 import type { Group } from '@/lib/server/api/schemas';
 import { PLATFORM_FEE_PER_SEAT_PAISE } from '@/lib/savings';
 
-function Row({ label, children, strong = false, hint }: { label: string; children: React.ReactNode; strong?: boolean; hint?: string }) {
+function Row({
+  label,
+  children,
+  strong = false,
+  hint,
+}: {
+  label: string;
+  children: React.ReactNode;
+  strong?: boolean;
+  hint?: string;
+}) {
   return (
-    <div className={strong ? 'flex items-baseline justify-between gap-4 border-t border-gray-200 pt-3' : 'flex items-baseline justify-between gap-4'}>
+    <div
+      className={
+        strong
+          ? 'flex items-baseline justify-between gap-4 border-t border-gray-200 pt-3'
+          : 'flex items-baseline justify-between gap-4'
+      }
+    >
       <dt className={strong ? 'font-semibold text-navy-950' : 'text-gray-700'}>
         {label}
         {hint ? <span className="block text-xs text-gray-600">{hint}</span> : null}
@@ -31,8 +47,8 @@ export function FareBreakdown({ group }: { group: Group }) {
     <div className="space-y-5">
       {groupFarePerSeat == null ? (
         <p className="text-sm text-gray-600">
-          No group fare yet. Our team sets a target once enough travellers join, and the real price comes
-          only from an airline quote.
+          No group fare yet. Our team sets a target once enough travellers join, and the real price
+          comes only from an airline quote.
         </p>
       ) : (
         <dl className="space-y-2.5 text-sm">
@@ -47,7 +63,12 @@ export function FareBreakdown({ group }: { group: Group }) {
             </Row>
           ) : null}
           <Row label={`Group fare × ${seats}`} hint={quote ? 'Airline quote' : 'Target estimate'}>
-            <Money amount={fe?.groupFareTotal ?? groupFarePerSeat * seats} kind={kind} size="sm" hideBadge />
+            <Money
+              amount={fe?.groupFareTotal ?? groupFarePerSeat * seats}
+              kind={kind}
+              size="sm"
+              hideBadge
+            />
           </Row>
           <Row label={`FlyTogether service fee × ${seats}`}>
             <Money amount={fe?.platformFeeTotal ?? PLATFORM_FEE_PER_SEAT_PAISE * seats} size="sm" />
@@ -57,7 +78,10 @@ export function FareBreakdown({ group }: { group: Group }) {
               <Money amount={fe.feeTax} size="sm" />
             </Row>
           ) : null}
-          <Row label={seats === 1 ? 'Total for 1 traveller' : `Total for ${seats} travellers`} strong>
+          <Row
+            label={seats === 1 ? 'Total for 1 traveller' : `Total for ${seats} travellers`}
+            strong
+          >
             <Money
               amount={fe?.totalPayable ?? (groupFarePerSeat + PLATFORM_FEE_PER_SEAT_PAISE) * seats}
               kind={kind}
@@ -99,7 +123,9 @@ export function FareBreakdown({ group }: { group: Group }) {
             {quote.depositPercentBps != null ? (
               <div>
                 <dt className="text-gray-600">Deposit asked by airline</dt>
-                <dd className="font-medium text-navy-900">{(quote.depositPercentBps / 100).toLocaleString('en-IN')}% of the fare</dd>
+                <dd className="font-medium text-navy-900">
+                  {(quote.depositPercentBps / 100).toLocaleString('en-IN')}% of the fare
+                </dd>
               </div>
             ) : null}
             {quote.balanceDueAt ? (
@@ -111,7 +137,9 @@ export function FareBreakdown({ group }: { group: Group }) {
             {quote.nameSubmissionDeadline ? (
               <div>
                 <dt className="text-gray-600">Names needed by</dt>
-                <dd className="font-medium text-navy-900">{formatDeadline(quote.nameSubmissionDeadline)}</dd>
+                <dd className="font-medium text-navy-900">
+                  {formatDeadline(quote.nameSubmissionDeadline)}
+                </dd>
               </div>
             ) : null}
             {quote.cancellationTerms ? (

@@ -66,11 +66,11 @@ src/
 
 ## Configuration
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `GATEWAY_URL` | `http://127.0.0.1:4000` | Gateway base URL, used server-side only |
+| Variable                | Default                           | Purpose                                                                   |
+| ----------------------- | --------------------------------- | ------------------------------------------------------------------------- |
+| `GATEWAY_URL`           | `http://127.0.0.1:4000`           | Gateway base URL, used server-side only                                   |
 | `SESSION_COOKIE_SECURE` | `true` when `NODE_ENV=production` | Force `Secure`/prefixed cookies on or off (e.g. an http-only staging box) |
-| `PORT` | `3000` | Port for `npm run dev` / `npm run start` |
+| `PORT`                  | `3000`                            | Port for `npm run dev` / `npm run start`                                  |
 
 Nothing is exposed through `NEXT_PUBLIC_*`.
 
@@ -110,8 +110,8 @@ needs network access for Google Fonts. `apps/web/Dockerfile.dockerignore` is the
 
 - **Every amount renders through `<Money>`** (Plus Jakarta Sans, tabular numerals, `₹` with lakh
   grouping via `formatINR`). Never type a bare `₹` in Inter-styled text.
-- **Estimate vs quote.** `kind="estimate"` always shows an *Estimate* badge whose popover states the
-  basis and date; airline quotes show an *Airline quote* badge with the validity time in IST.
+- **Estimate vs quote.** `kind="estimate"` always shows an _Estimate_ badge whose popover states the
+  basis and date; airline quotes show an _Airline quote_ badge with the validity time in IST.
   Totals are all-inclusive (the ₹199 per-seat service fee is included from the first card).
 - **One orange (accent) CTA per view.** The primary button is navy. Orange text only from orange-600.
 - **No fake urgency or social proof.** Countdowns show real deadlines from the API and never reset;

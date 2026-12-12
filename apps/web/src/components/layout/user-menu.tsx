@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type ToggleEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type ToggleEvent,
+} from 'react';
 import { autoPlace } from '@/lib/anchored';
 
 /**
@@ -9,7 +17,15 @@ import { autoPlace } from '@/lib/anchored';
  * between the links and buttons inside; it closes when a link is followed or focus leaves it.
  * The content is server-rendered and passed as children (see AccountMenu).
  */
-export function UserMenu({ label, initials, children }: { label: string; initials: string; children: ReactNode }) {
+export function UserMenu({
+  label,
+  initials,
+  children,
+}: {
+  label: string;
+  initials: string;
+  children: ReactNode;
+}) {
   const id = useId();
   const panelId = `${id}-account`;
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -18,7 +34,9 @@ export function UserMenu({ label, initials, children }: { label: string; initial
   const [open, setOpen] = useState(false);
   useEffect(() => () => stop.current?.(), []);
 
-  const items = () => [...(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button') ?? [])];
+  const items = () => [
+    ...(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button') ?? []),
+  ];
   const focusItem = (index: number) => {
     const all = items();
     all.at(index % all.length)?.focus();

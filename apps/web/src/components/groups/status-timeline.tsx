@@ -53,7 +53,8 @@ export function StatusTimeline({
 }) {
   const stages = buildTimeline(status, { cancelledAfter });
   if (compact) {
-    const current = stages.find((s) => s.state === 'current' || s.state === 'blocked') ?? stages.at(-1)!;
+    const current =
+      stages.find((s) => s.state === 'current' || s.state === 'blocked') ?? stages.at(-1)!;
     return (
       <div className="flex items-center gap-3">
         <ol aria-label="Group progress" className="flex items-center gap-1">
@@ -118,11 +119,18 @@ export function StatusTimeline({
                   </span>
                 ) : null}
               </p>
-              <p className={cn('mt-0.5 text-xs leading-relaxed text-gray-600', s.state !== 'current' && 'max-md:hidden')}>
+              <p
+                className={cn(
+                  'mt-0.5 text-xs leading-relaxed text-gray-600',
+                  s.state !== 'current' && 'max-md:hidden',
+                )}
+              >
                 {s.state === 'blocked' ? 'The group was closed at this stage.' : s.description}
               </p>
               {s.state === 'current' && currentDetail ? (
-                <div className="mt-3 rounded-lg bg-navy-50 p-3 text-sm text-navy-800 md:hidden">{currentDetail}</div>
+                <div className="mt-3 rounded-lg bg-navy-50 p-3 text-sm text-navy-800 md:hidden">
+                  {currentDetail}
+                </div>
               ) : null}
             </div>
           </li>

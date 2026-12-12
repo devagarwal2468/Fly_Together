@@ -47,7 +47,13 @@ export function JoinForm({ groupId, maxSeats }: { groupId: string; maxSeats: num
         name="seats"
         unit="seat"
       />
-      <Field id={`join-phone-${groupId}`} label="Mobile number" optional error={fe.contactPhone} hint="Only our team sees it, to reach you about this group.">
+      <Field
+        id={`join-phone-${groupId}`}
+        label="Mobile number"
+        optional
+        error={fe.contactPhone}
+        hint="Only our team sees it, to reach you about this group."
+      >
         <PhoneInput
           {...fieldAria(`join-phone-${groupId}`, { hint: true, error: fe.contactPhone })}
           name="contactPhone"
@@ -63,7 +69,9 @@ export function JoinForm({ groupId, maxSeats }: { groupId: string; maxSeats: num
       <Button type="submit" variant="accent" size="lg" block loading={pending}>
         Join this group
       </Button>
-      <p className="text-center text-xs text-gray-600">No payment now. You can leave any time before you confirm a quote.</p>
+      <p className="text-center text-xs text-gray-600">
+        No payment now. You can leave any time before you confirm a quote.
+      </p>
     </form>
   );
 }

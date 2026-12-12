@@ -42,12 +42,19 @@ export function GroupCard({
     >
       <header className="space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <RouteLine from={group.originCode} to={group.destinationCode} className="min-w-0 flex-1" />
+          <RouteLine
+            from={group.originCode}
+            to={group.destinationCode}
+            className="min-w-0 flex-1"
+          />
           <StatusPill status={status} />
         </div>
         <div>
           <Heading className="font-sans text-base font-semibold text-navy-900">
-            <Link href={href} className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-orange-600">
+            <Link
+              href={href}
+              className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-orange-600"
+            >
               {group.title}
             </Link>
           </Heading>
@@ -56,7 +63,9 @@ export function GroupCard({
             <time dateTime={group.travelDate}>{formatTravelDate(group.travelDate)}</time>
             {group.returnDate ? (
               <>
-                {' '}· return <time dateTime={group.returnDate}>{formatTravelDate(group.returnDate)}</time>
+                {' '}
+                · return{' '}
+                <time dateTime={group.returnDate}>{formatTravelDate(group.returnDate)}</time>
               </>
             ) : null}
           </p>
@@ -69,7 +78,8 @@ export function GroupCard({
               ) : null}
               {group.myMembership ? (
                 <Badge tone="navy">
-                  You&apos;re in · {group.myMembership.seats} {group.myMembership.seats === 1 ? 'seat' : 'seats'}
+                  You&apos;re in · {group.myMembership.seats}{' '}
+                  {group.myMembership.seats === 1 ? 'seat' : 'seats'}
                 </Badge>
               ) : null}
             </div>
@@ -77,7 +87,11 @@ export function GroupCard({
         </div>
       </header>
 
-      <SeatProgress seatsTaken={group.seatsTaken} targetSize={group.targetSize} minGroupSize={group.minGroupSize} />
+      <SeatProgress
+        seatsTaken={group.seatsTaken}
+        targetSize={group.targetSize}
+        minGroupSize={group.minGroupSize}
+      />
 
       <div className="relative z-10">
         <FareComparison group={group} />
@@ -92,7 +106,12 @@ export function GroupCard({
           <p className="text-sm font-medium text-gray-600">Joining is closed at this stage.</p>
         )}
         {showJoin && joinable ? (
-          <ButtonLink href={`${href}#join`} variant="primary" size="sm" className="relative z-10 min-h-11 sm:min-h-9">
+          <ButtonLink
+            href={`${href}#join`}
+            variant="primary"
+            size="sm"
+            className="relative z-10 min-h-11 sm:min-h-9"
+          >
             Join group
           </ButtonLink>
         ) : null}
@@ -103,7 +122,10 @@ export function GroupCard({
 
 export function GroupCardSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col gap-5 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+    <div
+      aria-hidden
+      className="flex flex-col gap-5 rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
+    >
       <div className="flex items-center justify-between">
         <div className="h-7 w-40 rounded-md bg-gray-100" />
         <div className="h-5 w-20 rounded-sm bg-gray-100" />

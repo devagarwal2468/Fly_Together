@@ -37,7 +37,15 @@ export interface SessionTokens {
 }
 
 function spec(name: string, value: string, expires: Date): CookieSpec {
-  return { name, value, httpOnly: true, secure: SECURE_COOKIES, sameSite: 'lax', path: '/', expires };
+  return {
+    name,
+    value,
+    httpOnly: true,
+    secure: SECURE_COOKIES,
+    sameSite: 'lax',
+    path: '/',
+    expires,
+  };
 }
 
 /** Cookies that store a token pair. Expiry mirrors the token expiry reported by identity. */

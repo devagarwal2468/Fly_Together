@@ -10,9 +10,15 @@ export function getConsents() {
   return api('/api/me/consents', { schema: ConsentList, auth: 'required' });
 }
 
-export function getNotifications(opts: { unreadOnly?: boolean; cursor?: string; limit?: number } = {}) {
+export function getNotifications(
+  opts: { unreadOnly?: boolean; cursor?: string; limit?: number } = {},
+) {
   return api('/api/notifications', {
-    query: { unreadOnly: opts.unreadOnly ? 'true' : undefined, cursor: opts.cursor, limit: opts.limit },
+    query: {
+      unreadOnly: opts.unreadOnly ? 'true' : undefined,
+      cursor: opts.cursor,
+      limit: opts.limit,
+    },
     schema: NotificationList,
     auth: 'required',
   });

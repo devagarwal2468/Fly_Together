@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { DashboardSkeleton } from '@/components/dashboard/page-skeleton';
-import { DeleteAccount, ProfileForm, WithdrawConsentButton } from '@/components/dashboard/profile-forms';
+import {
+  DeleteAccount,
+  ProfileForm,
+  WithdrawConsentButton,
+} from '@/components/dashboard/profile-forms';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
@@ -23,12 +27,19 @@ const PURPOSES: Record<string, { label: string; detail: string }> = {
   },
 };
 const purposeLabel = (p: string) =>
-  PURPOSES[p] ?? { label: p.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()), detail: '' };
+  PURPOSES[p] ?? {
+    label: p.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
+    detail: '',
+  };
 
 async function Consents() {
   const res = await getConsents();
   if (!res.ok) {
-    return <p className="text-sm text-gray-600">Consent records are unavailable right now. Please try again later.</p>;
+    return (
+      <p className="text-sm text-gray-600">
+        Consent records are unavailable right now. Please try again later.
+      </p>
+    );
   }
   const list = res.data;
   if (list.length === 0) return <p className="text-sm text-gray-600">No consent records yet.</p>;
@@ -37,12 +48,16 @@ async function Consents() {
       {list.map((c) => {
         const meta = purposeLabel(c.purpose);
         return (
-          <li key={c.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+          <li
+            key={c.id}
+            className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+          >
             <div className="min-w-0">
               <p className="font-medium text-navy-950">{meta.label}</p>
               {meta.detail ? <p className="text-sm text-gray-600">{meta.detail}</p> : null}
               <p className="mt-1 text-xs text-gray-600">
-                Given {formatShortDateTime(c.grantedAt)} IST{c.policyVersion ? ` · policy ${c.policyVersion}` : ''}
+                Given {formatShortDateTime(c.grantedAt)} IST
+                {c.policyVersion ? ` · policy ${c.policyVersion}` : ''}
                 {c.withdrawnAt ? ` · withdrawn ${formatShortDateTime(c.withdrawnAt)} IST` : ''}
               </p>
             </div>
@@ -67,26 +82,45 @@ async function Profile() {
     <div className="space-y-8">
       <div>
         <h1 className="text-h2">Profile and privacy</h1>
-        <p className="mt-1 text-gray-600">Your details, the consents you have given, and your account.</p>
+        <p className="mt-1 text-gray-600">
+          Your details, the consents you have given, and your account.
+        </p>
       </div>
       <Card className="p-5 sm:p-6">
         <h2 className="text-h3">Your details</h2>
         <div className="mt-5 max-w-lg">
           <ProfileForm
-            initial={{ name: user.name, email: user.email, phone: user.phone, homeCityCode: user.homeCityCode }}
+            initial={{
+              name: user.name,
+              email: user.email,
+              phone: user.phone,
+              homeCityCode: user.homeCityCode,
+            }}
           />
         </div>
       </Card>
       <Card className="p-5 sm:p-6">
         <h2 className="text-h3">Consents</h2>
         <p className="mt-1 mb-5 text-sm text-gray-600">
-          You can withdraw a consent at any time. The account consent ends when you delete your account. Read the{' '}
-          <Link href="/legal/privacy" className="font-medium text-navy-700 underline underline-offset-2">
+          You can withdraw a consent at any time. The account consent ends when you delete your
+          account. Read the{' '}
+          <Link
+            href="/legal/privacy"
+            className="font-medium text-navy-700 underline underline-offset-2"
+          >
             Privacy policy
           </Link>
           .
         </p>
-        <Suspense fallback={<div className="h-24 rounded-lg bg-gray-100" aria-busy="true" aria-label="Loading consents" />}>
+        <Suspense
+          fallback={
+            <div
+              className="h-24 rounded-lg bg-gray-100"
+              aria-busy="true"
+              aria-label="Loading consents"
+            />
+          }
+        >
           <Consents />
         </Suspense>
       </Card>
@@ -94,7 +128,10 @@ async function Profile() {
         <h2 className="text-h3">Delete account</h2>
         <p className="mt-1 mb-5 text-sm text-gray-600">
           Removes your profile and takes you out of open groups. If something is wrong, you can also{' '}
-          <Link href="/grievance" className="font-medium text-navy-700 underline underline-offset-2">
+          <Link
+            href="/grievance"
+            className="font-medium text-navy-700 underline underline-offset-2"
+          >
             raise a grievance
           </Link>
           .

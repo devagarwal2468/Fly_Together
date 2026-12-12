@@ -11,7 +11,7 @@
    npm run typecheck && npm run lint && npm run format:check && npm test && npm run build
    ```
 4. Commit in small logical units using Conventional Commits (`feat(groups): ...`, `fix(identity): ...`,
-   `test(...)`, `docs(...)`, `chore(...)`, `ci(...)`). Explain *why* in the body when it is not obvious.
+   `test(...)`, `docs(...)`, `chore(...)`, `ci(...)`). Explain _why_ in the body when it is not obvious.
 5. Open a pull request into `develop` using the template; CI must be green before merge.
 
 ## Rules that keep the codebase healthy
@@ -24,7 +24,7 @@
 - Money is integer paise. Dates are `YYYY-MM-DD` for travel days, ISO timestamps in UTC otherwise.
 - Database changes: edit `src/db/schema.ts`, run `npm run db:generate -w @ft/<service>`, commit the SQL.
   Migrations must be backwards compatible (expand → migrate data → contract in a later release).
-- Product honesty: fares are labelled *estimate* or *airline quote*; demo data is flagged; no airline
+- Product honesty: fares are labelled _estimate_ or _airline quote_; demo data is flagged; no airline
   partnership is implied; no fake urgency (counters/timers must come from real data).
 - Personal data: log ids, never names/phones/emails/tokens; co-travellers see first name + initial only with consent.
 

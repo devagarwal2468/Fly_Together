@@ -13,7 +13,11 @@ import { parseRupeesToPaise } from '@/lib/format';
 import type { ActionState } from './state';
 
 const now = () => Date.now();
-const GroupId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
+const GroupId = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
 
 /** Every action authenticates itself; render-time gating is not a security boundary. */
 async function requireSessionOrLogin(next: string) {
@@ -46,9 +50,13 @@ export async function createGroupAction(_prev: ActionState, form: FormData): Pro
   const blank = (k: string) => (values[k] ?? '').trim() === '';
   const fieldErrors: Record<string, string> = {};
   const maxFare = parseRupeesToPaise(values.maxAcceptableFare);
-  if (maxFare == null || maxFare <= 0) fieldErrors.maxAcceptableFare = 'Enter the most you would pay per seat, in rupees';
-  const refFare = blank('referenceIndividualFare') ? null : parseRupeesToPaise(values.referenceIndividualFare);
-  if (!blank('referenceIndividualFare') && refFare == null) fieldErrors.referenceIndividualFare = 'Enter an amount in rupees';
+  if (maxFare == null || maxFare <= 0)
+    fieldErrors.maxAcceptableFare = 'Enter the most you would pay per seat, in rupees';
+  const refFare = blank('referenceIndividualFare')
+    ? null
+    : parseRupeesToPaise(values.referenceIndividualFare);
+  if (!blank('referenceIndividualFare') && refFare == null)
+    fieldErrors.referenceIndividualFare = 'Enter an amount in rupees';
 
   const parsed = CreateGroupInput.safeParse({
     title: blank('title') ? undefined : values.title,
@@ -65,7 +73,13 @@ export async function createGroupAction(_prev: ActionState, form: FormData): Pro
   });
   if (!parsed.success || Object.keys(fieldErrors).length) {
     const errs = { ...(parsed.success ? {} : zodFieldErrors(parsed.error)), ...fieldErrors };
-    return { status: 'error', values, fieldErrors: errs, message: 'Some details need fixing.', at: now() };
+    return {
+      status: 'error',
+      values,
+      fieldErrors: errs,
+      message: 'Some details need fixing.',
+      at: now(),
+    };
   }
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   if (parsed.data.travelDate <= today) {
@@ -93,8 +107,11 @@ export async function createGroupAction(_prev: ActionState, form: FormData): Pro
         status: 'error',
         values,
         reason: 'MATCHING_GROUP_EXISTS',
-        groupIds: Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string').slice(0, 5) : [],
-        message: 'A group for this route and date already exists. Join it instead, so the group fills faster.',
+        groupIds: Array.isArray(ids)
+          ? ids.filter((x): x is string => typeof x === 'string').slice(0, 5)
+          : [],
+        message:
+          'A group for this route and date already exists. Join it instead, so the group fills faster.',
         at: now(),
       };
     }
@@ -104,19 +121,33 @@ export async function createGroupAction(_prev: ActionState, form: FormData): Pro
   redirect(`/groups/${res.data.id}?created=1`);
 }
 
-export async function joinGroupAction(groupId: string, _prev: ActionState, form: FormData): Promise<ActionState> {
+export async function joinGroupAction(
+  groupId: string,
+  _prev: ActionState,
+  form: FormData,
+): Promise<ActionState> {
   const id = GroupId.parse(groupId);
   await requireSessionOrLogin(`/groups/${id}`);
   const values = textValues(form, ['seats', 'contactPhone']);
   const seats = Number(values.seats ?? '1');
   if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_BOOKING) {
-    return { status: 'error', values, fieldErrors: { seats: `Choose 1 to ${MAX_SEATS_PER_BOOKING} seats` }, at: now() };
+    return {
+      status: 'error',
+      values,
+      fieldErrors: { seats: `Choose 1 to ${MAX_SEATS_PER_BOOKING} seats` },
+      at: now(),
+    };
   }
   let contactPhone: string | undefined;
   if ((values.contactPhone ?? '').trim()) {
     const p = IndianMobile.safeParse(values.contactPhone);
     if (!p.success) {
-      return { status: 'error', values, fieldErrors: { contactPhone: 'Enter a valid 10-digit Indian mobile number' }, at: now() };
+      return {
+        status: 'error',
+        values,
+        fieldErrors: { contactPhone: 'Enter a valid 10-digit Indian mobile number' },
+        at: now(),
+      };
     }
     contactPhone = p.data;
   }
@@ -137,21 +168,39 @@ export async function joinGroupAction(groupId: string, _prev: ActionState, form:
       GROUP_CLOSED: 'This group is no longer taking new travellers.',
     };
     if (res.error.reason && reasons[res.error.reason]) {
-      return { status: 'error', values, reason: res.error.reason, message: reasons[res.error.reason], at: now() };
+      return {
+        status: 'error',
+        values,
+        reason: res.error.reason,
+        message: reasons[res.error.reason],
+        at: now(),
+      };
     }
     return errorState(res.error, values);
   }
   afterMutation();
-  return { status: 'success', message: `You joined with ${seats} ${seats === 1 ? 'seat' : 'seats'}.`, at: now() };
+  return {
+    status: 'success',
+    message: `You joined with ${seats} ${seats === 1 ? 'seat' : 'seats'}.`,
+    at: now(),
+  };
 }
 
 export async function leaveGroupAction(groupId: string, _prev: ActionState): Promise<ActionState> {
   const id = GroupId.parse(groupId);
   await requireSessionOrLogin(`/groups/${id}`);
-  const res = await api(`/api/groups/${id}/leave`, { method: 'POST', auth: 'required', canRefresh: true });
+  const res = await api(`/api/groups/${id}/leave`, {
+    method: 'POST',
+    auth: 'required',
+    canRefresh: true,
+  });
   if (!res.ok) {
     if (res.error.reason === 'BOOKING_LOCKED') {
-      return { status: 'error', message: 'Seats can no longer be released at this stage.', at: now() };
+      return {
+        status: 'error',
+        message: 'Seats can no longer be released at this stage.',
+        at: now(),
+      };
     }
     return errorState(res.error);
   }
@@ -189,9 +238,14 @@ export async function respondToQuoteAction(
     });
     if (!res.ok) return errorState(res.error);
     afterMutation();
-    return { status: 'success', message: 'You declined this quote. Your seats were not committed.', at: now() };
+    return {
+      status: 'success',
+      message: 'You declined this quote. Your seats were not committed.',
+      at: now(),
+    };
   }
-  if (decision !== 'CONFIRM') return { status: 'error', message: 'Choose confirm or decline.', at: now() };
+  if (decision !== 'CONFIRM')
+    return { status: 'error', message: 'Choose confirm or decline.', at: now() };
 
   const count = Math.min(Math.max(Math.trunc(seats), 1), MAX_SEATS_PER_BOOKING);
   const values: Record<string, string> = {};
@@ -208,7 +262,13 @@ export async function respondToQuoteAction(
     fieldErrors.namesMatchGovernmentId = 'Please confirm the names match each government ID';
   }
   if (Object.keys(fieldErrors).length) {
-    return { status: 'error', values, fieldErrors, message: 'Check the passenger names.', at: now() };
+    return {
+      status: 'error',
+      values,
+      fieldErrors,
+      message: 'Check the passenger names.',
+      at: now(),
+    };
   }
   const res = await api(`/api/groups/${id}/quote-response`, {
     method: 'POST',
@@ -218,13 +278,24 @@ export async function respondToQuoteAction(
   });
   if (!res.ok) return errorState(res.error, values);
   afterMutation();
-  return { status: 'success', message: 'You confirmed your seats. We recorded the names you entered.', at: now() };
+  return {
+    status: 'success',
+    message: 'You confirmed your seats. We recorded the names you entered.',
+    at: now(),
+  };
 }
 
-export async function cancelBookingAction(bookingId: string, _prev: ActionState): Promise<ActionState> {
+export async function cancelBookingAction(
+  bookingId: string,
+  _prev: ActionState,
+): Promise<ActionState> {
   const id = GroupId.parse(bookingId);
   await requireSessionOrLogin('/dashboard/bookings');
-  const res = await api(`/api/bookings/${id}/cancel`, { method: 'POST', auth: 'required', canRefresh: true });
+  const res = await api(`/api/bookings/${id}/cancel`, {
+    method: 'POST',
+    auth: 'required',
+    canRefresh: true,
+  });
   if (!res.ok) {
     if (res.error.reason === 'REFUND_POLICY_OFFLINE') {
       return {

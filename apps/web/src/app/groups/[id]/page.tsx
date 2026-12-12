@@ -35,9 +35,22 @@ export const metadata: Metadata = {
   description: 'Group status, fares and how to join.',
 };
 
-function Section({ id, title, children, aside }: { id: string; title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+function Section({
+  id,
+  title,
+  children,
+  aside,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
   return (
-    <section aria-labelledby={id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-xs sm:p-6">
+    <section
+      aria-labelledby={id}
+      className="rounded-xl border border-gray-200 bg-white p-5 shadow-xs sm:p-6"
+    >
       <div className="flex items-start justify-between gap-4">
         <h2 id={id} className="text-h4">
           {title}
@@ -52,19 +65,37 @@ function Section({ id, title, children, aside }: { id: string; title: string; ch
 function PricePanel({ group }: { group: Group }) {
   const f = perPersonFares(group);
   if (f.groupAllIn == null) {
-    return <p className="text-sm text-gray-600">No group fare yet. You will see the airline&apos;s price before you decide anything.</p>;
+    return (
+      <p className="text-sm text-gray-600">
+        No group fare yet. You will see the airline&apos;s price before you decide anything.
+      </p>
+    );
   }
   return (
     <div>
-      <p className="text-sm text-gray-600">{f.groupKind === 'quote' ? 'Airline quote, per person' : 'Group target, per person'}</p>
+      <p className="text-sm text-gray-600">
+        {f.groupKind === 'quote' ? 'Airline quote, per person' : 'Group target, per person'}
+      </p>
       <div className="mt-1">
         {f.groupKind === 'quote' && group.activeQuote ? (
-          <Money amount={f.groupAllIn} kind="quote" size="lg" validUntil={group.activeQuote.validUntil} />
+          <Money
+            amount={f.groupAllIn}
+            kind="quote"
+            size="lg"
+            validUntil={group.activeQuote.validUntil}
+          />
         ) : (
-          <Money amount={f.groupAllIn} kind="estimate" size="lg" basis="Target group fare set by our team, plus our service fee" />
+          <Money
+            amount={f.groupAllIn}
+            kind="estimate"
+            size="lg"
+            basis="Target group fare set by our team, plus our service fee"
+          />
         )}
       </div>
-      <p className="mt-1 text-xs text-gray-600">All-inclusive: fare + <Money amount={f.fee} size="inline" /> service fee</p>
+      <p className="mt-1 text-xs text-gray-600">
+        All-inclusive: fare + <Money amount={f.fee} size="inline" /> service fee
+      </p>
     </div>
   );
 }
@@ -80,8 +111,14 @@ function MembersList({ members, isMember }: { members: GroupMembers | null; isMe
       {members.members && members.members.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {members.members.map((m, i) => (
-            <li key={`${m.displayName}-${i}`} className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 py-1 pr-3 pl-1 text-sm">
-              <span aria-hidden className="grid size-6 place-items-center rounded-full bg-navy-100 text-xs font-bold text-navy-800">
+            <li
+              key={`${m.displayName}-${i}`}
+              className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 py-1 pr-3 pl-1 text-sm"
+            >
+              <span
+                aria-hidden
+                className="grid size-6 place-items-center rounded-full bg-navy-100 text-xs font-bold text-navy-800"
+              >
                 {m.displayName[0]?.toUpperCase() ?? 'T'}
               </span>
               {m.displayName}
@@ -100,16 +137,30 @@ function MembersList({ members, isMember }: { members: GroupMembers | null; isMe
   );
 }
 
-async function GroupDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function GroupDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await io(); // deadlines and quote validity are compared with the request time
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) notFound();
-  const [groupRes, membersRes, session] = await Promise.all([getGroup(id), getGroupMembers(id), getSession()]);
+  const [groupRes, membersRes, session] = await Promise.all([
+    getGroup(id),
+    getGroupMembers(id),
+    getSession(),
+  ]);
   if (!groupRes.ok) {
     if (groupRes.error.status === 404 || groupRes.error.status === 400) notFound();
     return (
       <div className="container-page py-10">
-        <ServiceUnavailable title="We couldn't load this group" retryHref={`/groups/${id}`} requestId={groupRes.error.requestId} />
+        <ServiceUnavailable
+          title="We couldn't load this group"
+          retryHref={`/groups/${id}`}
+          requestId={groupRes.error.requestId}
+        />
       </div>
     );
   }
@@ -123,7 +174,12 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
   const route = `${group.originCode}→${group.destinationCode}, ${formatTravelDate(group.travelDate)}`;
   const step = nextStep(group);
   const quote = group.activeQuote ?? null;
-  const awaitingResponse = Boolean(member && quote && !member.quoteDecision && (status === 'QUOTE_RECEIVED' || status === 'PASSENGER_CONFIRMATION'));
+  const awaitingResponse = Boolean(
+    member &&
+    quote &&
+    !member.quoteDecision &&
+    (status === 'QUOTE_RECEIVED' || status === 'PASSENGER_CONFIRMATION'),
+  );
   const f = perPersonFares(group);
 
   const whatNext = (
@@ -144,12 +200,15 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
     actionPanel = (
       <>
         <Alert tone="warning" title="Action needed">
-          Respond to the airline quote{quote.validUntil ? ` by ${formatDeadline(quote.validUntil)}` : ''}.
+          Respond to the airline quote
+          {quote.validUntil ? ` by ${formatDeadline(quote.validUntil)}` : ''}.
         </Alert>
         <QuoteResponseForm
           groupId={group.id}
           seats={member.seats}
-          nameDeadline={quote.nameSubmissionDeadline ? formatDeadline(quote.nameSubmissionDeadline) : null}
+          nameDeadline={
+            quote.nameSubmissionDeadline ? formatDeadline(quote.nameSubmissionDeadline) : null
+          }
         />
       </>
     );
@@ -159,9 +218,7 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
         <div className="flex items-center gap-3 rounded-lg bg-success-50 p-4 text-success-800">
           <CircleCheck aria-hidden className="size-6 shrink-0" />
           <div>
-            <p className="font-semibold">
-              You&apos;re in · {pluralize(member.seats, 'seat')}
-            </p>
+            <p className="font-semibold">You&apos;re in · {pluralize(member.seats, 'seat')}</p>
             <p className="text-sm">
               {member.quoteDecision === 'CONFIRM'
                 ? 'You confirmed the airline quote.'
@@ -172,14 +229,21 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
           </div>
         </div>
         <ShareButton title={group.title} path={`/groups/${group.id}`} />
-        {isOpenForLeaving(status) ? <LeaveGroupButton groupId={group.id} routeLabel={route} /> : null}
+        {isOpenForLeaving(status) ? (
+          <LeaveGroupButton groupId={group.id} routeLabel={route} />
+        ) : null}
       </div>
     );
   } else if (!joinable) {
     actionPanel = (
       <p className="text-sm text-gray-600">
-        {status === 'CANCELLED' ? 'This group is closed.' : 'This group is no longer taking new travellers.'}{' '}
-        <a className="font-semibold text-navy-600 underline underline-offset-2" href={`/search?from=${group.originCode}&to=${group.destinationCode}&date=${group.travelDate}&tolerance=3`}>
+        {status === 'CANCELLED'
+          ? 'This group is closed.'
+          : 'This group is no longer taking new travellers.'}{' '}
+        <a
+          className="font-semibold text-navy-600 underline underline-offset-2"
+          href={`/search?from=${group.originCode}&to=${group.destinationCode}&date=${group.travelDate}&tolerance=3`}
+        >
           Find another group on this route
         </a>
         .
@@ -190,12 +254,20 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
   } else if (!signedIn) {
     actionPanel = (
       <div className="space-y-3">
-        <ButtonLink href={`/login?next=${encodeURIComponent(`/groups/${group.id}#join`)}`} variant="accent" size="lg" block>
+        <ButtonLink
+          href={`/login?next=${encodeURIComponent(`/groups/${group.id}#join`)}`}
+          variant="accent"
+          size="lg"
+          block
+        >
           Sign in to join
         </ButtonLink>
         <p className="text-center text-sm text-gray-600">
           New here?{' '}
-          <a className="font-semibold text-navy-600 underline underline-offset-2" href={`/register?next=${encodeURIComponent(`/groups/${group.id}#join`)}`}>
+          <a
+            className="font-semibold text-navy-600 underline underline-offset-2"
+            href={`/register?next=${encodeURIComponent(`/groups/${group.id}#join`)}`}
+          >
             Create a free account
           </a>
         </p>
@@ -211,7 +283,8 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
         <div className="container-page py-7 sm:py-10">
           {sp.created ? (
             <Alert tone="success" role="status" title="Your group is live" className="mb-6">
-              Share the link with family and friends on this route. We will notify you as people join.
+              Share the link with family and friends on this route. We will notify you as people
+              join.
             </Alert>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
@@ -223,7 +296,12 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
             ) : null}
           </div>
           <h1 className="mt-4 text-h2 sm:text-h1">{group.title}</h1>
-          <RouteLine from={group.originCode} to={group.destinationCode} size="lg" className="mt-5 max-w-xl" />
+          <RouteLine
+            from={group.originCode}
+            to={group.destinationCode}
+            size="lg"
+            className="mt-5 max-w-xl"
+          />
           <div className="mt-2 flex max-w-xl justify-between text-sm text-gray-600">
             <span>{cityShortName(group.originCode)}</span>
             <span>{cityShortName(group.destinationCode)}</span>
@@ -234,7 +312,8 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
               <time dateTime={group.travelDate}>{formatTravelDateLong(group.travelDate)}</time>
               {group.returnDate ? (
                 <span className="text-gray-600">
-                  · return <time dateTime={group.returnDate}>{formatTravelDate(group.returnDate)}</time>
+                  · return{' '}
+                  <time dateTime={group.returnDate}>{formatTravelDate(group.returnDate)}</time>
                 </span>
               ) : (
                 <span className="text-gray-600">· one way</span>
@@ -258,10 +337,16 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
         <div className="space-y-6 lg:col-span-8">
           <Section id="progress-title" title="Group progress">
             <StatusTimeline status={status} currentDetail={whatNext} />
-            <div className="mt-6 hidden rounded-lg bg-navy-50 p-4 text-sm text-navy-800 md:block">{whatNext}</div>
+            <div className="mt-6 hidden rounded-lg bg-navy-50 p-4 text-sm text-navy-800 md:block">
+              {whatNext}
+            </div>
           </Section>
           <Section id="seats-title" title="Travellers">
-            <SeatProgress seatsTaken={group.seatsTaken} targetSize={group.targetSize} minGroupSize={group.minGroupSize} />
+            <SeatProgress
+              seatsTaken={group.seatsTaken}
+              targetSize={group.targetSize}
+              minGroupSize={group.minGroupSize}
+            />
             <div className="mt-5 border-t border-gray-100 pt-5">
               <MembersList members={members} isMember={Boolean(member)} />
             </div>
@@ -293,7 +378,13 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
         <div className="container-page flex h-[72px] items-center justify-between gap-4">
           <div className="min-w-0">
             {f.groupAllIn != null ? (
-              <Money amount={f.groupAllIn} kind={f.groupKind === 'quote' ? 'quote' : 'estimate'} per="person" size="md" hideBadge />
+              <Money
+                amount={f.groupAllIn}
+                kind={f.groupKind === 'quote' ? 'quote' : 'estimate'}
+                per="person"
+                size="md"
+                hideBadge
+              />
             ) : (
               <span className="text-sm font-medium text-gray-600">Fare not set yet</span>
             )}
@@ -304,7 +395,13 @@ async function GroupDetail({ params, searchParams }: { params: Promise<{ id: str
             </p>
           </div>
           <ButtonLink href="#join" variant="primary" className="shrink-0">
-            {awaitingResponse ? 'Respond to quote' : member ? 'Your seats' : joinable ? 'Join' : 'Details'}
+            {awaitingResponse
+              ? 'Respond to quote'
+              : member
+                ? 'Your seats'
+                : joinable
+                  ? 'Join'
+                  : 'Details'}
           </ButtonLink>
         </div>
       </div>

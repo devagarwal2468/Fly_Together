@@ -45,12 +45,24 @@ export function PassengerTable({ rows }: { rows: PassengerRow[] }) {
         <caption className="sr-only">Passengers in this group</caption>
         <thead>
           <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-600">
-            <th scope="col" className="px-3 py-2.5">Member</th>
-            <th scope="col" className="px-3 py-2.5">Names as on ID</th>
-            <th scope="col" className="px-3 py-2.5 text-right">Seats</th>
-            <th scope="col" className="px-3 py-2.5">Phone</th>
-            <th scope="col" className="px-3 py-2.5">Quote decision</th>
-            <th scope="col" className="px-3 py-2.5">Joined</th>
+            <th scope="col" className="px-3 py-2.5">
+              Member
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Names as on ID
+            </th>
+            <th scope="col" className="px-3 py-2.5 text-right">
+              Seats
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Phone
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Quote decision
+            </th>
+            <th scope="col" className="px-3 py-2.5">
+              Joined
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200">
@@ -58,7 +70,11 @@ export function PassengerTable({ rows }: { rows: PassengerRow[] }) {
             <tr key={r.key} className="hover:bg-gray-50">
               <th scope="row" className="px-3 py-3 text-left font-semibold text-navy-900">
                 {r.fullName}
-                {r.status !== 'ACTIVE' ? <span className="ml-2 text-xs font-medium text-gray-600">({r.status.toLowerCase()})</span> : null}
+                {r.status !== 'ACTIVE' ? (
+                  <span className="ml-2 text-xs font-medium text-gray-600">
+                    ({r.status.toLowerCase()})
+                  </span>
+                ) : null}
               </th>
               <td className="px-3 py-3 text-navy-900">
                 {r.passengerNames?.length ? (
@@ -75,8 +91,16 @@ export function PassengerTable({ rows }: { rows: PassengerRow[] }) {
               <td className="px-3 py-2">
                 <PhoneCell phone={r.contactPhone} name={r.fullName} />
               </td>
-              <td className="px-3 py-3">{r.quoteDecision ? (DECISION[r.quoteDecision] ?? r.quoteDecision) : <span className="text-gray-600">Pending</span>}</td>
-              <td className="px-3 py-3 whitespace-nowrap text-gray-700">{formatShortDateTime(r.joinedAt)}</td>
+              <td className="px-3 py-3">
+                {r.quoteDecision ? (
+                  (DECISION[r.quoteDecision] ?? r.quoteDecision)
+                ) : (
+                  <span className="text-gray-600">Pending</span>
+                )}
+              </td>
+              <td className="px-3 py-3 whitespace-nowrap text-gray-700">
+                {formatShortDateTime(r.joinedAt)}
+              </td>
             </tr>
           ))}
         </tbody>

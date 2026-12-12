@@ -30,7 +30,9 @@ describe('<EstimateBadge>', () => {
   });
 
   it('states the basis, the date checked and that airlines set the final fare', () => {
-    render(<EstimateBadge basis="Lowest fare seen on airline sites" observedAt="2027-09-01T10:00:00Z" />);
+    render(
+      <EstimateBadge basis="Lowest fare seen on airline sites" observedAt="2027-09-01T10:00:00Z" />,
+    );
     const pop = document.getElementById(trigger().getAttribute('popovertarget')!)!;
     expect(pop).toHaveTextContent('Lowest fare seen on airline sites');
     expect(pop).toHaveTextContent(/Checked .*1 Sept?/);

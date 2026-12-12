@@ -35,13 +35,17 @@ export function nextStep(g: NextStepInput): NextStep {
     case 'MIN_REACHED':
       return {
         now: 'The group has reached its minimum. Our team will request airline quotes next.',
-        you: member ? 'Nothing to do yet. We will notify you when a quote arrives.' : 'You can still join while seats are open.',
+        you: member
+          ? 'Nothing to do yet. We will notify you when a quote arrives.'
+          : 'You can still join while seats are open.',
         actionNeeded: false,
       };
     case 'REQUESTING_QUOTES':
       return {
         now: 'Our team has asked airlines for a group quote. Airlines decide how long this takes.',
-        you: member ? 'Nothing to do yet. We will notify you when a quote arrives.' : 'You can still join while seats are open.',
+        you: member
+          ? 'Nothing to do yet. We will notify you when a quote arrives.'
+          : 'You can still join while seats are open.',
         actionNeeded: false,
       };
     case 'QUOTE_RECEIVED':
@@ -55,17 +59,31 @@ export function nextStep(g: NextStepInput): NextStep {
         };
       }
       if (member && decided === 'CONFIRM') {
-        return { now: 'Members are confirming seats.', you: 'You confirmed. We will tell you when the booking is recorded.', actionNeeded: false };
+        return {
+          now: 'Members are confirming seats.',
+          you: 'You confirmed. We will tell you when the booking is recorded.',
+          actionNeeded: false,
+        };
       }
       if (member && decided === 'REJECT') {
-        return { now: 'Members are confirming seats.', you: 'You declined this quote. Your seats were not committed.', actionNeeded: false };
+        return {
+          now: 'Members are confirming seats.',
+          you: 'You declined this quote. Your seats were not committed.',
+          actionNeeded: false,
+        };
       }
-      return { now: 'An airline quote is being reviewed by members.', you: 'Joining is closed at this stage.', actionNeeded: false };
+      return {
+        now: 'An airline quote is being reviewed by members.',
+        you: 'Joining is closed at this stage.',
+        actionNeeded: false,
+      };
     }
     case 'BOOKING_CONFIRMED':
       return {
         now: 'The group booking is recorded. In this MVP no ticket is issued and no money moves.',
-        you: member ? 'Check your bookings page for the recorded details.' : 'This group is complete.',
+        you: member
+          ? 'Check your bookings page for the recorded details.'
+          : 'This group is complete.',
         actionNeeded: false,
       };
     case 'CANCELLED':

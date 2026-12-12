@@ -104,10 +104,17 @@ async function readError(res: Response): Promise<ApiError> {
     };
   }
   // Some error bodies carry an unknown code; keep the message but not the raw payload.
-  const loose = body as { error?: { code?: unknown; message?: unknown; requestId?: unknown } } | null;
+  const loose = body as {
+    error?: { code?: unknown; message?: unknown; requestId?: unknown };
+  } | null;
   return {
     status: res.status,
-    code: typeof loose?.error?.code === 'string' ? loose.error.code : res.status >= 500 ? 'INTERNAL' : 'ERROR',
+    code:
+      typeof loose?.error?.code === 'string'
+        ? loose.error.code
+        : res.status >= 500
+          ? 'INTERNAL'
+          : 'ERROR',
     message:
       typeof loose?.error?.message === 'string'
         ? loose.error.message
@@ -122,7 +129,10 @@ async function readError(res: Response): Promise<ApiError> {
  * The only way the web app talks to the gateway. Server-side only: the browser never sees the
  * gateway URL or tokens. Every response body is validated with zod before use.
  */
-export async function api<T = undefined>(path: string, req: ApiRequest<T> = {}): Promise<ApiResult<T>> {
+export async function api<T = undefined>(
+  path: string,
+  req: ApiRequest<T> = {},
+): Promise<ApiResult<T>> {
   // Network I/O follows: never part of a prerendered shell (resolves at once at request time).
   await io();
   const url = buildUrl(path, req.query);
@@ -130,7 +140,10 @@ export async function api<T = undefined>(path: string, req: ApiRequest<T> = {}):
   if (req.auth === 'optional' || req.auth === 'required') {
     token = (await cookies()).get(COOKIE_NAMES.access)?.value;
     if (!token && req.auth === 'required' && !req.canRefresh) {
-      return { ok: false, error: { status: 401, code: 'UNAUTHENTICATED', message: 'Please sign in.' } };
+      return {
+        ok: false,
+        error: { status: 401, code: 'UNAUTHENTICATED', message: 'Please sign in.' },
+      };
     }
   }
 
@@ -140,25 +153,39 @@ export async function api<T = undefined>(path: string, req: ApiRequest<T> = {}):
     const refreshed = await refreshFromCookie();
     if (refreshed) res = await send(url, req, refreshed);
     else if (!token)
-      return { ok: false, error: { status: 401, code: 'UNAUTHENTICATED', message: 'Please sign in.' } };
+      return {
+        ok: false,
+        error: { status: 401, code: 'UNAUTHENTICATED', message: 'Please sign in.' },
+      };
   }
 
   if (!res) return { ok: false, error: UNAVAILABLE };
   if (!res.ok) return { ok: false, error: await readError(res) };
-  if (res.status === 204 || !req.schema) return { ok: true, status: res.status, data: undefined as T };
+  if (res.status === 204 || !req.schema)
+    return { ok: true, status: res.status, data: undefined as T };
 
   let json: unknown;
   try {
     json = await res.json();
   } catch {
-    return { ok: false, error: { ...UNAVAILABLE, status: 502, message: 'Unexpected response from the service.' } };
+    return {
+      ok: false,
+      error: { ...UNAVAILABLE, status: 502, message: 'Unexpected response from the service.' },
+    };
   }
   const parsed = req.schema.safeParse(json);
   if (!parsed.success) {
-    console.error(`[api] ${req.method ?? 'GET'} ${path}: response failed validation`, parsed.error.issues.slice(0, 5));
+    console.error(
+      `[api] ${req.method ?? 'GET'} ${path}: response failed validation`,
+      parsed.error.issues.slice(0, 5),
+    );
     return {
       ok: false,
-      error: { status: 502, code: 'INVALID_RESPONSE', message: 'Unexpected response from the service.' },
+      error: {
+        status: 502,
+        code: 'INVALID_RESPONSE',
+        message: 'Unexpected response from the service.',
+      },
     };
   }
   return { ok: true, status: res.status, data: parsed.data };

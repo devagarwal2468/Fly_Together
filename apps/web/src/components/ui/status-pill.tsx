@@ -14,7 +14,13 @@ const ICONS: Record<GroupStatus, typeof CircleDot> = {
 };
 
 /** Status is never colour-only: every pill has an icon and a text label. */
-export function StatusPill({ status, actionNeeded = false }: { status: string; actionNeeded?: boolean }) {
+export function StatusPill({
+  status,
+  actionNeeded = false,
+}: {
+  status: string;
+  actionNeeded?: boolean;
+}) {
   const s = asGroupStatus(status);
   const Icon = ICONS[s];
   return (

@@ -24,7 +24,13 @@ export function Mark({ className, inverted = false }: { className?: string; inve
   );
 }
 
-export function Wordmark({ inverted = false, className }: { inverted?: boolean; className?: string }) {
+export function Wordmark({
+  inverted = false,
+  className,
+}: {
+  inverted?: boolean;
+  className?: string;
+}) {
   return (
     <Link
       href="/"
@@ -33,10 +39,20 @@ export function Wordmark({ inverted = false, className }: { inverted?: boolean; 
     >
       <Mark inverted={inverted} />
       <span className="flex items-baseline gap-1 font-display">
-        <span className={cn('text-[1.1875rem] font-extrabold tracking-[-0.02em]', inverted ? 'text-white' : 'text-navy-950')}>
+        <span
+          className={cn(
+            'text-[1.1875rem] font-extrabold tracking-[-0.02em]',
+            inverted ? 'text-white' : 'text-navy-950',
+          )}
+        >
           FlyTogether
         </span>
-        <span className={cn('text-xs font-bold tracking-[0.08em] uppercase', inverted ? 'text-navy-300' : 'text-orange-700')}>
+        <span
+          className={cn(
+            'text-xs font-bold tracking-[0.08em] uppercase',
+            inverted ? 'text-navy-300' : 'text-orange-700',
+          )}
+        >
           India
         </span>
       </span>

@@ -16,7 +16,9 @@ export function NavLinkList({ pathname }: { pathname: string | null }) {
     <ul className="flex items-center gap-1">
       {LINKS.map((l) => {
         const active =
-          pathname !== null && !l.href.includes('#') && (pathname === l.href || pathname.startsWith(`${l.href}/`));
+          pathname !== null &&
+          !l.href.includes('#') &&
+          (pathname === l.href || pathname.startsWith(`${l.href}/`));
         return (
           <li key={l.href}>
             <Link

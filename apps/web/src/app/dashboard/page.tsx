@@ -32,28 +32,45 @@ function MyGroupCard({ group, booking }: { group: Group; booking?: Booking }) {
         <div className="min-w-0 flex-1 space-y-3">
           <RouteLine from={group.originCode} to={group.destinationCode} className="max-w-xs" />
           <h3 className="font-sans text-base font-semibold text-navy-900">
-            <Link href={`/groups/${group.id}`} className="after:absolute after:inset-0 after:rounded-xl">
+            <Link
+              href={`/groups/${group.id}`}
+              className="after:absolute after:inset-0 after:rounded-xl"
+            >
               {group.title}
             </Link>
           </h3>
           <p className="text-sm text-gray-600">
-            {cityShortName(group.originCode)} → {cityShortName(group.destinationCode)} · {formatTravelDate(group.travelDate)} ·{' '}
-            {pluralize(seats, 'seat')}
+            {cityShortName(group.originCode)} → {cityShortName(group.destinationCode)} ·{' '}
+            {formatTravelDate(group.travelDate)} · {pluralize(seats, 'seat')}
           </p>
           <StatusTimeline status={group.status} compact />
         </div>
         <div className="w-full space-y-3 md:w-64">
-          <SeatProgress seatsTaken={group.seatsTaken} targetSize={group.targetSize} minGroupSize={group.minGroupSize} compact />
+          <SeatProgress
+            seatsTaken={group.seatsTaken}
+            targetSize={group.targetSize}
+            minGroupSize={group.minGroupSize}
+            compact
+          />
           {f.saving != null && f.isSaving ? (
             <p className="text-sm text-gray-700">
-              Could save ~<Money amount={f.saving * seats} kind="plain" size="inline" /> for {pluralize(seats, 'seat')}{' '}
-              <span className="text-gray-600">({f.groupKind === 'quote' ? 'quote vs solo estimate' : 'estimate'})</span>
+              Could save ~<Money amount={f.saving * seats} kind="plain" size="inline" /> for{' '}
+              {pluralize(seats, 'seat')}{' '}
+              <span className="text-gray-600">
+                ({f.groupKind === 'quote' ? 'quote vs solo estimate' : 'estimate'})
+              </span>
             </p>
           ) : null}
           {booking ? <BookingStatusBadge status={booking.status} /> : null}
         </div>
       </div>
-      <div className={step.actionNeeded ? 'mt-5 rounded-lg bg-warning-50 p-3 text-sm text-warning-800' : 'mt-5 rounded-lg bg-navy-50 p-3 text-sm text-navy-800'}>
+      <div
+        className={
+          step.actionNeeded
+            ? 'mt-5 rounded-lg bg-warning-50 p-3 text-sm text-warning-800'
+            : 'mt-5 rounded-lg bg-navy-50 p-3 text-sm text-navy-800'
+        }
+      >
         <span className="font-semibold">{step.actionNeeded ? 'Action needed: ' : 'Next: '}</span>
         {step.you}
       </div>
@@ -70,15 +87,23 @@ async function Overview() {
     return (
       <div className="space-y-6">
         <h1 className="text-h2">Namaste, {firstName}</h1>
-        <ServiceUnavailable title="We couldn't load your groups" retryHref="/dashboard" requestId={groupsRes.error.requestId} />
+        <ServiceUnavailable
+          title="We couldn't load your groups"
+          retryHref="/dashboard"
+          requestId={groupsRes.error.requestId}
+        />
       </div>
     );
   }
   const groups = groupsRes.data.groups;
   const bookings = bookingsRes.ok ? bookingsRes.data.bookings : [];
   const byGroup = new Map(bookings.map((b) => [b.groupId, b]));
-  const active = groups.filter((g) => !['CANCELLED', 'BOOKING_CONFIRMED'].includes(asGroupStatus(g.status)));
-  const past = groups.filter((g) => ['CANCELLED', 'BOOKING_CONFIRMED'].includes(asGroupStatus(g.status)));
+  const active = groups.filter(
+    (g) => !['CANCELLED', 'BOOKING_CONFIRMED'].includes(asGroupStatus(g.status)),
+  );
+  const past = groups.filter((g) =>
+    ['CANCELLED', 'BOOKING_CONFIRMED'].includes(asGroupStatus(g.status)),
+  );
   const urgent = groups.find((g) => nextStep(g).actionNeeded);
 
   return (
@@ -86,7 +111,9 @@ async function Overview() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-h2">Namaste, {firstName}</h1>
-          <p className="mt-1 text-gray-600">Your groups, what is happening, and what you need to do.</p>
+          <p className="mt-1 text-gray-600">
+            Your groups, what is happening, and what you need to do.
+          </p>
         </div>
         <ButtonLink href="/groups/new" variant="secondary">
           Start a group
@@ -98,17 +125,24 @@ async function Overview() {
           <div className="flex gap-3 text-warning-800">
             <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
             <div>
-              <p className="font-semibold">Respond to the airline quote for {urgent.originCode} → {urgent.destinationCode}</p>
+              <p className="font-semibold">
+                Respond to the airline quote for {urgent.originCode} → {urgent.destinationCode}
+              </p>
               <p className="text-sm">{nextStep(urgent).you}</p>
             </div>
           </div>
-          <ButtonLink href={`/groups/${urgent.id}#join`} variant="accent" icon={<ArrowRight aria-hidden className="size-4" />}>
+          <ButtonLink
+            href={`/groups/${urgent.id}#join`}
+            variant="accent"
+            icon={<ArrowRight aria-hidden className="size-4" />}
+          >
             Review quote
           </ButtonLink>
         </div>
       ) : groups.length > 0 ? (
         <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
-          <span className="font-semibold text-navy-900">You&apos;re all set.</span> Nothing needs your attention right now.
+          <span className="font-semibold text-navy-900">You&apos;re all set.</span> Nothing needs
+          your attention right now.
         </p>
       ) : null}
 
@@ -118,18 +152,24 @@ async function Overview() {
           title="You haven't joined a group yet"
           action={
             <>
-              <ButtonLink href="/search" variant="primary">Find a group</ButtonLink>
-              <ButtonLink href="/groups/new" variant="secondary">Start a group</ButtonLink>
+              <ButtonLink href="/search" variant="primary">
+                Find a group
+              </ButtonLink>
+              <ButtonLink href="/groups/new" variant="secondary">
+                Start a group
+              </ButtonLink>
             </>
           }
         >
-          Search your route and date. Joining is free, and you decide only after you see a real quote.
+          Search your route and date. Joining is free, and you decide only after you see a real
+          quote.
         </EmptyState>
       ) : (
         <>
           <section aria-labelledby="active-title" className="space-y-4">
             <h2 id="active-title" className="text-h4">
-              Active <span className="font-sans text-sm font-medium text-gray-600">({active.length})</span>
+              Active{' '}
+              <span className="font-sans text-sm font-medium text-gray-600">({active.length})</span>
             </h2>
             {active.length ? (
               <ul className="space-y-4">
@@ -146,7 +186,8 @@ async function Overview() {
           {past.length ? (
             <section aria-labelledby="past-title" className="space-y-4">
               <h2 id="past-title" className="text-h4">
-                Past <span className="font-sans text-sm font-medium text-gray-600">({past.length})</span>
+                Past{' '}
+                <span className="font-sans text-sm font-medium text-gray-600">({past.length})</span>
               </h2>
               <ul className="space-y-4">
                 {past.map((g) => (
