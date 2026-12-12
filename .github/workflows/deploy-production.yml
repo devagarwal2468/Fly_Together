@@ -1,0 +1,33 @@
+name: Deploy production
+
+# Production deploys are explicit: push a version tag (v1.2.3) from main.
+# The "production" GitHub environment should require a manual reviewer approval.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    name: Re-run the full quality gate on the tagged commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+  deploy:
+    needs: verify
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: production
+    secrets: inherit
