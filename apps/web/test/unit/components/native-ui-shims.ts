@@ -21,6 +21,7 @@ function show(el: HTMLElement, invoker?: HTMLElement) {
     for (const other of [...openPopovers]) if (other.getAttribute('popover') !== 'manual') hide(other);
   }
   openPopovers.add(el);
+  el.setAttribute('data-shim-popover-open', '');
   if (invoker) invokers.set(el, invoker);
   el.dispatchEvent(toggleEvent('toggle', 'closed', 'open'));
 }
@@ -29,6 +30,7 @@ function hide(el: HTMLElement) {
   if (!openPopovers.has(el)) return;
   el.dispatchEvent(toggleEvent('beforetoggle', 'open', 'closed'));
   openPopovers.delete(el);
+  el.removeAttribute('data-shim-popover-open');
   const invoker = invokers.get(el);
   if (invoker && el.contains(document.activeElement)) invoker.focus();
   el.dispatchEvent(toggleEvent('toggle', 'open', 'closed'));
@@ -43,6 +45,11 @@ let installed = false;
 export function installNativeUiShims() {
   if (installed) return;
   installed = true;
+
+  // jsdom's UA sheet hides [popover]:not(:popover-open), and :popover-open never matches there.
+  const style = document.createElement('style');
+  style.textContent = '[popover][data-shim-popover-open] { display: block !important; }';
+  document.head.append(style);
 
   const D = HTMLDialogElement.prototype as HTMLDialogElement & { __modal?: boolean };
   D.showModal = function (this: HTMLDialogElement) {
@@ -107,5 +114,6 @@ export function installNativeUiShims() {
 }
 
 export function resetNativeUiShims() {
+  for (const p of openPopovers) p.removeAttribute('data-shim-popover-open');
   openPopovers.clear();
 }
