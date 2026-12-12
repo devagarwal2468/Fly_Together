@@ -22,7 +22,9 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "seed": "node scripts/seed.mjs",
+    "test:perf": "k6 run tests/performance/search-load.js"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

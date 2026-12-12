@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Starts the whole stack for local development: 4 services + web, with dev-only defaults.
 // Usage: npm run dev            (Ctrl+C stops everything)
+//        npm run dev -- --api   (backend only, no web)
 import { spawn } from 'node:child_process';
 
 const DEV_SECRET = 'dev-only-event-secret-not-for-production-use-0001';
@@ -12,25 +13,47 @@ const common = {
   JWKS_URL: 'http://127.0.0.1:4001/.well-known/jwks.json',
 };
 const notificationsUrl = 'http://127.0.0.1:4003/internal/events';
+const groupsUrl = 'http://127.0.0.1:4002/internal/events';
 
+const only = process.argv.includes('--api')
+  ? ['identity', 'notifications', 'groups', 'gateway']
+  : null;
 const procs = [
-  ['identity', '33', { SERVICE_NAME: 'identity', PORT: '4001', EVENT_SUBSCRIBERS: notificationsUrl,
-    ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
-    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'dev-admin-password-change-me' }],
+  [
+    'identity',
+    '33',
+    {
+      SERVICE_NAME: 'identity',
+      PORT: '4001',
+      EVENT_SUBSCRIBERS: `${notificationsUrl},${groupsUrl}`,
+      ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
+      ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'ops console dev only 2027',
+    },
+  ],
   ['notifications', '35', { SERVICE_NAME: 'notifications', PORT: '4003' }],
   ['groups', '32', { SERVICE_NAME: 'groups', PORT: '4002', EVENT_SUBSCRIBERS: notificationsUrl }],
-  ['gateway', '36', { SERVICE_NAME: 'gateway', PORT: '4000', IDENTITY_URL: 'http://127.0.0.1:4001',
-    GROUPS_URL: 'http://127.0.0.1:4002', NOTIFICATIONS_URL: 'http://127.0.0.1:4003',
-    CORS_ORIGINS: 'http://localhost:3000' }],
+  [
+    'gateway',
+    '36',
+    {
+      SERVICE_NAME: 'gateway',
+      PORT: '4000',
+      IDENTITY_URL: 'http://127.0.0.1:4001',
+      GROUPS_URL: 'http://127.0.0.1:4002',
+      NOTIFICATIONS_URL: 'http://127.0.0.1:4003',
+      CORS_ORIGINS: 'http://localhost:3000',
+    },
+  ],
   ['web', '34', { GATEWAY_URL: 'http://127.0.0.1:4000' }],
 ];
 
 const children = [];
-for (const [name, color, env] of procs) {
+for (const [name, color, env] of procs.filter(([n]) => !only || only.includes(n))) {
   const workspace = name === 'web' ? '@ft/web' : `@ft/${name}-service`;
   const child = spawn('npm', ['run', 'dev', '-w', workspace], {
     env: { ...process.env, ...common, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true, // own process group, so stopping also stops tsx/next children
   });
   const tag = `\x1b[${color}m${name.padEnd(13)}\x1b[0m│ `;
   const pipe = (stream, out) =>
@@ -44,7 +67,13 @@ for (const [name, color, env] of procs) {
 }
 
 const stop = () => {
-  for (const c of children) c.kill('SIGTERM');
+  for (const c of children) {
+    try {
+      process.kill(-c.pid, 'SIGTERM');
+    } catch {
+      /* already exited */
+    }
+  }
   setTimeout(() => process.exit(0), 3000).unref();
 };
 process.on('SIGINT', stop);

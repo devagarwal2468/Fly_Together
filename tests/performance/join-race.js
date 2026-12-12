@@ -21,11 +21,14 @@ export const options = {
   thresholds: { checks: ['rate==1.0'] },
 };
 
+// Names may only contain letters, so encode the index as letters (0 → a, 27 → bb...).
+const letters = (i) => String.fromCharCode(97 + (i % 26)).repeat(1 + Math.floor(i / 26));
+
 function register(i, run) {
   const res = http.post(
     `${BASE}/api/auth/register`,
     JSON.stringify({
-      name: `Load Tester ${i}`,
+      name: `Load Tester ${letters(i)}`,
       email: `load-${run}-${i}@example.test`,
       password: `load-test-password-${run}-${i}`,
       acceptTerms: true,
@@ -66,7 +69,9 @@ export default function (data) {
     JSON.stringify({ seats: 1 }),
     auth(token),
   );
-  check(res, { 'join is 201 or a clean refusal': (r) => [201, 409, 422].includes(r.status) });
+  check(res, {
+    'join is 200 or a clean refusal (409/422)': (r) => [200, 409, 422].includes(r.status),
+  });
 }
 
 export function teardown(data) {

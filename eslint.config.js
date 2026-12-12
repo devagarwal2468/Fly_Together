@@ -36,4 +36,9 @@ export default tseslint.config(
     languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } },
     rules: { 'no-console': 'off' },
   },
+  {
+    // Operator CLI scripts print to the terminal by design.
+    files: ['scripts/**/*.mjs'],
+    rules: { 'no-console': 'off' },
+  },
 );
