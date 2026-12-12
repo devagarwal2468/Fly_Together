@@ -1,0 +1,9 @@
+node_modules
+dist
+.next
+coverage
+.data
+package-lock.json
+**/drizzle/meta
+playwright-report
+test-results
