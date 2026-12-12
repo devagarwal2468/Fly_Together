@@ -9,7 +9,12 @@ const PurposeParams = z.object({ purpose: ConsentPurpose });
 /** Self-service routes. The subject is always the token's `sub`, never a request parameter. */
 export function meRoutes(
   app: FastifyInstance,
-  deps: { account: AccountService; authenticate: preHandlerHookHandler },
+  deps: {
+    account: AccountService;
+    authenticate: preHandlerHookHandler;
+    /** Keyed hash of the client IP, recorded with a consent given again (as at registration). */
+    hashIp: (ip: string) => string | null;
+  },
 ): void {
   const preHandler = deps.authenticate;
 
@@ -32,5 +37,14 @@ export function meRoutes(
   app.post('/me/consents/:purpose/withdraw', { preHandler }, async (req) => {
     const { purpose } = PurposeParams.parse(req.params);
     return deps.account.withdrawConsent(currentUser(req).sub, purpose);
+  });
+
+  // F8d: give a withdrawn consent again. 201 with the new record, 200 when already active.
+  app.post('/me/consents/:purpose/grant', { preHandler }, async (req, reply) => {
+    const { purpose } = PurposeParams.parse(req.params);
+    const r = await deps.account.grantConsent(currentUser(req).sub, purpose, {
+      ipHash: deps.hashIp(req.ip),
+    });
+    return reply.code(r.created ? 201 : 200).send(r.consent);
   });
 }

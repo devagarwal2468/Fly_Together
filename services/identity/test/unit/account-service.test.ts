@@ -46,7 +46,7 @@ beforeEach(async () => {
     refreshTokenTtlDays: 30,
     policyVersion: '2026-12-12',
   });
-  account = createAccountService({ store, auth, clock });
+  account = createAccountService({ store, auth, clock, policyVersion: '2026-12-12' });
   asha = await auth.register(input({}), { ipHash: null });
   ravi = await auth.register(input({ name: 'Ravi Kumar', email: 'ravi@example.com' }), {
     ipHash: null,
@@ -134,6 +134,77 @@ describe('consents', () => {
     expect(e.reason).toBe('USE_ACCOUNT_DELETION');
     const rows = await db.select().from(consents).where(eq(consents.userId, asha.user.id));
     expect(rows.every((r) => r.withdrawnAt === null)).toBe(true);
+  });
+});
+
+// F8d: consent changes reach other services through the outbox, with a version per
+// (user, purpose) so consumers can apply them in order whatever order they arrive in.
+describe('consent change events', () => {
+  const consentEvents = async () =>
+    (await db.select().from(outboxEvents))
+      .filter((e) => e.type.startsWith('user.consent_'))
+      .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+      .map((e) => ({ type: e.type, source: e.source, payload: e.payload }));
+  const DATA = 'group-booking-data-sharing' as const;
+
+  it('emits user.consent_withdrawn (version 2) in the same transaction, once', async () => {
+    await account.withdrawConsent(asha.user.id, DATA);
+    clock.advance(MINUTE);
+    await account.withdrawConsent(asha.user.id, DATA);
+    expect(await consentEvents()).toEqual([
+      {
+        type: 'user.consent_withdrawn',
+        source: 'identity',
+        payload: { userId: asha.user.id, purpose: DATA, version: 2 },
+      },
+    ]);
+  });
+
+  it('grants again with a new append-only record and emits user.consent_granted (version 3)', async () => {
+    const before = await account.listConsents(asha.user.id);
+    clock.advance(MINUTE);
+    await account.withdrawConsent(asha.user.id, DATA);
+    clock.advance(MINUTE);
+    const granted = await account.grantConsent(asha.user.id, DATA, { ipHash: 'h'.repeat(64) });
+    expect(granted.created).toBe(true);
+    expect(granted.consent).toMatchObject({
+      purpose: DATA,
+      grantedAt: clock().toISOString(),
+      withdrawnAt: null,
+      policyVersion: '2026-12-12',
+    });
+    const after = await account.listConsents(asha.user.id);
+    expect(after).toHaveLength(before.length + 1);
+    // The earlier record keeps its withdrawal (append-only history).
+    expect(after.filter((c) => c.purpose === DATA && c.withdrawnAt !== null)).toHaveLength(1);
+    expect(
+      (await consentEvents()).map((e) => [e.type, (e.payload as { version: number }).version]),
+    ).toEqual([
+      ['user.consent_withdrawn', 2],
+      ['user.consent_granted', 3],
+    ]);
+    // Withdrawing the new grant continues the sequence.
+    clock.advance(MINUTE);
+    await account.withdrawConsent(asha.user.id, DATA);
+    expect((await consentEvents()).at(-1)).toMatchObject({
+      type: 'user.consent_withdrawn',
+      payload: { version: 4 },
+    });
+  });
+
+  it('granting an active consent changes nothing and emits nothing', async () => {
+    const r = await account.grantConsent(asha.user.id, DATA, { ipHash: null });
+    expect(r.created).toBe(false);
+    const acct = await account.grantConsent(asha.user.id, 'account', { ipHash: null });
+    expect(acct.created).toBe(false);
+    expect(await consentEvents()).toEqual([]);
+    expect(await account.listConsents(asha.user.id)).toHaveLength(2);
+  });
+
+  it('refuses to grant for an erased account', async () => {
+    await account.erase(asha.user.id, PASSWORD);
+    const e = await appError(account.grantConsent(asha.user.id, DATA, { ipHash: null }));
+    expect(e.statusCode).toBe(401);
   });
 });
 
