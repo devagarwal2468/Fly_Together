@@ -24,6 +24,7 @@ const procs = [
     '33',
     {
       SERVICE_NAME: 'identity',
+      TRUST_PROXY: 'true', // only reachable via the gateway, which sanitises X-Forwarded-For
       PORT: '4001',
       EVENT_SUBSCRIBERS: `${notificationsUrl},${groupsUrl}`,
       ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',

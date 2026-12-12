@@ -16,6 +16,10 @@ for the first deployment.
 
 All images are multi-stage `node:24-alpine`, run as a non-root user and define a `HEALTHCHECK`. Only the web app and
 the gateway should be reachable from the internet; the three services stay on a private network.
+Identity runs with `TRUST_PROXY=true` so its per-client login throttle sees the real client IP: this is safe **only**
+because the gateway drops client-supplied forwarding headers and rebuilds `X-Forwarded-For` from its own trusted chain,
+and identity is unreachable except through the gateway. The gateway itself must list the load balancer's
+addresses/CIDRs in `TRUST_PROXY` (production refuses `true`).
 
 ## 2. Configuration and secrets
 
