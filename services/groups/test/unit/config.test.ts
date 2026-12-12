@@ -42,9 +42,9 @@ describe('groups config', () => {
       ...base,
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://u:p@db:5432/groups',
-      // Production also needs per-producer event keys (F9); unrelated to F6, but required to load.
-      EVENT_SIGNING_SECRET: 'g'.repeat(40),
-      EVENT_VERIFY_KEYS: `identity:${'i'.repeat(40)}`,
+      // Production also needs Ed25519 event keys (F9); unrelated to F6, but required to load.
+      EVENT_SIGNING_KEY: GROUPS.privateKeyEnv,
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY.publicKeyEnv}`,
     };
     expect(rulesFromConfig(loadGroupsConfig(prod)).requirePhoneVerification).toBe(true);
     expect(() => loadGroupsConfig({ ...prod, REQUIRE_PHONE_VERIFICATION: 'false' })).toThrow(
