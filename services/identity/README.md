@@ -1,0 +1,79 @@
+# identity service (`@ft/identity-service`, port 4001)
+
+Owns user accounts and authentication for FlyTogether India: registration, login, EdDSA access
+tokens, the JWKS other services verify against, refresh-token rotation, the user's own profile,
+consent records and erasure (DPDP Act 2023), and the admin user directory.
+
+Data it owns: `users`, `refresh_tokens`, `consents`, `outbox_events` (see `src/db/schema.ts`,
+migrations in `drizzle/`).
+
+## Endpoints
+
+| Method & path                           | Auth   | Result                                                                                                                                                                                                                                                            |
+| --------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register`                   | –      | `201 AuthResult`. Body `RegisterInput` (`acceptTerms: true` required). Records consents `account` and `group-booking-data-sharing`, emits `user.registered`. Duplicate email → `409 CONFLICT` reason `EMAIL_TAKEN`.                                               |
+| `POST /auth/login`                      | –      | `200 AuthResult`. Wrong email or password → `401` "Invalid email or password" (same body either way; unknown emails still run an argon2 verify on a dummy hash). 5 consecutive failures lock the account for 15 min → `429 RATE_LIMITED` reason `ACCOUNT_LOCKED`. |
+| `POST /auth/refresh`                    | –      | Body `{ refreshToken }`. Rotates: old token revoked, `replaced_by_id` set, new token in the same family. Presenting a revoked token = reuse → whole family revoked, `401`.                                                                                        |
+| `POST /auth/logout`                     | –      | Body `{ refreshToken }`. Revokes it. Always `204` (idempotent).                                                                                                                                                                                                   |
+| `GET /me`                               | Bearer | `UserDto` of the caller.                                                                                                                                                                                                                                          |
+| `PATCH /me`                             | Bearer | `UpdateProfileInput` (name, phone, homeCityCode checked with `isKnownCityCode`).                                                                                                                                                                                  |
+| `DELETE /me`                            | Bearer | Body `{ password }`. Anonymises the account, revokes all refresh tokens, withdraws consents, emits `user.erased`. `202`. Wrong password → `401`.                                                                                                                  |
+| `GET /me/consents`                      | Bearer | The caller's `ConsentDto[]`.                                                                                                                                                                                                                                      |
+| `POST /me/consents/:purpose/withdraw`   | Bearer | Withdraws one purpose (idempotent). `account` → `422 BUSINESS_RULE` reason `USE_ACCOUNT_DELETION`.                                                                                                                                                                |
+| `GET /admin/users?cursor&limit`         | ADMIN  | `{ items: UserDto[], nextCursor }`, newest first, keyset pagination on `(created_at, id)`; erased accounts excluded.                                                                                                                                              |
+| `GET /admin/stats`                      | ADMIN  | `{ totalUsers, newUsersLast7Days, admins }` (erased accounts excluded).                                                                                                                                                                                           |
+| `GET /.well-known/jwks.json`            | –      | Ed25519 public key as JWK with `kid` (RFC 7638 thumbprint), `alg: EdDSA`, `use: sig`.                                                                                                                                                                             |
+| `GET /health/live`, `GET /health/ready` | –      | Liveness; readiness pings the database.                                                                                                                                                                                                                           |
+
+All errors use the shared envelope `{ error: { code, message, reason?, details?, requestId } }`.
+Responses under `/auth`, `/me` and `/admin` carry `Cache-Control: no-store`. No response ever
+contains a password hash: rows leave the service only through `toUserDto`.
+
+## Security notes
+
+- Passwords: argon2id, m=19456 KiB, t=2, p=1. 15–128 characters (NIST SP 800-63B-4, no
+  composition rules), plus a small built-in blocklist (`src/services/password-policy.ts`,
+  case-insensitive), the email local part and the service name. The blocklist is hand-curated,
+  not a breach corpus.
+- Access tokens: EdDSA, `typ: at+jwt`, `iss`/`aud`/`exp`, TTL `ACCESS_TOKEN_TTL_SECONDS`.
+  Identity verifies its own tokens with its public key; others use the JWKS.
+- Refresh tokens: 32 random bytes (base64url); only the sha256 hex is stored.
+- Lockout reveals that an email is registered after 5 attempts; registration's `EMAIL_TAKEN`
+  already reveals this, so the gateway's rate limits are the real control against enumeration.
+- Consents are append-only (database trigger: no deletes, `withdrawn_at` may be set once).
+  `ip_hash` is an HMAC of the client IP with a key derived from `EVENT_SIGNING_SECRET`.
+
+## Configuration
+
+| Variable                        | Default      | Notes                                                                                                                                                               |
+| ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                          | `4001`       |                                                                                                                                                                     |
+| `DATABASE_URL`                  | –            | Required in production. Without it (dev) PGlite under `PGLITE_DIR/identity`.                                                                                        |
+| `PGLITE_DIR`                    | `.data`      | Also holds the generated dev signing key.                                                                                                                           |
+| `JWT_PRIVATE_KEY`               | –            | Ed25519 PKCS8 PEM (`\n` escapes accepted). Required in production. In development, generated once and stored at `PGLITE_DIR/identity-keys/ed25519.pem` (mode 0600). |
+| `ACCESS_TOKEN_TTL_SECONDS`      | `900`        | 60–3600.                                                                                                                                                            |
+| `REFRESH_TOKEN_TTL_DAYS`        | `30`         | Sliding: each rotation issues a fresh 30-day token.                                                                                                                 |
+| `EVENT_SUBSCRIBERS`             | empty        | Comma-separated `/internal/events` URLs. If empty the relay is not started and events wait in the outbox.                                                           |
+| `EVENT_SIGNING_SECRET`          | dev default  | At least 32 chars; the dev default is refused in production.                                                                                                        |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | –            | Both or neither. Creates an ADMIN on startup if the email is not registered (an existing account is never promoted).                                                |
+| `POLICY_VERSION`                | `2026-12-12` | Stored with every consent.                                                                                                                                          |
+| `TRUST_PROXY`                   | `false`      | Set `true` only behind the gateway/load balancer so `req.ip` is the client.                                                                                         |
+| `LOG_LEVEL`, `HOST`, `NODE_ENV` |              | From `baseConfigSchema`.                                                                                                                                            |
+
+## Events (transactional outbox, source `identity`)
+
+| Event             | When                          | Payload                                                                                        |
+| ----------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `user.registered` | registration, admin bootstrap | `{ userId, name, recipientUserIds: [userId] }`                                                 |
+| `user.erased`     | `DELETE /me`                  | `{ userId, recipientUserIds: [] }` — consumers should erase their personal data for this user. |
+
+## Scripts
+
+```sh
+npm run dev -w @ft/identity-service          # tsx watch
+npm run build -w @ft/identity-service        # tsup → dist/main.js
+npm run start -w @ft/identity-service        # node dist/main.js
+npm run db:generate -w @ft/identity-service  # drizzle-kit generate after schema changes
+npx vitest run services/identity             # unit + integration tests
+docker build -f services/identity/Dockerfile -t ft-identity .   # from the repo root
+```

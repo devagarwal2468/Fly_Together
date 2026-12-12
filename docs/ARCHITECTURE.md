@@ -31,7 +31,7 @@ Status: living document. Last updated 2026-12-12.
 
 | Service           | Owns (database)                                                                                                                     | Business capability                                                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **identity**      | `users`, `refresh_tokens`, `outbox_events`                                                                                          | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list                                                         |
+| **identity**      | `users`, `refresh_tokens`, `consents`, `outbox_events`                                                                              | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list                                                         |
 | **groups**        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events` | Group creation, smart matching, join/leave, status workflow, quotes, quote responses, booking requests, admin analytics read model |
 | **notifications** | `notifications`, `processed_events`                                                                                                 | Turns domain events into per-user inbox items; email/SMS channel adapters (log-only today)                                         |
 | **gateway**       | none                                                                                                                                | Single public entry point, rate limiting, CORS, request-id propagation, blocks `/internal/*`, composes `/api/admin/overview`       |
@@ -65,14 +65,15 @@ See `docs/adr/` for the decision records.
 
 ### Events (see `packages/contracts/src/events.ts`)
 
-| Event                                       | Producer | Consumers                          |
-| ------------------------------------------- | -------- | ---------------------------------- |
-| `user.registered`                           | identity | notifications (welcome)            |
-| `group.created`                             | groups   | notifications                      |
-| `group.member_joined` / `group.member_left` | groups   | notifications                      |
-| `group.status_changed`                      | groups   | notifications (all active members) |
-| `group.quote_added`                         | groups   | notifications (all active members) |
-| `group.quote_responded`                     | groups   | notifications                      |
+| Event                                       | Producer | Consumers                                                       |
+| ------------------------------------------- | -------- | --------------------------------------------------------------- |
+| `user.registered`                           | identity | notifications (welcome)                                         |
+| `user.erased`                               | identity | any service holding personal data about the user (DPDP erasure) |
+| `group.created`                             | groups   | notifications                                                   |
+| `group.member_joined` / `group.member_left` | groups   | notifications                                                   |
+| `group.status_changed`                      | groups   | notifications (all active members)                              |
+| `group.quote_added`                         | groups   | notifications (all active members)                              |
+| `group.quote_responded`                     | groups   | notifications                                                   |
 
 Every payload carries `recipientUserIds`, so consumers never call back into the producer.
 
@@ -82,7 +83,7 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
   algorithm is pinned on verification. Other services verify via identity's JWKS (`/.well-known/jwks.json`), so
   only identity can mint tokens. Refresh tokens are opaque random strings stored **hashed**, rotated on every use,
   with reuse detection that revokes the whole token family.
-- **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), max 128 chars,
+- **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), min 15 / max 128 chars (NIST SP 800-63B-4, no composition rules), common-password blocklist,
   dummy hash on unknown email to equalise timing, temporary lockout after repeated failures.
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can

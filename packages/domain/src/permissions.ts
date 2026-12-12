@@ -10,7 +10,8 @@ export type Action =
   | 'quote:create'
   | 'passengers:view'
   | 'bookings:manage'
-  | 'analytics:view';
+  | 'analytics:view'
+  | 'users:view';
 
 const USER_ACTIONS: readonly Action[] = [
   'group:create',
@@ -26,6 +27,7 @@ const ADMIN_ACTIONS: readonly Action[] = [
   'passengers:view',
   'bookings:manage',
   'analytics:view',
+  'users:view',
 ];
 
 const GRANTS: Record<Role, ReadonlySet<Action>> = {

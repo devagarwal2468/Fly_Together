@@ -12,6 +12,8 @@ import type { AccessClaims } from '@ft/contracts';
 export const TOKEN_ISSUER = 'flytogether-identity';
 export const TOKEN_AUDIENCE = 'flytogether-api';
 const ALGORITHMS = ['EdDSA'];
+/** RFC 9068 access-token media type; pinned so other JWTs (e.g. ID tokens) cannot be replayed as access tokens. */
+export const ACCESS_TOKEN_TYP = 'at+jwt';
 
 type SigningKey = CryptoKey | KeyObject;
 
@@ -37,7 +39,7 @@ export function createTokenIssuer(opts: {
       const iat = Math.floor(now.getTime() / 1000);
       const exp = iat + opts.ttlSeconds;
       const token = await new SignJWT({ role: claims.role, name: claims.name })
-        .setProtectedHeader({ alg: 'EdDSA', kid: opts.kid, typ: 'at+jwt' })
+        .setProtectedHeader({ alg: 'EdDSA', kid: opts.kid, typ: ACCESS_TOKEN_TYP })
         .setSubject(claims.sub)
         .setIssuer(TOKEN_ISSUER)
         .setAudience(TOKEN_AUDIENCE)
@@ -62,6 +64,7 @@ export function createLocalVerifier(publicKey: SigningKey): TokenVerifier {
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,
       algorithms: ALGORITHMS,
+      typ: ACCESS_TOKEN_TYP,
       clockTolerance: 5,
     });
     return toClaims(payload);
@@ -79,6 +82,7 @@ export function createJwksVerifier(jwksUrl: string): TokenVerifier {
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,
       algorithms: ALGORITHMS,
+      typ: ACCESS_TOKEN_TYP,
       clockTolerance: 5,
     });
     return toClaims(payload);
