@@ -2,20 +2,20 @@
 # Build from the repository root:  docker build -f services/identity/Dockerfile -t ft-identity .
 
 # ---- build: full workspace install, bundle with tsup ----
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY . .
 RUN npm ci --no-audit --no-fund \
  && npm run build -w @ft/identity-service
 
 # ---- deps: production dependencies of the identity workspace only ----
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY . .
 RUN npm ci --omit=dev --workspace @ft/identity-service --no-audit --no-fund
 
 # ---- runtime: dist + migrations + production node_modules, non-root ----
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=4001
 WORKDIR /app

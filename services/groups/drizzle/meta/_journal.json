@@ -15,6 +15,13 @@
       "when": 1797051450069,
       "tag": "0001_quote_terms_and_passenger_names",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797052940655,
+      "tag": "0002_processed_events",
+      "breakpoints": true
     }
   ]
 }

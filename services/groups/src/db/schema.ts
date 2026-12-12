@@ -17,7 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { ALL_STATUSES } from '@ft/domain';
 
-export { outboxEvents } from '@ft/platform';
+export { outboxEvents, processedEvents } from '@ft/platform';
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', '));

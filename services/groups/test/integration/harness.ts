@@ -10,6 +10,9 @@ import { buildApp } from '../../src/app';
 import { SimulatedCommitmentProvider } from '../../src/services/payment';
 import { NOW, TestClock } from '../helpers';
 
+/** Shared HMAC secret for signed service events in tests. */
+export const EVENT_SECRET = 'test-event-secret-'.padEnd(40, 'x');
+
 export interface TestUser {
   id: string;
   name: string;
@@ -45,6 +48,7 @@ export async function startHarness(rules: Partial<GroupRules> = {}): Promise<Har
     rules: { ...DEFAULT_RULES, ...rules },
     clock: clock.fn,
     payments: new SimulatedCommitmentProvider(),
+    eventSigningSecret: EVENT_SECRET,
   });
   await app.ready();
 
