@@ -93,10 +93,15 @@ async function GroupsTable({ searchParams }: { searchParams: SP }) {
                 {res.data.groups.map((g) => (
                   <tr key={g.id} className="relative hover:bg-gray-50">
                     <th scope="row" className="px-4 py-3 text-left">
-                      <Link href={`/admin/groups/${g.id}`} className="font-semibold text-navy-950 after:absolute after:inset-0">
+                      <span className="block text-xs font-semibold tracking-wide text-gray-600">
                         {g.originCode} → {g.destinationCode}
+                      </span>
+                      <Link
+                        href={`/admin/groups/${g.id}`}
+                        className="block max-w-64 truncate font-semibold text-navy-950 after:absolute after:inset-0 hover:underline"
+                      >
+                        {g.title}
                       </Link>
-                      <span className="block max-w-56 truncate text-xs font-normal text-gray-600">{g.title}</span>
                       {g.isDemo ? (
                         <Badge tone="warning" icon={<FlaskConical aria-hidden />} className="mt-1">Demo data</Badge>
                       ) : null}

@@ -33,7 +33,7 @@ test('an admin status change is reflected in the analytics overview', async ({ b
   await expect(admin).toHaveURL(new RegExp(`/admin/groups/${groupId}`));
 
   // Cancelling the group removes it from the active count.
-  await adminMoveTo(admin, /^(Move to Cancelled|Cancel group)$/);
+  await adminMoveTo(admin, /^(Move to Cancelled|Cancel group…?)$/);
   await expect(admin.getByText(/Closed|Cancelled/).first()).toBeVisible();
 
   await admin.goto('/admin');

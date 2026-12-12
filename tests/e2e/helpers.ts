@@ -4,7 +4,7 @@ export const PASSWORD = 'correct horse battery staple 42';
 
 export const ADMIN = {
   email: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
-  password: process.env.ADMIN_PASSWORD ?? 'dev-admin-password-change-me',
+  password: process.env.ADMIN_PASSWORD ?? 'ops console dev only 2027',
 };
 
 let counter = 0;
@@ -21,7 +21,7 @@ export function futureDate(days: number): string {
 
 /** Random date far enough ahead that parallel runs rarely collide on route + date. */
 export function randomFutureDate(): string {
-  return futureDate(60 + Math.floor(Math.random() * 300));
+  return futureDate(30 + Math.floor(Math.random() * 280));
 }
 
 export interface TestUser {
@@ -102,7 +102,7 @@ export async function createGroup(page: Page, g: NewGroup): Promise<string> {
   await page.getByLabel('Mobile number').fill('9876543210');
   await page.getByLabel('Group name').fill(g.title);
   await page.getByRole('button', { name: 'Create group' }).click();
-  await expect(page).toHaveURL(/\/groups\/(?!new)[^/?#]+$/);
+  await expect(page).toHaveURL(/\/groups\/(?!new)[^/?#]+(\?created=1)?$/);
   return new URL(page.url()).pathname.split('/').pop()!;
 }
 
@@ -112,7 +112,7 @@ export async function joinGroup(page: Page, seats = 1): Promise<void> {
   const stepper = join.getByRole('group', { name: 'Seats' });
   for (let i = 1; i < seats; i++) await stepper.getByRole('button', { name: /^Add one/ }).click();
   await join.getByRole('button', { name: 'Join this group' }).click();
-  await expect(page.getByText("You're in").first()).toBeVisible();
+  await expect(page.getByText("You're in").filter({ visible: true }).first()).toBeVisible();
 }
 
 /** Clicks an admin status button and confirms the dialog if one opens. */
@@ -120,7 +120,11 @@ export async function adminMoveTo(page: Page, stageLabel: string | RegExp): Prom
   const name = typeof stageLabel === 'string' ? `Move to ${stageLabel}` : stageLabel;
   await page.getByRole('button', { name }).click();
   const dialog = page.getByRole('dialog');
-  if (await dialog.isVisible().catch(() => false)) {
+  const opened = await dialog
+    .waitFor({ state: 'visible', timeout: 1_500 })
+    .then(() => true)
+    .catch(() => false);
+  if (opened) {
     await dialog.getByRole('button', { name: /^(Yes|Confirm|Move)/ }).click();
   }
 }

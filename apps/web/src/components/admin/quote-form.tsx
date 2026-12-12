@@ -7,7 +7,8 @@ import { Field, Input, Textarea, fieldAria } from '@/components/ui/field';
 import { Money } from '@/components/ui/money';
 import { addQuoteAction } from '@/lib/actions/admin';
 import { idle } from '@/lib/actions/state';
-import { parseRupeesToPaise } from '@/lib/format';
+import { formatDeadline, parseRupeesToPaise } from '@/lib/format';
+import { istLocalToIso } from './admin-format';
 import { useActionToast } from './use-action-toast';
 
 /**
@@ -103,8 +104,8 @@ export function QuoteForm({ groupId }: { groupId: string }) {
             <dd>{confirm?.fare ? <Money amount={confirm.fare} kind="plain" size="sm" /> : 'Not entered'}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-gray-600">Valid until (IST)</dt>
-            <dd className="font-medium text-navy-900">{confirm?.validUntil ? confirm.validUntil.replace('T', ', ') : 'Not entered'}</dd>
+            <dt className="text-gray-600">Valid until</dt>
+            <dd className="font-medium text-navy-900">{confirm?.validUntil ? (istLocalToIso(confirm.validUntil) ? formatDeadline(istLocalToIso(confirm.validUntil)!) : confirm.validUntil.replace('T', ', ')) : 'Not entered'}</dd>
           </div>
         </dl>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

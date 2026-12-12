@@ -26,12 +26,23 @@ test('admin publishes a quote; the member is notified and confirms with names as
   const admin = await adminContext.newPage();
   await loginAsAdmin(admin);
   await admin.goto(`/admin/groups/${groupId}`);
-  await adminMoveTo(admin, 'Minimum Group Size Reached');
+  // The group has 2 of 10 seats: the minimum must be lowered before it can move on.
+  await expect(
+    admin.getByRole('button', { name: 'Move to Minimum Group Size Reached' }),
+  ).toBeDisabled();
+  await admin.getByLabel('Minimum group size').fill('2');
+  await admin.getByRole('button', { name: 'Save group details' }).click();
+  // With the minimum met, the groups service advances the stage itself.
+  await expect(admin.getByText('Current step: Minimum Group Size Reached').first()).toBeAttached();
   await adminMoveTo(admin, 'Requesting Airline Quotes');
-  await admin.getByLabel('Airline').fill('Example Air');
-  await admin.getByLabel('Fare per seat (₹)').fill('6480');
-  await admin.getByLabel('Valid until').fill(`${futureDate(5)}T14:00`);
+  await admin.getByRole('textbox', { name: 'Airline', exact: true }).fill('Example Air');
+  await admin.getByRole('textbox', { name: 'Fare per seat (₹)', exact: true }).fill('6480');
+  await admin
+    .getByRole('textbox', { name: 'Valid until', exact: true })
+    .fill(`${futureDate(5)}T14:00`);
   await admin.getByRole('button', { name: 'Publish quote' }).click();
+  // A review step shows the fare and validity before members are notified.
+  await admin.getByRole('dialog').getByRole('button', { name: 'Publish quote' }).click();
   await expect(admin.getByText('Example Air').first()).toBeVisible();
   await adminContext.close();
 
@@ -55,7 +66,9 @@ test('admin publishes a quote; the member is notified and confirms with names as
   await expect(attest).not.toBeChecked();
   await attest.check();
   await member.page.getByRole('button', { name: 'Confirm my seats' }).click();
-  await expect(member.page.getByText('You confirmed').first()).toBeVisible();
+  await expect(
+    member.page.getByText('You confirmed').filter({ visible: true }).first(),
+  ).toBeVisible();
 
   await member.context.close();
 });

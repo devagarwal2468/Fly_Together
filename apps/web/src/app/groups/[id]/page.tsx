@@ -1,3 +1,4 @@
+import { io } from 'next/cache';
 import { isOpenForJoining, isOpenForLeaving } from '@ft/domain';
 import { CalendarDays, CircleCheck, FlaskConical, Plane, Users } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -100,6 +101,7 @@ function MembersList({ members, isMember }: { members: GroupMembers | null; isMe
 }
 
 async function GroupDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await io(); // deadlines and quote validity are compared with the request time
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) notFound();
   const [groupRes, membersRes, session] = await Promise.all([getGroup(id), getGroupMembers(id), getSession()]);

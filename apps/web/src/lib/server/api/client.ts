@@ -1,4 +1,5 @@
 import 'server-only';
+import { io } from 'next/cache';
 import { cookies } from 'next/headers';
 import type { z } from 'zod';
 import { ErrorResponse } from '@ft/contracts';
@@ -117,6 +118,8 @@ async function readError(res: Response): Promise<ApiError> {
  * gateway URL or tokens. Every response body is validated with zod before use.
  */
 export async function api<T = undefined>(path: string, req: ApiRequest<T> = {}): Promise<ApiResult<T>> {
+  // Network I/O follows: never part of a prerendered shell (resolves at once at request time).
+  await io();
   const url = buildUrl(path, req.query);
   let token: string | undefined;
   if (req.auth === 'optional' || req.auth === 'required') {

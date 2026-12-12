@@ -1,3 +1,4 @@
+import { io } from 'next/cache';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -115,6 +116,7 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
 }
 
 async function SearchBody({ searchParams }: { searchParams: SP }) {
+  await io(); // dates are formatted relative to today
   const p = parseSearchParams(await searchParams);
   const ready = p.from && p.to && p.date && p.errors.length === 0;
   return (

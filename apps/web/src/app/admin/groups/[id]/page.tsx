@@ -105,7 +105,14 @@ async function GroupAdmin({ params }: { params: Promise<{ id: string }> }) {
         <div className="mb-5 md:hidden">
           <StatusTimeline status={status} compact />
         </div>
-        <StatusTransitions groupId={g.id} status={status} route={route} />
+        <StatusTransitions
+          groupId={g.id}
+          status={status}
+          route={route}
+          seatsTaken={g.seatsTaken}
+          minGroupSize={g.minGroupSize}
+          hasActiveQuote={Boolean(g.activeQuote)}
+        />
       </Panel>
 
       <div className="grid gap-6 xl:grid-cols-2">

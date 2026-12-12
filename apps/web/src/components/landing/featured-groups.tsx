@@ -1,3 +1,4 @@
+import { io } from 'next/cache';
 import Link from 'next/link';
 import { FlaskConical, Plane } from 'lucide-react';
 import { GroupCard, GroupCardSkeleton } from '@/components/groups/group-card';
@@ -8,6 +9,8 @@ import { formatTimeOfDay } from '@/lib/format';
 import { getFeaturedGroups } from '@/lib/server/api/groups';
 
 export async function FeaturedGroups() {
+  // Renders the request-time clock ('Updated 14:05 IST'), so keep it out of the static shell.
+  await io();
   const res = await getFeaturedGroups(6);
   if (!res.ok) {
     return (
