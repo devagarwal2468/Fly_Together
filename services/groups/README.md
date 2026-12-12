@@ -106,5 +106,5 @@ Admin (role permissions from `@ft/domain`):
 ## Tests
 
 ```bash
-npx vitest run services/groups            # unit (service layer on PGlite) + integration (app.inject)
+npx vitest run services/groups            # unit (pure helpers, no database) + integration (PGlite: services + app.inject)
 ```
