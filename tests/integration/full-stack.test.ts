@@ -6,6 +6,7 @@
  *   2. create group → another user searches the same route/date → matching finds it → joins
  *   3. minimum reached → admin requests quotes → adds quote → members notified → confirm/reject
  *   4. admin changes booking status → analytics update
+ * plus F6: create/join need a verified mobile number (completed through identity's dev outbox).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -97,7 +98,30 @@ async function api(method: string, p: string, token?: string, body?: unknown): P
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
-async function register(name: string, email: string) {
+let phoneSeq = 0;
+/**
+ * F6: verifies a fresh mobile number the way a person does (request → code → confirm), reading
+ * the code from identity's development-only outbox (loopback only, never routed by the gateway),
+ * then refreshes so the access token carries pv: true.
+ */
+async function verifyPhone(refreshToken: string, token: string) {
+  phoneSeq += 1;
+  const phone = `+917000${String(phoneSeq).padStart(6, '0')}`;
+  const sent = await api('POST', '/api/me/phone/verification', token, { phone });
+  expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+  const dev = await fetch(
+    `http://127.0.0.1:${PORTS.identity}/dev/sms-outbox/latest?phone=${encodeURIComponent(phone)}`,
+  );
+  expect(dev.status).toBe(200);
+  const { code } = (await dev.json()) as { code: string };
+  const confirmed = await api('POST', '/api/me/phone/verification/confirm', token, { code });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+  const refreshed = await api('POST', '/api/auth/refresh', undefined, { refreshToken });
+  expect(refreshed.status).toBe(200);
+  return { token: refreshed.body.accessToken as string, phone };
+}
+
+async function register(name: string, email: string, opts: { verifyPhone?: boolean } = {}) {
   const r = await api('POST', '/api/auth/register', undefined, {
     name,
     email,
@@ -105,7 +129,12 @@ async function register(name: string, email: string) {
     acceptTerms: true,
   });
   expect(r.status, JSON.stringify(r.body)).toBe(201);
-  return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  const id = r.body.user.id as string;
+  if (opts.verifyPhone === false) {
+    return { token: r.body.accessToken as string, refreshToken: r.body.refreshToken as string, id };
+  }
+  const verified = await verifyPhone(r.body.refreshToken as string, r.body.accessToken as string);
+  return { token: verified.token, refreshToken: '', id };
 }
 
 // A travel date comfortably inside the booking window, independent of today's date.
@@ -186,6 +215,33 @@ describe('FlyTogether system (4 services, real processes, via gateway)', () => {
     expect(g.body.myMembership).toMatchObject({ seats: 1 });
     const mine = await api('GET', '/api/me/groups', ravi.token);
     expect(JSON.stringify(mine.body)).toContain(ctx.groupId);
+  });
+
+  it('F6: an unverified account cannot create or join until it verifies its mobile number', async () => {
+    const kiran = await register('Kiran Das', 'kiran@example.test', { verifyPhone: false });
+    const join = await api('POST', `/api/groups/${ctx.groupId}/join`, kiran.token, { seats: 1 });
+    expect(join.status).toBe(403);
+    expect(join.body.error.reason).toBe('PHONE_VERIFICATION_REQUIRED');
+    const newGroup = {
+      originCode: 'PAT',
+      destinationCode: 'DEL',
+      travelDate,
+      seats: 1,
+      maxAcceptableFare: 900_000,
+      contactPhone: '9876511111',
+    };
+    const create = await api('POST', '/api/groups', kiran.token, newGroup);
+    expect(create.status).toBe(403);
+
+    // The dev outbox is not public: the gateway does not route it.
+    expect((await api('GET', '/api/dev/sms-outbox/latest?phone=%2B917000000001')).status).toBe(404);
+
+    const verified = await verifyPhone(kiran.refreshToken, kiran.token);
+    const me = await api('GET', '/api/me', verified.token);
+    expect(me.body.phoneVerifiedAt).toEqual(expect.any(String));
+    // (A separate route, so the shared group used by the later scenarios is not changed.)
+    const ok = await api('POST', '/api/groups', verified.token, newGroup);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
   });
 
   it('events flow across services: welcome and joined notifications arrive', async () => {
