@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError } from '@ft/platform';
 import { loadGatewayConfig } from '../../src/config';
 
 const env = {
@@ -29,14 +28,16 @@ describe('gateway config', () => {
   it.each([
     ['true', true],
     ['false', false],
-    ['1', 1],
-    ['2', 2],
+    ['10.0.0.0/8', '10.0.0.0/8'],
+    ['loopback, 10.0.0.2', 'loopback,10.0.0.2'],
+    ['uniquelocal,fd00::/8', 'uniquelocal,fd00::/8'],
   ])('parses TRUST_PROXY=%s', (raw, parsed) => {
     expect(loadGatewayConfig({ ...env, TRUST_PROXY: raw }).TRUST_PROXY).toBe(parsed);
   });
 
-  it('rejects an invalid TRUST_PROXY', () => {
-    expect(() => loadGatewayConfig({ ...env, TRUST_PROXY: 'everyone' })).toThrow(ConfigError);
+  it.each(['everyone', '1', '2', '10.0.0.0/8;rm'])('rejects TRUST_PROXY=%s', (raw) => {
+    // Hop counts are refused: Fastify 5 treats a numeric trustProxy as "trust nothing".
+    expect(() => loadGatewayConfig({ ...env, TRUST_PROXY: raw })).toThrow(/TRUST_PROXY/);
   });
 
   it('rejects a wildcard CORS origin in production but allows it in development', () => {

@@ -6,16 +6,29 @@ const httpUrl = z
   .url()
   .refine((u) => /^https?:\/\//i.test(u), 'must be an http(s) URL');
 
-/** "true" / "false" / hop count, the forms Fastify's trustProxy accepts that we allow. */
+const PROXY_ENTRY = /^(loopback|linklocal|uniquelocal|[0-9a-f:.]+(\/\d{1,3})?)$/i;
+
+/**
+ * "false" (default), "true" (trust every hop: only when nothing but the load balancer can reach
+ * the gateway), or a comma-separated list of proxy addresses / CIDRs / proxy-addr presets.
+ * Hop counts are refused on purpose: Fastify 5 fails closed and treats a numeric trustProxy as
+ * "trust nothing", so a hop count would silently disable forwarding.
+ */
 const trustProxy = z
   .string()
   .default('false')
-  .transform((v, ctx) => {
+  .transform((v, ctx): boolean | string => {
     if (v === 'true') return true;
     if (v === 'false') return false;
-    if (/^\d{1,2}$/.test(v)) return Number(v);
-    ctx.addIssue({ code: 'custom', message: 'use true, false or a hop count' });
-    return z.NEVER;
+    const entries = v.split(',').map((x) => x.trim());
+    if (/^\d+$/.test(v) || entries.some((e) => !PROXY_ENTRY.test(e) || /^\d+$/.test(e))) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'use true, false or trusted proxy addresses/CIDRs (hop counts are not supported)',
+      });
+      return z.NEVER;
+    }
+    return entries.join(',');
   });
 
 export const gatewayConfigSchema = baseConfigSchema
