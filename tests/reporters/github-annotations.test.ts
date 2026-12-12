@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { annotation } from './github-annotations';
+import type { TestModule } from 'vitest/node';
+import { annotation, summaryNotice } from './github-annotations';
 
 const ROOT = '/repo';
 
@@ -43,5 +44,24 @@ describe('annotation', () => {
   it('escapes characters that would break the workflow command', () => {
     const line = annotation('a: b, c', { message: '100% done\r\nnext' }, ROOT);
     expect(line).toBe('::error title=a%3A b%2C c::Error: 100%25 done%0D%0Anext');
+  });
+
+  it('summarises counts and names the files that skipped tests', () => {
+    const mod = (id: string, states: string[]) =>
+      ({
+        moduleId: `${ROOT}/${id}`,
+        children: { allTests: () => states.map((state) => ({ result: () => ({ state }) })) },
+      }) as unknown as TestModule;
+    const line = summaryNotice(
+      [
+        mod('a.test.ts', ['passed', 'passed']),
+        mod('pg-only.test.ts', ['skipped']),
+        mod('b.test.ts', ['failed', 'passed']),
+      ],
+      ROOT,
+    );
+    expect(line).toBe(
+      '::notice title=Vitest summary::passed 3, failed 1, skipped 1%0Askipped in: pg-only.test.ts',
+    );
   });
 });
