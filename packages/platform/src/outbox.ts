@@ -12,7 +12,7 @@ import {
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { DomainEvent, type EventType, type PayloadOf } from '@ft/contracts';
 import type { Database, Executor } from './db';
-import type { Logger } from './logger';
+import { serializeError, type Logger } from './logger';
 import { signPayload } from './signing';
 
 /** Events written in the same transaction as the business change (transactional outbox). */
@@ -102,7 +102,7 @@ export class OutboxRelay {
     try {
       await this.tick();
     } catch (err) {
-      this.o.logger.error({ err }, 'outbox relay tick failed');
+      this.o.logger.error({ err: serializeError(err) }, 'outbox relay tick failed');
     } finally {
       this.running = false;
     }

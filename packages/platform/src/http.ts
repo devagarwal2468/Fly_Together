@@ -8,7 +8,7 @@ import helmet from '@fastify/helmet';
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import type { ErrorResponse } from '@ft/contracts';
-import type { Logger } from './logger';
+import { serializeError, type Logger } from './logger';
 import { AppError } from './errors';
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -80,7 +80,7 @@ export async function createHttpServer(opts: HttpServerOptions): Promise<Fastify
       return reply.code(400).send(body);
     }
     if (err instanceof AppError) {
-      if (err.statusCode >= 500) req.log.error({ err }, err.message);
+      if (err.statusCode >= 500) req.log.error({ err: serializeError(err) }, err.message);
       const body: ErrorResponse = {
         error: {
           code: err.code,
@@ -104,7 +104,8 @@ export async function createHttpServer(opts: HttpServerOptions): Promise<Fastify
         error: { code: 'VALIDATION_FAILED', message: fe.message, requestId },
       });
     }
-    req.log.error({ err }, 'unhandled error');
+    // Serialised here as well, so a logger without our serializer cannot leak query values (F4).
+    req.log.error({ err: serializeError(err) }, 'unhandled error');
     return reply.code(500).send({
       error: { code: 'INTERNAL', message: 'Something went wrong on our side', requestId },
     });
@@ -130,7 +131,7 @@ export function installGracefulShutdown(
       clearTimeout(timer);
       process.exit(0);
     } catch (err) {
-      app.log.error({ err }, 'shutdown failed');
+      app.log.error({ err: serializeError(err) }, 'shutdown failed');
       process.exit(1);
     }
   };

@@ -93,7 +93,9 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
   server actions/route handlers with origin checks. Security headers via helmet / Next config.
 - **Privacy (DPDP Act 2023 minded):** co-travellers see only a seat count, plus first name + initial for members
   who opted in (`shareNameWithGroup`, default off). Contact numbers are visible to admins only. Logs redact tokens,
-  passwords and phone numbers.
+  passwords and phone numbers. Errors are logged through `serializeError` (`@ft/platform`), which keeps only name,
+  message, code, constraint and stack, and strips SQL text and bound `params:` values (drizzle puts them in the
+  message), so a failed insert cannot write an email, phone or password hash to the logs.
 - **No payment data stored.** Simulated commitments only.
 
 ## 5. Data and money conventions
