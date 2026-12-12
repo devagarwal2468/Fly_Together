@@ -76,3 +76,23 @@ export interface AccessClaims {
   role: 'USER' | 'ADMIN';
   name: string;
 }
+
+/** GET /admin/users: keyset pagination (newest first); cursor is opaque. */
+export const AdminUserListQuery = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type AdminUserListQuery = z.infer<typeof AdminUserListQuery>;
+
+export const AdminUserListResponse = z.object({
+  items: z.array(UserDto),
+  nextCursor: z.string().nullable(),
+});
+export type AdminUserListResponse = z.infer<typeof AdminUserListResponse>;
+
+export const AdminUserStats = z.object({
+  totalUsers: z.number().int(),
+  newUsersLast7Days: z.number().int(),
+  admins: z.number().int(),
+});
+export type AdminUserStats = z.infer<typeof AdminUserStats>;

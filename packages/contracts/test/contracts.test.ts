@@ -12,6 +12,9 @@ import {
   ConsentDto,
   EraseAccountInput,
   EVENT_TYPES,
+  AdminUserListQuery,
+  AdminUserListResponse,
+  AdminUserStats,
 } from '../src/index';
 
 describe('RegisterInput', () => {
@@ -205,5 +208,25 @@ describe('consents and erasure contracts', () => {
       payload: { userId: 'u1', recipientUserIds: [] },
     });
     expect(e.type).toBe('user.erased');
+  });
+});
+
+describe('admin user directory contracts', () => {
+  it('defaults and bounds the page size', () => {
+    expect(AdminUserListQuery.parse({})).toEqual({ limit: 20 });
+    expect(AdminUserListQuery.parse({ limit: '5', cursor: 'abc' })).toEqual({
+      limit: 5,
+      cursor: 'abc',
+    });
+    expect(AdminUserListQuery.safeParse({ limit: '0' }).success).toBe(false);
+    expect(AdminUserListQuery.safeParse({ limit: '101' }).success).toBe(false);
+    expect(AdminUserListQuery.safeParse({ cursor: 'x'.repeat(201) }).success).toBe(false);
+  });
+  it('describes a page of users and the stats', () => {
+    expect(AdminUserListResponse.parse({ items: [], nextCursor: null })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(AdminUserStats.parse({ totalUsers: 3, newUsersLast7Days: 1, admins: 1 }).admins).toBe(1);
   });
 });
