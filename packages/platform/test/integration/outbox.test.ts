@@ -1,11 +1,11 @@
 import { describe, expect, it, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import { sql } from 'drizzle-orm';
-import { createTestDb } from '../src/testing';
-import { outboxEvents, enqueueEvent, OutboxRelay } from '../src/outbox';
-import { verifySignature } from '../src/signing';
-import { rowsOf } from '../src/db';
-import { silentLogger } from '../src/testing';
+import { createTestDb } from '../../src/testing';
+import { outboxEvents, enqueueEvent, OutboxRelay } from '../../src/outbox';
+import { verifySignature } from '../../src/signing';
+import { rowsOf } from '../../src/db';
+import { silentLogger } from '../../src/testing';
 
 const SECRET = 'x'.repeat(32);
 const closers: Array<() => Promise<unknown>> = [];

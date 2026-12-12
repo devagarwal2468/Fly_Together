@@ -13,6 +13,11 @@ import { NotificationService } from '../../src/services/notification-service';
 /** In-memory repository with the same semantics as the drizzle one. */
 class MemoryRepo implements NotificationsRepository {
   rows: NotificationRow[] = [];
+  async deleteAllForUser(_exec: unknown, userId: string) {
+    const before = this.rows.length;
+    this.rows = this.rows.filter((r) => r.userId !== userId);
+    return before - this.rows.length;
+  }
   async insert(_exec: unknown, n: NewNotificationRow) {
     if (this.rows.some((r) => r.eventId === n.eventId && r.userId === n.userId)) return false;
     this.rows.push({

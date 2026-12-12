@@ -97,4 +97,24 @@ describe('POST /internal/events', () => {
     const res = await ctx.app.inject({ method: 'POST', url: '/events', payload: {} });
     expect(res.statusCode).toBe(404);
   });
+
+  it('user.erased deletes every inbox item of that user and nobody else (DPDP erasure)', async () => {
+    await postEvent(
+      ctx.app,
+      makeEvent('user.registered', {
+        userId: 'erase-me',
+        name: 'Ravi',
+        recipientUserIds: ['erase-me'],
+      }),
+    );
+    await postEvent(ctx.app, quoteAdded(['erase-me', 'keep-me']));
+    expect(await countFor('erase-me')).toBe(2);
+    const res = await postEvent(
+      ctx.app,
+      makeEvent('user.erased', { userId: 'erase-me', recipientUserIds: [] }),
+    );
+    expect(res.statusCode).toBe(200);
+    expect(await countFor('erase-me')).toBe(0);
+    expect(await countFor('keep-me')).toBe(1);
+  });
 });

@@ -45,6 +45,11 @@ export class NotificationService {
   async handleEvent(event: DomainEvent, exec: Executor): Promise<void> {
     // Set from the clock (ms precision) rather than the DB default (µs), so keyset cursors
     // built from JS Dates compare exactly; all items of one event share the timestamp.
+    if (event.type === 'user.erased') {
+      // DPDP right to erasure: the inbox may contain the user's name, so remove it entirely.
+      await this.deps.repo.deleteAllForUser(exec, event.payload.userId);
+      return;
+    }
     const createdAt = this.clock();
     for (const item of notificationsFor(event)) {
       const n = { ...item, eventId: event.id, createdAt };

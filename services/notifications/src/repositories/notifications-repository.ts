@@ -18,10 +18,20 @@ export interface NotificationsRepository {
   /** Marks the user's own item read (keeps the first read time). Undefined when not theirs. */
   markRead(userId: string, id: string, at: Date): Promise<NotificationRow | undefined>;
   markAllRead(userId: string, at: Date): Promise<number>;
+  /** Erasure: removes every inbox item of the user. Returns the number deleted. */
+  deleteAllForUser(exec: Executor, userId: string): Promise<number>;
 }
 
 export class DrizzleNotificationsRepository implements NotificationsRepository {
   constructor(private readonly db: Database) {}
+
+  async deleteAllForUser(exec: Executor, userId: string): Promise<number> {
+    const rows = await exec
+      .delete(notifications)
+      .where(eq(notifications.userId, userId))
+      .returning({ id: notifications.id });
+    return rows.length;
+  }
 
   async insert(exec: Executor, n: NewNotificationRow): Promise<boolean> {
     const rows = await exec
