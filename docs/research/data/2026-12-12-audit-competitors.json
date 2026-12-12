@@ -1,0 +1,202 @@
+{
+  "label": "competitors",
+  "at": "2026-12-12T07:55:46.512Z",
+  "results": [
+    {
+      "url": "https://www.makemytrip.com/flights/",
+      "status": 200,
+      "title": "Flight Booking, Cheap Flights , Air Ticket Booking at Lowest Airfare | MakeMyTrip",
+      "runs": 3,
+      "fcpMs": 772,
+      "lcpMs": 960,
+      "cls": 0.372,
+      "tbtMs": 1730,
+      "jsKB": 1238,
+      "totalKB": 1796,
+      "requests": 99,
+      "axe": {
+        "violations": [
+          {
+            "id": "color-contrast",
+            "impact": "serious",
+            "nodes": 42
+          },
+          {
+            "id": "image-alt",
+            "impact": "critical",
+            "nodes": 2
+          },
+          {
+            "id": "label",
+            "impact": "critical",
+            "nodes": 1
+          },
+          {
+            "id": "meta-viewport",
+            "impact": "moderate",
+            "nodes": 1
+          }
+        ],
+        "passes": 23
+      },
+      "error": null
+    },
+    {
+      "url": "https://www.ixigo.com/flights",
+      "status": 200,
+      "title": "Flight Booking, Cheap Flights, Air Tickets at Lowest Fare | ixigo",
+      "runs": 3,
+      "fcpMs": 1688,
+      "lcpMs": 1688,
+      "cls": 0,
+      "tbtMs": 1303,
+      "jsKB": 2146,
+      "totalKB": 2436,
+      "requests": 154,
+      "axe": {
+        "violations": [
+          {
+            "id": "color-contrast",
+            "impact": "serious",
+            "nodes": 13
+          },
+          {
+            "id": "link-in-text-block",
+            "impact": "serious",
+            "nodes": 8
+          },
+          {
+            "id": "meta-viewport",
+            "impact": "moderate",
+            "nodes": 1
+          },
+          {
+            "id": "scrollable-region-focusable",
+            "impact": "serious",
+            "nodes": 2
+          }
+        ],
+        "passes": 29
+      },
+      "error": null
+    },
+    {
+      "url": "https://www.cleartrip.com/flights",
+      "status": 200,
+      "title": "Flight Ticket Booking, Cheap Flights & Air Tickets | Cleartrip",
+      "runs": 3,
+      "fcpMs": 2164,
+      "lcpMs": 2164,
+      "cls": 0.085,
+      "tbtMs": 3897,
+      "jsKB": 2222,
+      "totalKB": 4229,
+      "requests": 174,
+      "axe": {
+        "violations": [
+          {
+            "id": "aria-command-name",
+            "impact": "serious",
+            "nodes": 1
+          },
+          {
+            "id": "aria-prohibited-attr",
+            "impact": "serious",
+            "nodes": 1
+          },
+          {
+            "id": "aria-required-parent",
+            "impact": "critical",
+            "nodes": 24
+          },
+          {
+            "id": "button-name",
+            "impact": "critical",
+            "nodes": 1
+          },
+          {
+            "id": "color-contrast",
+            "impact": "serious",
+            "nodes": 408
+          },
+          {
+            "id": "label",
+            "impact": "critical",
+            "nodes": 1
+          },
+          {
+            "id": "link-name",
+            "impact": "serious",
+            "nodes": 1
+          },
+          {
+            "id": "list",
+            "impact": "serious",
+            "nodes": 2
+          },
+          {
+            "id": "meta-viewport",
+            "impact": "moderate",
+            "nodes": 1
+          },
+          {
+            "id": "scrollable-region-focusable",
+            "impact": "serious",
+            "nodes": 3
+          },
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 379
+          }
+        ],
+        "passes": 27
+      },
+      "error": null
+    },
+    {
+      "url": "https://www.skyscanner.co.in/",
+      "status": 200,
+      "title": "Skyscanner",
+      "runs": 3,
+      "fcpMs": 1664,
+      "lcpMs": 2068,
+      "cls": 0.069,
+      "tbtMs": 868,
+      "jsKB": 480,
+      "totalKB": 565,
+      "requests": 14,
+      "axe": null,
+      "error": "Error: page.evaluate: TypeError: Cannot read properties of undefined (reading 'toLowerCase')\n    at I0 (<anonymous>:12:347758)\n    at <anonymous>:12:347640\n    at Array.forEach (<anonymous>)\n    at B0"
+    },
+    {
+      "url": "https://www.google.com/travel/flights",
+      "status": 200,
+      "title": "Find Cheap Flights Worldwide & Book Your Ticket - Google Flights",
+      "runs": 3,
+      "fcpMs": 1584,
+      "lcpMs": 2204,
+      "cls": 0.036,
+      "tbtMs": 713,
+      "jsKB": 943,
+      "totalKB": 1600,
+      "requests": 47,
+      "axe": {
+        "violations": [
+          {
+            "id": "label-content-name-mismatch",
+            "impact": "serious",
+            "nodes": 4
+          },
+          {
+            "id": "meta-viewport",
+            "impact": "moderate",
+            "nodes": 1
+          }
+        ],
+        "passes": 32
+      },
+      "error": null
+    }
+  ]
+}

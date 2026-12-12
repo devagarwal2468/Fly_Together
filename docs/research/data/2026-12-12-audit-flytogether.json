@@ -1,0 +1,132 @@
+{
+  "label": "flytogether",
+  "at": "2026-12-12T07:59:19.576Z",
+  "results": [
+    {
+      "url": "http://localhost:3000/",
+      "status": 200,
+      "title": "FlyTogether India · Group fares for festival travel",
+      "runs": 3,
+      "fcpMs": 884,
+      "lcpMs": 884,
+      "cls": 0,
+      "tbtMs": 132,
+      "jsKB": 172,
+      "totalKB": 337,
+      "requests": 25,
+      "axe": {
+        "violations": [],
+        "passes": 32
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "status": 200,
+      "title": "Find a travel group · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1760,
+      "lcpMs": 2448,
+      "cls": 0,
+      "tbtMs": 1838,
+      "jsKB": 184,
+      "totalKB": 347,
+      "requests": 31,
+      "axe": {
+        "violations": [],
+        "passes": 30
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/groups/f5ee4d3b-b549-41fa-abf3-df5c6907e331",
+      "status": 200,
+      "title": "Travel group · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1656,
+      "lcpMs": 1744,
+      "cls": 0,
+      "tbtMs": 1543,
+      "jsKB": 180,
+      "totalKB": 324,
+      "requests": 21,
+      "axe": {
+        "violations": [],
+        "passes": 27
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/how-it-works",
+      "status": 200,
+      "title": "How it works · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1000,
+      "lcpMs": 1000,
+      "cls": 0,
+      "tbtMs": 75,
+      "jsKB": 175,
+      "totalKB": 322,
+      "requests": 26,
+      "axe": {
+        "violations": [],
+        "passes": 24
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/login",
+      "status": 200,
+      "title": "Sign in · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1692,
+      "lcpMs": 1692,
+      "cls": 0,
+      "tbtMs": 1854,
+      "jsKB": 177,
+      "totalKB": 340,
+      "requests": 32,
+      "axe": {
+        "violations": [],
+        "passes": 27
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/register",
+      "status": 200,
+      "title": "Create an account · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1696,
+      "lcpMs": 1696,
+      "cls": 0,
+      "tbtMs": 1099,
+      "jsKB": 177,
+      "totalKB": 339,
+      "requests": 31,
+      "axe": {
+        "violations": [],
+        "passes": 27
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/legal/privacy",
+      "status": 200,
+      "title": "Privacy policy · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 900,
+      "lcpMs": 900,
+      "cls": 0,
+      "tbtMs": 128,
+      "jsKB": 172,
+      "totalKB": 311,
+      "requests": 23,
+      "axe": {
+        "violations": [],
+        "passes": 22
+      },
+      "error": null
+    }
+  ]
+}
