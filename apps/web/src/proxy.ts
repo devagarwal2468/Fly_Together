@@ -16,12 +16,23 @@ import {
  *     present, it rotates the pair once and forwards the new access token to this render.
  * Pages, layouts and Server Actions verify the session and role themselves (CVE-2025-29927).
  */
+/**
+ * sha256 of React's fixed `requestAnimationFrame(function(){$RT=performance.now()});` snippet,
+ * which is baked into prerendered shells without a nonce. Re-check after React upgrades: the
+ * browser console names the expected hash if it changes.
+ */
+const REACT_SHELL_SCRIPT_HASH = 'sha256-7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs=';
+
 export async function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === 'development';
   const csp = [
     `default-src 'self'`,
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? ` 'unsafe-eval'` : ''}`,
+    // No 'strict-dynamic': with cacheComponents the prerendered static shell carries same-origin
+    // <script src> tags built without a nonce, so 'self' must stay effective. Inline scripts
+    // (the streamed RSC payload, bootstrap) still need the per-request nonce. The one inline
+    // script React writes into the prerendered shell is allowed by its hash (see below).
+    `script-src 'self' 'nonce-${nonce}' '${REACT_SHELL_SCRIPT_HASH}'${isDev ? ` 'unsafe-eval'` : ''}`,
     // Inline style attributes are used by Radix positioning and progress bars.
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' blob: data:`,
