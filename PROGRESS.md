@@ -28,18 +28,19 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 ## 2. Tests (verified 2026-12-12 on `develop`)
 
-| Level                                                 | Result                                                                    |
-| ----------------------------------------------------- | ------------------------------------------------------------------------- |
-| Unit (Vitest)                                         | 67 files, 544 tests passed                                                |
-| Integration (Vitest + PGlite + 4-process system test) | 29 files, 310 tests passed (system test 6/6)                              |
-| E2E (Playwright, Firefox)                             | 4/4 journeys passed; ports and browsers cleaned up afterwards             |
-| Load (k6, dev machine under other load)               | 916 req/s, p95 52 ms, 0 errors in 73,296 requests                         |
-| Concurrency (k6)                                      | 60 users on a 40-seat group: 40/40 seats, never oversold                  |
-| Old-browser simulation                                | Popover API deleted in Firefox: polyfill loads, account menu opens/closes |
-| Static gates                                          | `typecheck`, `lint`, `format:check` all exit 0                            |
+| Level                                                        | Result                                                                                                                           |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Unit (Vitest)                                                | 72 files, 595 tests passed                                                                                                       |
+| Integration (Vitest + PGlite + 4-process system test)        | 32 files, 333 tests passed (system test 8/8)                                                                                     |
+| E2E (Playwright)                                             | 16/16: 4 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit                                                             |
+| Load (k6, dev machine under other load)                      | 916 req/s, p95 52 ms, 0 errors in 73,296 requests                                                                                |
+| Concurrency (k6)                                             | 60 users on a 40-seat group: 40/40 seats, never oversold                                                                         |
+| Old-browser simulation                                       | Popover API deleted in Firefox: polyfill loads, account menu opens/closes                                                        |
+| Static gates                                                 | `typecheck`, `lint`, `format:check` all exit 0                                                                                   |
+| Mobile audit vs MakeMyTrip, ixigo, Cleartrip, Google Flights | `docs/research/04-measured-benchmark.md`: our JS 172–184 KB vs 0.9–2.2 MB; CLS 0; axe WCAG A/AA 0 violations (theirs 2–11 rules) |
 
-Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists but has never run), Chrome/WebKit E2E
-(only Firefox installed for the E2E suite), real iOS 16 Safari, Docker images.
+Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists but has never run), real iOS 16
+Safari and real Android phones, Docker images, timing metrics on a quiet machine or a deployed host.
 
 ## 3. Bugs found and fixed today (all with a regression test)
 
