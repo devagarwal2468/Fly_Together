@@ -23,6 +23,12 @@ const RESPONDABLE: readonly GroupStatus[] = ['QUOTE_RECEIVED', 'PASSENGER_CONFIR
 
 const date = (s: string | undefined) => (s === undefined ? null : new Date(s));
 
+const bookingLocked = () =>
+  new BusinessRuleError(
+    'BOOKING_LOCKED',
+    'This booking is confirmed with the airline; decisions and passenger names are locked',
+  );
+
 /**
  * Retires the group's active quote (SUPERSEDED): members must decide again and open
  * confirmations for it are cancelled (their simulated commitments released).
@@ -120,12 +126,7 @@ export class QuoteService {
     return this.ctx.uow.transaction(async (r) => {
       const grp = await r.groups.findByIdForUpdate(groupId);
       if (!grp) throw new NotFoundError('Group not found');
-      if (grp.status === 'BOOKING_CONFIRMED') {
-        throw new BusinessRuleError(
-          'NAMES_LOCKED',
-          'The booking is confirmed; decisions and passenger names are locked',
-        );
-      }
+      if (grp.status === 'BOOKING_CONFIRMED') throw bookingLocked();
       if (!RESPONDABLE.includes(grp.status as GroupStatus)) {
         throw new BusinessRuleError(
           'QUOTE_RESPONSE_CLOSED',
@@ -134,6 +135,8 @@ export class QuoteService {
       }
       const member = await r.members.findActive(groupId, actor.userId);
       if (!member) throw new ForbiddenError('Only members of this group can respond to its quote');
+      // Seats bought from the airline: neither the decision nor the names may change any more.
+      if (await r.bookings.hasBookedForMember(member.id)) throw bookingLocked();
       const quote = await r.quotes.findActive(groupId);
       if (!quote) throw new BusinessRuleError('NO_ACTIVE_QUOTE', 'There is no open quote');
       if (quote.validUntil.getTime() <= now.getTime()) {
@@ -185,6 +188,7 @@ export class QuoteService {
         now,
       };
       const row = existing ? await r.bookings.replace(write) : await r.bookings.insert(write);
+      if (!row) throw bookingLocked();
       await r.members.setDecision(member.id, input.decision, now);
       await r.events.publish('group.quote_responded', {
         groupId,

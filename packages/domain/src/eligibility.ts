@@ -28,8 +28,11 @@ export function checkJoinEligibility(i: JoinCheckInput): Eligibility<JoinRefusal
 export function checkLeaveEligibility(i: {
   status: GroupStatus;
   isMember: boolean;
+  /** The member holds a request an operator already BOOKED with the airline. */
+  hasBookedRequest?: boolean;
 }): Eligibility<LeaveRefusal> {
   if (!i.isMember) return { ok: false, reason: 'NOT_A_MEMBER' };
+  if (i.hasBookedRequest) return { ok: false, reason: 'BOOKING_LOCKED' };
   if (!isOpenForLeaving(i.status)) return { ok: false, reason: 'BOOKING_LOCKED' };
   return { ok: true };
 }

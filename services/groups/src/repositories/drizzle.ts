@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { enqueueEvent, rowsOf, type Executor } from '@ft/platform';
 import { ALL_STATUSES, isOpenForJoining } from '@ft/domain';
 import {
@@ -288,6 +288,14 @@ export function bookingRepository(db: Executor): BookingRepository {
           .limit(1)
       )[0];
     },
+    async hasBookedForMember(memberId) {
+      const rows = await db
+        .select({ id: b.id })
+        .from(b)
+        .where(and(eq(b.memberId, memberId), eq(b.status, 'BOOKED')))
+        .limit(1);
+      return rows.length > 0;
+    },
     async insert({ now, ...values }) {
       return first(
         await db
@@ -298,36 +306,36 @@ export function bookingRepository(db: Executor): BookingRepository {
       );
     },
     async replace({ now, id, ...values }) {
-      return first(
-        await db
-          .update(b)
-          .set({ ...values, updatedAt: now })
-          .where(eq(b.id, id))
-          .returning(),
-        'replace booking',
-      );
+      const rows = await db
+        .update(b)
+        .set({ ...values, updatedAt: now })
+        .where(and(eq(b.id, id), ne(b.status, 'BOOKED')))
+        .returning();
+      return rows[0];
     },
-    async setStatus(id, status, now) {
-      return first(
-        await db.update(b).set({ status, updatedAt: now }).where(eq(b.id, id)).returning(),
-        'booking status',
-      );
+    async setStatus(id, from, to, now) {
+      const rows = await db
+        .update(b)
+        .set({ status: to, updatedAt: now })
+        .where(and(eq(b.id, id), eq(b.status, from)))
+        .returning();
+      return rows[0];
     },
     cancelConfirmedForMember: (memberId, now) => cancelWhere(eq(b.memberId, memberId), now),
     cancelConfirmedForQuote: (quoteId, now) => cancelWhere(eq(b.quoteId, quoteId), now),
     cancelConfirmedForGroup: (groupId, now) => cancelWhere(eq(b.groupId, groupId), now),
-    async listConfirmedForQuote(quoteId) {
+    async listConfirmedOrBookedForQuote(quoteId) {
       return db
         .select()
         .from(b)
-        .where(and(eq(b.quoteId, quoteId), eq(b.status, 'CONFIRMED')));
+        .where(and(eq(b.quoteId, quoteId), inArray(b.status, ['CONFIRMED', 'BOOKED'])));
     },
     async markBooked(ids, now) {
       if (ids.length === 0) return;
       await db
         .update(b)
         .set({ status: 'BOOKED', updatedAt: now })
-        .where(inArray(b.id, [...ids]));
+        .where(and(inArray(b.id, [...ids]), eq(b.status, 'CONFIRMED')));
     },
     async listForQuote(quoteId) {
       return db.select().from(b).where(eq(b.quoteId, quoteId));

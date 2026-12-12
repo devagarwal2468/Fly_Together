@@ -472,7 +472,8 @@ idempotency errors.
 No body. **200** `GroupDto` with `myMembership: null`. Releases the seats, cancels the member's `CONFIRMED` booking
 requests (simulated commitments released), may move `MIN_REACHED → GATHERING`. Emits `group.member_left`.
 
-Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED` or `CANCELLED`).
+Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED` or `CANCELLED`, or the member holds a
+request an admin already marked `BOOKED`; nothing changes).
 
 > **Note:** for a `CANCELLED` group the message still says "The booking is confirmed…", which is wrong for that case.
 
@@ -488,9 +489,11 @@ Body `RespondToQuoteInput` (discriminated on `decision`):
 `passengers.length` must equal the member's seats (else `400`, path `passengers`).
 
 **200** `BookingRequestDto`. A fare snapshot from the active quote is stored; `CONFIRM` records a simulated commitment
-for `totalPayable`. Responding again to the same quote replaces the earlier response. Emits `group.quote_responded`.
+for `totalPayable`. Responding again to the same quote replaces the earlier response, unless the request is already
+`BOOKED`. Emits `group.quote_responded`.
 
-Errors: `404`; `403` not an active member; `422 NAMES_LOCKED` (group `BOOKING_CONFIRMED`); `422 QUOTE_RESPONSE_CLOSED`
+Errors: `404`; `403` not an active member; `422 BOOKING_LOCKED` (group `BOOKING_CONFIRMED`, or the member holds a `BOOKED`
+request; applies to both `CONFIRM` and `REJECT`, and the request and its names stay unchanged); `422 QUOTE_RESPONSE_CLOSED`
 (status not `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION`); `422 NO_ACTIVE_QUOTE`; `422 QUOTE_EXPIRED` (`validUntil` passed);
 idempotency errors.
 
@@ -508,8 +511,9 @@ idempotency errors.
 No body. **200** `BookingRequestDto`. Cancels a `CONFIRMED` request, releases the commitment and resets the member's
 decision if it was for the active quote. Already `CANCELLED` → returns it unchanged (200).
 
-Errors: `404` (not found or not the caller's, so ids cannot be probed); `422 REFUND_POLICY_OFFLINE` (request `BOOKED` or
-group `BOOKING_CONFIRMED`); `422 BOOKING_NOT_ACTIVE` (e.g. `DECLINED`).
+Errors: `404` (not found or not the caller's, so ids cannot be probed); `422 BOOKING_LOCKED` (request `BOOKED` or group
+`BOOKING_CONFIRMED`; the message says refunds follow airline group-fare rules and are handled by support. This reason
+was `REFUND_POLICY_OFFLINE` before 2026-12-12); `422 BOOKING_NOT_ACTIVE` (e.g. `DECLINED`).
 
 ### 4.13 `GET /api/admin/groups`: ADMIN (`group:update`)
 
@@ -554,8 +558,8 @@ Allowed manual transitions (`packages/domain/src/group-status.ts`):
 | `BOOKING_CONFIRMED`, `CANCELLED` | none (final)                                               |
 
 Side effects: → `REQUESTING_QUOTES` supersedes the active quote, resets decisions and cancels its confirmations;
-→ `CANCELLED` cancels all confirmed requests; → `BOOKING_CONFIRMED` marks confirmed requests `BOOKED` and marks every
-other active member `DROPPED` (seats released). Emits `group.status_changed`.
+→ `CANCELLED` cancels all confirmed requests; → `BOOKING_CONFIRMED` marks confirmed requests `BOOKED` (requests an admin
+already booked stay `BOOKED` and their members are kept) and marks every other active member `DROPPED` (seats released). Emits `group.status_changed`.
 
 **200** `GroupDto` (with `activeQuote`). Errors: `404`; `422 INVALID_TRANSITION`; `422 MIN_NOT_REACHED`;
 `422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION` without a quote); `422 NO_CONFIRMED_PASSENGERS`
@@ -603,8 +607,10 @@ Query `AdminBookingsQuery`: `status?` (booking status), `groupId?` (UUID), `limi
 ### 4.19 `PATCH /api/admin/bookings/{id}`: ADMIN (`bookings:manage`)
 
 Body `UpdateBookingStatusInput`: `status` (`CONFIRMED`, `DECLINED`, `BOOKED`, `CANCELLED`). Allowed: `CONFIRMED →
-BOOKED|CANCELLED`, `BOOKED → CANCELLED`. Same status → no-op 200. **200** `AdminBookingDto`.
-Errors: `404`; `422 INVALID_TRANSITION`.
+BOOKED|CANCELLED`, `BOOKED → CANCELLED`. Same status → no-op 200. **200** `AdminBookingDto`. Status writes are conditional
+on the status read (`UPDATE … WHERE status = <from>`). Once a request is `BOOKED` the member can no longer respond, leave
+or cancel (`422 BOOKING_LOCKED`).
+Errors: `404`; `422 INVALID_TRANSITION`; `409 BOOKING_CHANGED` (the row changed under the lock, which should not happen).
 
 ### 4.20 `GET /api/admin/group-stats`: ADMIN (`analytics:view`)
 

@@ -178,14 +178,17 @@ export class AdminService {
     });
   }
 
-  /** Confirmed requests become BOOKED; everyone else (rejected or undecided) is dropped and their seats released. */
+  /**
+   * Confirmed requests become BOOKED (requests an operator already BOOKED stay so); everyone else
+   * (rejected or undecided) is dropped and their seats released.
+   */
   private async confirmBooking(
     r: Repositories,
     grp: GroupRow,
     quoteId: string | undefined,
     now: Date,
   ): Promise<GroupRow> {
-    const confirmed = quoteId ? await r.bookings.listConfirmedForQuote(quoteId) : [];
+    const confirmed = quoteId ? await r.bookings.listConfirmedOrBookedForQuote(quoteId) : [];
     const members = await r.members.listActive(grp.id);
     const keep = new Set(confirmed.map((b) => b.memberId));
     const kept = members.filter((m) => keep.has(m.id));
@@ -196,7 +199,9 @@ export class AdminService {
       );
     }
     await r.bookings.markBooked(
-      confirmed.filter((b) => kept.some((m) => m.id === b.memberId)).map((b) => b.id),
+      confirmed
+        .filter((b) => b.status === 'CONFIRMED' && kept.some((m) => m.id === b.memberId))
+        .map((b) => b.id),
       now,
     );
     const dropped = await r.members.markDropped(

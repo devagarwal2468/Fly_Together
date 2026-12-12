@@ -100,14 +100,25 @@ export type BookingWithGroup = BookingRow & {
 export interface BookingRepository {
   findById(id: string): Promise<BookingRow | undefined>;
   findForMemberAndQuote(memberId: string, quoteId: string): Promise<BookingRow | undefined>;
+  /** True when the member holds a BOOKED request (for any quote). */
+  hasBookedForMember(memberId: string): Promise<boolean>;
   insert(values: BookingWrite): Promise<BookingRow>;
-  replace(values: BookingWrite): Promise<BookingRow>;
-  setStatus(id: string, status: BookingRow['status'], now: Date): Promise<BookingRow>;
+  /** Overwrites a response; never touches a BOOKED row (undefined then). */
+  replace(values: BookingWrite): Promise<BookingRow | undefined>;
+  /** Conditional status write: only applies while the row is still in `from` (undefined otherwise). */
+  setStatus(
+    id: string,
+    from: BookingRow['status'],
+    to: BookingRow['status'],
+    now: Date,
+  ): Promise<BookingRow | undefined>;
   /** CONFIRMED → CANCELLED for one member (all quotes). */
   cancelConfirmedForMember(memberId: string, now: Date): Promise<BookingRow[]>;
   cancelConfirmedForQuote(quoteId: string, now: Date): Promise<BookingRow[]>;
   cancelConfirmedForGroup(groupId: string, now: Date): Promise<BookingRow[]>;
-  listConfirmedForQuote(quoteId: string): Promise<BookingRow[]>;
+  /** CONFIRMED and BOOKED requests for the quote: the passengers kept at booking confirmation. */
+  listConfirmedOrBookedForQuote(quoteId: string): Promise<BookingRow[]>;
+  /** CONFIRMED → BOOKED for the given ids (rows in any other status are left alone). */
   markBooked(ids: readonly string[], now: Date): Promise<void>;
   listForQuote(quoteId: string): Promise<BookingRow[]>;
   listForUser(userId: string): Promise<BookingWithGroup[]>;

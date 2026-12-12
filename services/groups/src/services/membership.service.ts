@@ -113,6 +113,7 @@ export class MembershipService {
       const verdict = checkLeaveEligibility({
         status: locked.status as GroupStatus,
         isMember: member !== undefined,
+        hasBookedRequest: member ? await r.bookings.hasBookedForMember(member.id) : false,
       });
       if (!verdict.ok) throw new BusinessRuleError(verdict.reason, LEAVE_MESSAGES[verdict.reason]);
       const left = await r.members.markLeft(member!.id, now);

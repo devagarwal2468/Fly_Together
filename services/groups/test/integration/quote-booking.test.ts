@@ -260,7 +260,7 @@ describe('respond to quote', () => {
     await t.services.admin.changeStatus(g.id, { status: 'BOOKING_CONFIRMED' }, ops);
     expect(await errorOf(t.services.quotes.respond(g.id, confirm(2), asha))).toMatchObject({
       statusCode: 422,
-      reason: 'NAMES_LOCKED',
+      reason: 'BOOKING_LOCKED',
     });
   });
 });
@@ -296,7 +296,7 @@ describe('bookings', () => {
     await t.services.admin.changeStatus(g.id, { status: 'PASSENGER_CONFIRMATION' }, ops);
     await t.services.admin.changeStatus(g.id, { status: 'BOOKING_CONFIRMED' }, ops);
     const e = await errorOf(t.services.bookings.cancel(b.id, asha));
-    expect(e).toMatchObject({ statusCode: 422, reason: 'REFUND_POLICY_OFFLINE' });
+    expect(e).toMatchObject({ statusCode: 422, reason: 'BOOKING_LOCKED' });
     expect(e.message).toMatch(/airline group-fare rules/);
     expect(e.message).toMatch(/support/);
   });
