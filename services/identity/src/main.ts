@@ -72,6 +72,7 @@ async function main(): Promise<void> {
     subscribers: config.EVENT_SUBSCRIBERS,
     secret: config.EVENT_SIGNING_SECRET,
     logger,
+    retentionDays: config.OUTBOX_RETENTION_DAYS,
   });
   // With no subscribers the relay would mark every event "published" without delivering it,
   // so events are kept pending until a subscriber is configured.

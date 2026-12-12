@@ -86,10 +86,19 @@ export interface EventPublisher {
   publish<T extends EventType>(type: T, payload: PayloadOf<T>): Promise<void>;
 }
 
+export interface OutboxRepository {
+  /**
+   * Replaces personal data (the name) in every outbox event about the user, published or not.
+   * Returns the number of events changed.
+   */
+  scrubUser(userId: string): Promise<number>;
+}
+
 export interface Repositories {
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
   consents: ConsentRepository;
+  outbox: OutboxRepository;
   /** Writes to the transactional outbox; only meaningful inside a transaction. */
   events: EventPublisher;
 }

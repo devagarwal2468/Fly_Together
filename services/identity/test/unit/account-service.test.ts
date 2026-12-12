@@ -181,6 +181,27 @@ describe('erasure', () => {
     expect(events[0]!.payload).toEqual({ userId: asha.user.id, recipientUserIds: [] });
   });
 
+  // F8a: user.registered carries the name; it must not survive erasure in the outbox, published
+  // or not. Other users' events are left alone.
+  it("scrubs the user's name from their outbox events, published or pending", async () => {
+    await db
+      .update(outboxEvents)
+      .set({ publishedAt: clock() })
+      .where(sql`${outboxEvents.payload}->>'userId' = ${asha.user.id}`);
+    await account.erase(asha.user.id, PASSWORD);
+    const rows = await db.select().from(outboxEvents);
+    const ashaRows = rows.filter((r) => (r.payload as { userId: string }).userId === asha.user.id);
+    expect(ashaRows.map((r) => r.type).sort()).toEqual(['user.erased', 'user.registered']);
+    expect(JSON.stringify(ashaRows)).not.toContain('Asha');
+    expect(ashaRows.find((r) => r.type === 'user.registered')!.payload).toEqual({
+      userId: asha.user.id,
+      name: 'Deleted user',
+      recipientUserIds: [asha.user.id],
+    });
+    const raviRow = rows.find((r) => (r.payload as { userId: string }).userId === ravi.user.id);
+    expect(raviRow!.payload).toMatchObject({ name: 'Ravi Kumar' });
+  });
+
   it('frees the email, blocks old credentials, and leaves other users untouched', async () => {
     await account.erase(asha.user.id, PASSWORD);
     const login = await appError(auth.login({ email: 'asha@example.com', password: PASSWORD }));

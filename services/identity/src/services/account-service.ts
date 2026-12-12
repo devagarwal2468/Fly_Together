@@ -17,7 +17,10 @@ export interface AccountService {
   updateProfile(userId: string, input: UpdateProfileInput): Promise<UserDto>;
   listConsents(userId: string): Promise<ConsentDto[]>;
   withdrawConsent(userId: string, purpose: ConsentPurpose): Promise<ConsentDto>;
-  /** DPDP erasure: re-authenticate, anonymise, revoke sessions, withdraw consents, emit event. */
+  /**
+   * DPDP erasure: re-authenticate, anonymise, revoke sessions, withdraw consents, scrub the name
+   * from old outbox events, emit user.erased.
+   */
   erase(userId: string, password: string): Promise<void>;
 }
 
@@ -92,6 +95,8 @@ export function createAccountService(deps: {
         await repos.users.anonymise(userId, now);
         await repos.refreshTokens.revokeAllForUser(userId, now);
         await repos.consents.withdrawAllForUser(userId, now);
+        // The name in user.registered must not outlive the account (DPDP erasure).
+        await repos.outbox.scrubUser(userId);
         await repos.events.publish('user.erased', { userId, recipientUserIds: [] });
       });
     },

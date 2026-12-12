@@ -171,4 +171,72 @@ describe('transactional outbox', () => {
     expect(await relay.tick()).toBe(1);
     expect(sub.received).toHaveLength(1);
   });
+
+  // F8a/F15: published events (payloads may hold personal data) are deleted after the retention
+  // period. Pending and dead-lettered events are kept.
+  describe('retention', () => {
+    const DAY = 86_400_000;
+    async function seed() {
+      const { db, close } = await createTestDb({ outbox_events: outboxEvents });
+      closers.push(close);
+      const now = new Date('2026-12-12T10:00:00Z');
+      const ids: Record<string, string> = {};
+      for (const name of ['oldPublished', 'recentPublished', 'oldPending', 'oldDead']) {
+        ids[name] = await enqueueEvent(
+          db,
+          'identity',
+          'user.registered',
+          { userId: name, name: 'Asha Rawat', recipientUserIds: [name] },
+          new Date(now.getTime() - 30 * DAY),
+        );
+      }
+      const set = (id: string, values: Partial<typeof outboxEvents.$inferInsert>) =>
+        db
+          .update(outboxEvents)
+          .set(values)
+          .where(sql`${outboxEvents.id} = ${id}`);
+      await set(ids.oldPublished!, { publishedAt: new Date(now.getTime() - 8 * DAY) });
+      await set(ids.recentPublished!, { publishedAt: new Date(now.getTime() - 6 * DAY) });
+      await set(ids.oldDead!, { deadAt: new Date(now.getTime() - 20 * DAY) });
+      const remaining = async () =>
+        (await db.select({ id: outboxEvents.id }).from(outboxEvents)).map((r) => r.id).sort();
+      return { db, now, ids, remaining };
+    }
+
+    it('purgePublished deletes only events published longer ago than retentionDays', async () => {
+      const { db, now, ids, remaining } = await seed();
+      const relay = new OutboxRelay({
+        db,
+        subscribers: [],
+        secret: SECRET,
+        logger: silentLogger(),
+        clock: () => now,
+        retentionDays: 7,
+      });
+      expect(await relay.purgePublished()).toBe(1);
+      expect(await remaining()).toEqual(
+        [ids.recentPublished!, ids.oldPending!, ids.oldDead!].sort(),
+      );
+    });
+
+    it('defaults to 7 days and runs on the relay timer', async () => {
+      const { db, now, ids, remaining } = await seed();
+      const relay = new OutboxRelay({
+        db,
+        subscribers: [],
+        secret: SECRET,
+        logger: silentLogger(),
+        clock: () => now,
+        intervalMs: 10,
+      });
+      relay.start();
+      closers.push(async () => relay.stop());
+      const deadline = Date.now() + 5000;
+      while ((await remaining()).includes(ids.oldPublished!) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(await remaining()).not.toContain(ids.oldPublished!);
+      expect(await remaining()).toContain(ids.recentPublished!);
+    });
+  });
 });

@@ -25,6 +25,14 @@ describe('identity config', () => {
     expect(c.EVENT_SIGNING_SECRET).toBe(DEV_EVENT_SIGNING_SECRET);
     expect(c.JWT_PRIVATE_KEY).toBeUndefined();
     expect(c.ADMIN_EMAIL).toBeUndefined();
+    expect(c.OUTBOX_RETENTION_DAYS).toBe(7);
+  });
+
+  it('parses OUTBOX_RETENTION_DAYS and refuses nonsense', () => {
+    expect(loadIdentityConfig({ OUTBOX_RETENTION_DAYS: '30' }).OUTBOX_RETENTION_DAYS).toBe(30);
+    expect(() => loadIdentityConfig({ OUTBOX_RETENTION_DAYS: '0' })).toThrow(
+      /OUTBOX_RETENTION_DAYS/,
+    );
   });
 
   it('parses subscribers as csv and coerces numbers', () => {

@@ -532,17 +532,18 @@ erDiagram
 
 ## 6. Erasure (`DELETE /api/me` → `user.erased`)
 
-| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). `user.erased` written to the outbox.                     |
-| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged. |
-| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                        |
+| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox. |
+| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged.                                                                                                            |
+| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Erased users are excluded from the admin user list and stats, cannot log in or refresh, and get 401 on `/me`.
 
 > **Note (gaps found while reading the code):**
 >
-> 1. `identity.outbox_events.payload` keeps the user's **name** from `user.registered`; nothing purges outbox rows.
+> 1. Fixed 2026-12-12 (F8a): identity's outbox kept the user's **name** from `user.registered`; erasure now scrubs it,
+>    and published outbox rows are purged after `OUTBOX_RETENTION_DAYS`.
 > 2. In groups the erased user's memberships stay `ACTIVE` and keep their seats, so later `group.status_changed` and
 >    `group.quote_added` events still list the erased user id in `recipientUserIds`, and notifications creates **new**
 >    inbox rows for that user after the inbox was deleted.
@@ -581,9 +582,9 @@ Erased users are excluded from the admin user list and stats, cannot log in or r
 
 What the repository contains today:
 
-- No retention or cleanup jobs exist for `outbox_events` (published or dead), `processed_events` or `idempotency_keys`;
-  all three grow without bound. (The research document suggests deleting delivered outbox rows after 7 days; that is not
-  implemented.)
+- Published `outbox_events` rows are deleted by the running `OutboxRelay` (hourly) once they were published more than
+  `retentionDays` ago (default 7; identity reads `OUTBOX_RETENTION_DAYS`, groups uses the default). Pending and
+  dead-lettered rows are kept. No cleanup exists for `processed_events` or `idempotency_keys`; both grow without bound.
 - `docker-compose.yml` stores Postgres data in the `pgdata` volume. It has no backup configuration.
 - No backup, WAL-archiving or PITR configuration exists in the repo. The only guidance is in
   `docs/research/03-architecture-and-security.md`: managed Postgres in an Indian region with continuous WAL archiving and

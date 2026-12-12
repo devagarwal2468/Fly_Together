@@ -498,6 +498,19 @@ describe('DELETE /me (erasure)', () => {
     });
   });
 
+  it('leaves no trace of the name in the outbox (F8a)', async () => {
+    const r = await register({ name: 'Kavya Unique-Surname' });
+    const res = await t.call({
+      method: 'DELETE',
+      url: '/me',
+      headers: bearer(r.accessToken),
+      payload: { password: PASSWORD },
+    });
+    expect(res.statusCode).toBe(202);
+    const rows = await t.db.select().from(outboxEvents);
+    expect(JSON.stringify(rows)).not.toContain('Unique-Surname');
+  });
+
   it('a user cannot erase someone else (the id always comes from the token)', async () => {
     const asha = await register();
     const ravi = await register();

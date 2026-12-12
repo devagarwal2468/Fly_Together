@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { enqueueEvent, type Database, type Executor } from '@ft/platform';
-import { consents, refreshTokens, users } from '../db/schema';
+import { consents, outboxEvents, refreshTokens, users } from '../db/schema';
 import type {
   ConsentRepository,
   IdentityStore,
+  OutboxRepository,
   RefreshTokenRepository,
   Repositories,
   UserRepository,
@@ -12,6 +13,8 @@ import type {
 export const EVENT_SOURCE = 'identity';
 /** Placeholder that no argon2 verify can ever match (not a PHC string). */
 export const UNUSABLE_PASSWORD_HASH = '!erased';
+/** Name shown in place of an erased user's name, in the users row and in old events. */
+export const ERASED_NAME = 'Deleted user';
 
 function userRepository(db: Executor): UserRepository {
   return {
@@ -63,7 +66,7 @@ function userRepository(db: Executor): UserRepository {
       await db
         .update(users)
         .set({
-          name: 'Deleted user',
+          name: ERASED_NAME,
           email: `deleted+${id}@invalid`,
           phone: null,
           homeCityCode: null,
@@ -188,11 +191,34 @@ function consentRepository(db: Executor): ConsentRepository {
   };
 }
 
+function outboxRepository(db: Executor): OutboxRepository {
+  return {
+    async scrubUser(userId) {
+      // Identity's payloads are user.registered {userId, name, ...} and user.erased {userId, ...}:
+      // the name is the only personal field.
+      const rows = await db
+        .update(outboxEvents)
+        .set({
+          payload: sql`jsonb_set(${outboxEvents.payload}, '{name}', to_jsonb(${ERASED_NAME}::text))`,
+        })
+        .where(
+          and(
+            sql`${outboxEvents.payload}->>'userId' = ${userId}`,
+            sql`jsonb_exists(${outboxEvents.payload}, 'name')`,
+          ),
+        )
+        .returning({ id: outboxEvents.id });
+      return rows.length;
+    },
+  };
+}
+
 function repositories(db: Executor, clock: () => Date): Repositories {
   return {
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     consents: consentRepository(db),
+    outbox: outboxRepository(db),
     events: {
       async publish(type, payload) {
         await enqueueEvent(db, EVENT_SOURCE, type, payload, clock());
