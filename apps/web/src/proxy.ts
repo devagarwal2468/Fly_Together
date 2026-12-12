@@ -1,0 +1,77 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { refreshSession } from '@/lib/server/refresh';
+import {
+  clearedSessionCookieSpecs,
+  COOKIE_NAMES,
+  REFRESH_LEEWAY_SECONDS,
+  secondsUntilExpiry,
+  sessionCookieSpecs,
+  type CookieSpec,
+} from '@/lib/server/session-config';
+
+/**
+ * Runs before every page request. It does two things and NO authorization:
+ *  1. Security headers, including a per-request nonce CSP (Next applies the nonce to its scripts).
+ *  2. Session upkeep: when the access token is missing or about to expire and a refresh token is
+ *     present, it rotates the pair once and forwards the new access token to this render.
+ * Pages, layouts and Server Actions verify the session and role themselves (CVE-2025-29927).
+ */
+export async function proxy(request: NextRequest) {
+  const nonce = btoa(crypto.randomUUID());
+  const isDev = process.env.NODE_ENV === 'development';
+  const csp = [
+    `default-src 'self'`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? ` 'unsafe-eval'` : ''}`,
+    // Inline style attributes are used by Radix positioning and progress bars.
+    `style-src 'self' 'unsafe-inline'`,
+    `img-src 'self' blob: data:`,
+    `font-src 'self'`,
+    `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
+    `object-src 'none'`,
+    `base-uri 'self'`,
+    `form-action 'self'`,
+    `frame-ancestors 'none'`,
+    ...(isDev ? [] : ['upgrade-insecure-requests']),
+  ].join('; ');
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('content-security-policy', csp);
+  // Never let a client-supplied internal header reach the app.
+  requestHeaders.delete('x-middleware-subrequest');
+
+  const setCookies: CookieSpec[] = [];
+  const access = request.cookies.get(COOKIE_NAMES.access)?.value;
+  const refresh = request.cookies.get(COOKIE_NAMES.refresh)?.value;
+  const ttl = access ? secondsUntilExpiry(access) : null;
+  if (refresh && (!access || (ttl !== null && ttl < REFRESH_LEEWAY_SECONDS))) {
+    const outcome = await refreshSession(refresh);
+    if (outcome.kind === 'ok') {
+      setCookies.push(...sessionCookieSpecs(outcome.tokens));
+      request.cookies.set(COOKIE_NAMES.access, outcome.tokens.accessToken);
+      request.cookies.set(COOKIE_NAMES.refresh, outcome.tokens.refreshToken);
+    } else if (outcome.kind === 'invalid') {
+      setCookies.push(...clearedSessionCookieSpecs());
+      request.cookies.delete(COOKIE_NAMES.access);
+      request.cookies.delete(COOKIE_NAMES.refresh);
+    }
+    requestHeaders.set('cookie', request.cookies.toString());
+  }
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+  for (const c of setCookies) response.cookies.set(c);
+  return response;
+}
+
+export const config = {
+  matcher: [
+    {
+      source: '/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|robots.txt).*)',
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
+  ],
+};
