@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import { ConfigError, baseConfigSchema, csv } from '@ft/platform';
+
+const httpUrl = z
+  .string()
+  .url()
+  .refine((u) => /^https?:\/\//i.test(u), 'must be an http(s) URL');
+
+const PROXY_ENTRY = /^(loopback|linklocal|uniquelocal|[0-9a-f:.]+(\/\d{1,3})?)$/i;
+
+/**
+ * "false" (default), "true" (trust every hop: only when nothing but the load balancer can reach
+ * the gateway), or a comma-separated list of proxy addresses / CIDRs / proxy-addr presets.
+ * Hop counts are refused on purpose: Fastify 5 fails closed and treats a numeric trustProxy as
+ * "trust nothing", so a hop count would silently disable forwarding.
+ */
+const trustProxy = z
+  .string()
+  .default('false')
+  .transform((v, ctx): boolean | string => {
+    if (v === 'true') return true;
+    if (v === 'false') return false;
+    const entries = v.split(',').map((x) => x.trim());
+    if (/^\d+$/.test(v) || entries.some((e) => !PROXY_ENTRY.test(e) || /^\d+$/.test(e))) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'use true, false or trusted proxy addresses/CIDRs (hop counts are not supported)',
+      });
+      return z.NEVER;
+    }
+    return entries.join(',');
+  });
+
+export const gatewayConfigSchema = baseConfigSchema
+  // The gateway owns no data, so the database settings do not apply.
+  .omit({ DATABASE_URL: true, PGLITE_DIR: true })
+  .extend({
+    SERVICE_NAME: z.string().min(1).default('gateway'),
+    PORT: z.coerce.number().int().min(0).max(65535).default(4000),
+    IDENTITY_URL: httpUrl,
+    GROUPS_URL: httpUrl,
+    NOTIFICATIONS_URL: httpUrl,
+    JWKS_URL: httpUrl,
+    CORS_ORIGINS: csv,
+    RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
+    TRUST_PROXY: trustProxy,
+    UPSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+  })
+  .superRefine((c, ctx) => {
+    if (c.NODE_ENV === 'production' && c.CORS_ORIGINS.includes('*')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGINS'],
+        message: 'wildcard origin is not allowed in production',
+      });
+    }
+  });
+
+export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
+
+export function loadGatewayConfig(
+  env: Record<string, string | undefined> = process.env,
+): GatewayConfig {
+  const parsed = gatewayConfigSchema.safeParse(env);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map(
+      (i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`,
+    );
+    throw new ConfigError(`Invalid configuration:\n${lines.join('\n')}`);
+  }
+  return parsed.data;
+}
