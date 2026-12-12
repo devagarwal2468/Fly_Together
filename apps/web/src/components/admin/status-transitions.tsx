@@ -1,0 +1,75 @@
+'use client';
+
+import { allowedTransitions, STATUS_LABELS, type GroupStatus } from '@ft/domain';
+import { useActionState, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose } from '@/components/ui/dialog';
+import { Field, Textarea, fieldAria } from '@/components/ui/field';
+import { changeStatusAction } from '@/lib/actions/admin';
+import { idle } from '@/lib/actions/state';
+import { useActionToast } from './use-action-toast';
+
+/** Only the transitions the workflow allows from the current status (allowedTransitions). */
+export function StatusTransitions({ groupId, status, route }: { groupId: string; status: GroupStatus; route: string }) {
+  const [state, action, pending] = useActionState(changeStatusAction.bind(null, groupId), idle);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [note, setNote] = useState('');
+  useActionToast(state);
+  const next = allowedTransitions(status);
+  const forward = next.filter((s) => s !== 'CANCELLED');
+  const canCancel = next.includes('CANCELLED');
+
+  if (next.length === 0) {
+    return <p className="text-sm text-gray-600">This group is in a final state. No further status changes are possible.</p>;
+  }
+  return (
+    <div className="space-y-4">
+      <form action={action} className="space-y-4">
+        <Field id="status-note" label="Note to members" optional hint="Included in the status-change notification. Max 500 characters.">
+          <Textarea
+            {...fieldAria('status-note', { hint: true })}
+            name="note"
+            maxLength={500}
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className="min-h-16"
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          {forward.map((s) => (
+            <Button key={s} type="submit" name="status" value={s} variant="primary" size="sm" loading={pending} className="min-h-11 sm:min-h-9">
+              Move to {STATUS_LABELS[s]}
+            </Button>
+          ))}
+          {canCancel ? (
+            <Button type="button" variant="secondary" size="sm" className="min-h-11 text-danger-700 sm:min-h-9" onClick={() => setConfirmOpen(true)} disabled={pending}>
+              Cancel group…
+            </Button>
+          ) : null}
+        </div>
+      </form>
+      {canCancel ? (
+        <Dialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={`Cancel the ${route} group?`}
+          description="Members are notified and nobody can join or confirm afterwards. This cannot be undone."
+        >
+          <form action={action} onSubmit={() => setConfirmOpen(false)} className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <input type="hidden" name="note" value={note} />
+            <DialogClose asChild>
+              <Button variant="secondary">Keep group</Button>
+            </DialogClose>
+            <Button type="submit" name="status" value="CANCELLED" variant="danger">
+              Cancel group
+            </Button>
+          </form>
+        </Dialog>
+      ) : null}
+      {state.status === 'error' ? (
+        <p role="alert" className="text-sm font-medium text-danger-700">{state.message}</p>
+      ) : null}
+    </div>
+  );
+}
