@@ -234,7 +234,13 @@ export function memberRepository(db: Executor): MemberRepository {
       const rows = await db
         .select({ userId: m.userId })
         .from(m)
-        .where(active(groupId))
+        // An erased user can keep an ACTIVE membership (ticketed seats) but is never a recipient.
+        .where(
+          and(
+            active(groupId),
+            notInArray(m.userId, db.select({ userId: erasedUsers.userId }).from(erasedUsers)),
+          ),
+        )
         .orderBy(asc(m.joinedAt), asc(m.id));
       return rows.map((r) => r.userId);
     },

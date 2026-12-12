@@ -128,6 +128,24 @@ describe('user.erased (DPDP right to erasure)', () => {
       passengerNames: null,
     });
     expect((await memberRows(ravi.id))[0]!.status).toBe('LEFT');
+    // A BOOKED passenger's seats are with the airline: erasure anonymises the membership but must
+    // not release them, or the group could resell seats that are already ticketed. The rule is
+    // the same as leave: erasure releases only what the user could have released themselves.
+    expect((await memberRows(asha.id))[0]).toMatchObject({
+      status: 'ACTIVE',
+      displayName: 'Deleted user',
+      contactPhone: null,
+    });
+    expect((await h.call(undefined, 'GET', `/groups/${g.id}`)).json()).toMatchObject({
+      seatsTaken: 2,
+    });
+    // ...and the kept membership never makes the erased user an event recipient again.
+    const before = mentions(await outbox(), asha.id).length;
+    const moved = await h.call(ops, 'POST', `/admin/groups/${g.id}/status`, {
+      status: 'PASSENGER_CONFIRMATION',
+    });
+    expect(moved.statusCode).toBe(200);
+    expect(mentions(await outbox(), asha.id)).toHaveLength(before);
   });
 
   it('a still-valid token is refused with 401 after erasure, and no name is written', async () => {
