@@ -20,4 +20,8 @@ describe('permissions', () => {
       expect(can('ADMIN', a)).toBe(true);
     }
   });
+  it('lets only admins view the user directory', () => {
+    expect(can('USER', 'users:view')).toBe(false);
+    expect(can('ADMIN', 'users:view')).toBe(true);
+  });
 });
