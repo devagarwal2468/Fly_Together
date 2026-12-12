@@ -50,6 +50,13 @@ versioning: [SemVer](https://semver.org/).
 
 ### Changed
 
+- CI: GitHub Actions moved to versions that run on Node 24 (checkout v7.0.1, setup-node v7.2.0, upload-artifact
+  v7.0.2, CodeQL v4.39.6, Docker buildx v4.4.1 / build-push v7.4.0 / login v4.8.0). The old majors target Node 20,
+  which GitHub has deprecated on its runners (CI warned on every job). Every pin is a full commit SHA, checked against the action's release tag.
+- CI quality matrix now also runs on Node 26 (current LTS) besides 20 and 24.
+- Dependabot: action updates arrive as one grouped PR; Node image majors and `@types/node` majors are not proposed
+  automatically (Node 25 was proposed and is end-of-life); dev-tool majors arrive one per PR instead of inside the
+  grouped minor/patch PR.
 - Search shows return-trip groups to one-way travellers (and one-way groups to return travellers), after the trip
   type asked for. A return date that was asked for must still match. The duplicate-group check at creation stays
   strict (`includeOtherTripTypes` is off there).
@@ -75,6 +82,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- "Invite family" did nothing on plain http (e.g. the same-WiFi demo): the Web Share and Clipboard APIs exist only
+  in secure contexts and the error was swallowed. It now falls back from share sheet to clipboard to a read-only,
+  pre-selected link field; closing the share sheet still does nothing more.
 - CI end-to-end job installed only Chromium, but Firefox is always a Playwright project, so the first CI run failed
   its E2E step. CI now installs Chromium, Firefox and WebKit and runs the same four browser projects as local runs.
 - Round-trip groups could never be found: the search form had no return date and matching required the same

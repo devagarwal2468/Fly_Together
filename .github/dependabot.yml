@@ -4,12 +4,33 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 10
+    # Minor and patch dev-tool updates are safe to batch. Majors arrive as one
+    # PR each: a single PR that moved TypeScript 5→7, ESLint 9→10, Vitest 4→5
+    # and jsdom at once failed CI and could not be reviewed piece by piece.
     groups:
       dev-tooling:
         dependency-type: development
+        update-types: ['minor', 'patch']
+    ignore:
+      # Node type definitions follow the oldest supported runtime
+      # (package.json engines), not the newest Node release.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  # All workflow actions move together in one PR. Separate PRs touched the
+  # same `uses:` lines and conflicted with each other once one was merged.
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ['*']
+  # Node majors are a deliberate decision, not a weekly bump: odd majors are
+  # never LTS (Dependabot proposed 25, which is already end-of-life), and an
+  # even major needs CI on that version first (the quality matrix includes the
+  # current LTS). Minor and patch updates of the same major still come through.
   - package-ecosystem: docker
     directories: ['/services/*', '/apps/web']
     schedule: { interval: weekly }
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
