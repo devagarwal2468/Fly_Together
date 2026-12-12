@@ -81,6 +81,7 @@ describe('register', () => {
       sub: r.user.id,
       role: 'USER',
       name: 'Asha Rawat',
+      pv: false, // F6: a new account has no verified phone
     });
     expect(new Date(r.accessTokenExpiresAt).getTime()).toBe(
       Math.floor(clock().getTime() / 1000) * 1000 + 900_000,

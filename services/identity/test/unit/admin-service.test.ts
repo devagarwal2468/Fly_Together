@@ -76,7 +76,16 @@ describe('admin user list', () => {
     await seed(1);
     const page = await admin.listUsers({ limit: 5 });
     expect(Object.keys(page.items[0]!).sort()).toEqual(
-      ['createdAt', 'email', 'homeCityCode', 'id', 'name', 'phone', 'role'].sort(),
+      [
+        'createdAt',
+        'email',
+        'homeCityCode',
+        'id',
+        'name',
+        'phone',
+        'phoneVerifiedAt',
+        'role',
+      ].sort(),
     );
     expect(JSON.stringify(page)).not.toContain('secret-hash-value');
   });

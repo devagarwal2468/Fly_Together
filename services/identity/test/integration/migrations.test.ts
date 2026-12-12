@@ -36,9 +36,26 @@ describe('migrations', () => {
       'consents',
       'login_throttle',
       'outbox_events',
+      'phone_send_counters',
+      'phone_verifications',
       'refresh_tokens',
       'users',
     ]);
+  });
+
+  it('a verified phone number belongs to one account; unverified duplicates are allowed (F6)', async () => {
+    const mk = (email: string, verified: boolean) =>
+      db.insert(users).values({
+        email,
+        name: 'P',
+        passwordHash: 'x',
+        phone: '+919876543210',
+        phoneVerifiedAt: verified ? new Date() : null,
+      });
+    await mk('p1@example.com', false);
+    await mk('p2@example.com', false);
+    await mk('p3@example.com', true);
+    await expect(mk('p4@example.com', true)).rejects.toThrow();
   });
 
   it('enforces lowercase, unique emails', async () => {

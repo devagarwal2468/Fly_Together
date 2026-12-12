@@ -1,11 +1,21 @@
-import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { enqueueEvent, type Database, type Executor } from '@ft/platform';
-import { consents, loginThrottle, outboxEvents, refreshTokens, users } from '../db/schema';
+import {
+  consents,
+  loginThrottle,
+  outboxEvents,
+  phoneSendCounters,
+  phoneVerifications,
+  refreshTokens,
+  users,
+} from '../db/schema';
 import type {
   ConsentRepository,
   IdentityStore,
   LoginThrottleRepository,
   OutboxRepository,
+  PhoneSendCounterRepository,
+  PhoneVerificationRepository,
   RefreshTokenRepository,
   Repositories,
   UserRepository,
@@ -16,6 +26,17 @@ export const EVENT_SOURCE = 'identity';
 export const UNUSABLE_PASSWORD_HASH = '!erased';
 /** Name shown in place of an erased user's name, in the users row and in old events. */
 export const ERASED_NAME = 'Deleted user';
+export const VERIFIED_PHONE_UNIQUE = 'users_verified_phone_unique';
+
+/** True for a Postgres unique violation (SQLSTATE 23505) on `constraint`, through drizzle's wrappers. */
+function isUniqueViolation(err: unknown, constraint: string): boolean {
+  let e = err as { code?: unknown; constraint?: unknown; cause?: unknown } | undefined;
+  for (let depth = 0; e && depth < 5; depth++) {
+    if (e.code === '23505') return e.constraint === constraint;
+    e = e.cause as typeof e;
+  }
+  return false;
+}
 
 function userRepository(db: Executor): UserRepository {
   return {
@@ -43,6 +64,32 @@ function userRepository(db: Executor): UserRepository {
         .returning();
       return rows[0];
     },
+    async findByVerifiedPhone(phone) {
+      const rows = await db
+        .select()
+        .from(users)
+        .where(
+          and(eq(users.phone, phone), isNotNull(users.phoneVerifiedAt), isNull(users.erasedAt)),
+        )
+        .limit(1);
+      return rows[0];
+    },
+    async markPhoneVerified(id, phone, now) {
+      try {
+        // A savepoint, so a lost race on the unique index does not abort the caller's transaction.
+        return await db.transaction(async (sp) => {
+          const rows = await sp
+            .update(users)
+            .set({ phone, phoneVerifiedAt: now, updatedAt: now })
+            .where(and(eq(users.id, id), isNull(users.erasedAt)))
+            .returning();
+          return rows[0];
+        });
+      } catch (err) {
+        if (isUniqueViolation(err, VERIFIED_PHONE_UNIQUE)) return undefined;
+        throw err;
+      }
+    },
     async anonymise(id, now) {
       await db
         .update(users)
@@ -50,6 +97,7 @@ function userRepository(db: Executor): UserRepository {
           name: ERASED_NAME,
           email: `deleted+${id}@invalid`,
           phone: null,
+          phoneVerifiedAt: null,
           homeCityCode: null,
           passwordHash: UNUSABLE_PASSWORD_HASH,
           failedLoginCount: 0,
@@ -236,6 +284,100 @@ function loginThrottleRepository(db: Executor): LoginThrottleRepository {
   };
 }
 
+function phoneVerificationRepository(db: Executor): PhoneVerificationRepository {
+  return {
+    async replaceIfCooledDown(row, cooldownStart) {
+      const rows = await db
+        .insert(phoneVerifications)
+        .values({ ...row, attempts: 0 })
+        .onConflictDoUpdate({
+          target: phoneVerifications.userId,
+          set: {
+            phone: row.phone,
+            codeHash: row.codeHash,
+            attempts: 0,
+            expiresAt: row.expiresAt,
+            sentAt: row.sentAt,
+          },
+          setWhere: sql`phone_verifications.sent_at <= ${ts(cooldownStart)}`,
+        })
+        .returning({ userId: phoneVerifications.userId });
+      return rows.length === 1;
+    },
+    async find(userId) {
+      const rows = await db
+        .select()
+        .from(phoneVerifications)
+        .where(eq(phoneVerifications.userId, userId))
+        .limit(1);
+      return rows[0];
+    },
+    async reserveAttempt(userId, now, maxAttempts) {
+      const rows = await db
+        .update(phoneVerifications)
+        .set({ attempts: sql`${phoneVerifications.attempts} + 1` })
+        .where(
+          and(
+            eq(phoneVerifications.userId, userId),
+            gt(phoneVerifications.expiresAt, now),
+            lt(phoneVerifications.attempts, maxAttempts),
+          ),
+        )
+        .returning();
+      return rows[0];
+    },
+    async deleteIfCurrent(userId, codeHash) {
+      const rows = await db
+        .delete(phoneVerifications)
+        .where(
+          and(eq(phoneVerifications.userId, userId), eq(phoneVerifications.codeHash, codeHash)),
+        )
+        .returning({ userId: phoneVerifications.userId });
+      return rows.length === 1;
+    },
+    async deleteForUser(userId) {
+      await db.delete(phoneVerifications).where(eq(phoneVerifications.userId, userId));
+    },
+    async purgeExpired(now) {
+      const rows = await db
+        .delete(phoneVerifications)
+        .where(lte(phoneVerifications.expiresAt, now))
+        .returning({ userId: phoneVerifications.userId });
+      return rows.length;
+    },
+  };
+}
+
+function phoneSendCounterRepository(db: Executor): PhoneSendCounterRepository {
+  return {
+    async reserve(key, now, { max, windowStart }) {
+      // A row whose window ended restarts at 1; otherwise it counts up while below max. A full
+      // row is left untouched (setWhere) and returns nothing.
+      const ended = sql`phone_send_counters.window_started_at <= ${ts(windowStart)}`;
+      const rows = await db
+        .insert(phoneSendCounters)
+        .values({ key, sentCount: 1, windowStartedAt: now })
+        .onConflictDoUpdate({
+          target: phoneSendCounters.key,
+          set: {
+            sentCount: sql`case when ${ended} then 1 else phone_send_counters.sent_count + 1 end`,
+            windowStartedAt: sql`case when ${ended} then ${ts(now)} else phone_send_counters.window_started_at end`,
+          },
+          setWhere: sql`${ended} or phone_send_counters.sent_count < ${max}`,
+        })
+        .returning({ key: phoneSendCounters.key });
+      return rows.length === 1;
+    },
+    async purgeEnded(windowStart) {
+      const rows = await db
+        .delete(phoneSendCounters)
+        .where(lte(phoneSendCounters.windowStartedAt, windowStart))
+        .returning({ key: phoneSendCounters.key });
+      return rows.length;
+    },
+  };
+}
+
 function outboxRepository(db: Executor): OutboxRepository {
   return {
     async scrubUser(userId) {
@@ -264,6 +406,8 @@ function repositories(db: Executor, clock: () => Date): Repositories {
     refreshTokens: refreshTokenRepository(db),
     consents: consentRepository(db),
     loginThrottle: loginThrottleRepository(db),
+    phoneVerifications: phoneVerificationRepository(db),
+    phoneSendCounters: phoneSendCounterRepository(db),
     outbox: outboxRepository(db),
     events: {
       async publish(type, payload) {

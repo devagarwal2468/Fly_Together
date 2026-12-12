@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
   type AnyPgColumn,
@@ -26,7 +27,10 @@ export const users = pgTable(
     /** Always stored lowercase (enforced by a check constraint), unique. */
     email: varchar('email', { length: 254 }).notNull().unique('users_email_unique'),
     name: varchar('name', { length: 80 }).notNull(),
+    /** +91XXXXXXXXXX. Verified when phone_verified_at is set (then unique among accounts). */
     phone: varchar('phone', { length: 16 }),
+    /** When `phone` was confirmed with a one-time code (F6). Cleared when the number changes. */
+    phoneVerifiedAt: ts('phone_verified_at'),
     homeCityCode: varchar('home_city_code', { length: 3 }),
     passwordHash: text('password_hash').notNull(),
     role: userRole('role').notNull().default('USER'),
@@ -46,6 +50,11 @@ export const users = pgTable(
     check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
     // Keyset pagination for the admin user list (newest first).
     index('users_created_at_id_idx').on(t.createdAt, t.id),
+    // A verified number belongs to one account (F6). Erased accounts have no phone, so they
+    // never hold a number; unverified numbers may repeat (anyone can type any number).
+    uniqueIndex('users_verified_phone_unique')
+      .on(t.phone)
+      .where(sql`${t.phoneVerifiedAt} is not null`),
   ],
 );
 
@@ -110,8 +119,54 @@ export const loginThrottle = pgTable(
   (t) => [index('login_throttle_updated_at_idx').on(t.updatedAt)],
 );
 
-export const schema = { users, refreshTokens, consents, loginThrottle, outboxEvents, userRole };
+/**
+ * The pending phone verification code of each account (F6): at most one per user; a new request
+ * replaces it. The code itself is never stored, only HMAC-SHA256(server key, user, phone, code).
+ * Rows are deleted on success, after too many wrong codes, on erasure, and hourly once expired.
+ */
+export const phoneVerifications = pgTable(
+  'phone_verifications',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    phone: varchar('phone', { length: 16 }).notNull(),
+    codeHash: varchar('code_hash', { length: 64 }).notNull(),
+    /** Wrong codes so far (reserved before each comparison). */
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: ts('expires_at').notNull(),
+    /** When this code was sent: the resend cooldown counts from here. */
+    sentAt: ts('sent_at').notNull(),
+  },
+  (t) => [index('phone_verifications_expires_at_idx').on(t.expiresAt)],
+);
+
+/**
+ * Daily SMS budgets (F6, SMS pumping): codes sent per account, per number and per client IP in a
+ * fixed 24 h window. Keyed by an HMAC of the kind and value, so no phone number or IP is stored.
+ */
+export const phoneSendCounters = pgTable(
+  'phone_send_counters',
+  {
+    key: varchar('key', { length: 64 }).primaryKey(),
+    sentCount: integer('sent_count').notNull(),
+    windowStartedAt: ts('window_started_at').notNull(),
+  },
+  (t) => [index('phone_send_counters_window_idx').on(t.windowStartedAt)],
+);
+
+export const schema = {
+  users,
+  refreshTokens,
+  consents,
+  loginThrottle,
+  phoneVerifications,
+  phoneSendCounters,
+  outboxEvents,
+  userRole,
+};
 
 export type UserRow = typeof users.$inferSelect;
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
 export type ConsentRow = typeof consents.$inferSelect;
+export type PhoneVerificationRow = typeof phoneVerifications.$inferSelect;

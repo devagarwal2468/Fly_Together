@@ -1,5 +1,5 @@
 import type { EventType, PayloadOf } from '@ft/contracts';
-import type { ConsentRow, RefreshTokenRow, UserRow } from '../db/schema';
+import type { ConsentRow, PhoneVerificationRow, RefreshTokenRow, UserRow } from '../db/schema';
 
 export type Role = 'USER' | 'ADMIN';
 
@@ -15,6 +15,8 @@ export interface NewUser {
 export interface ProfilePatch {
   name?: string;
   phone?: string | null;
+  /** Only ever set to null here (removing the number); verification goes through markPhoneVerified. */
+  phoneVerifiedAt?: null;
   homeCityCode?: string | null;
 }
 
@@ -29,6 +31,13 @@ export interface UserRepository {
   findByEmail(email: string): Promise<UserRow | undefined>;
   findById(id: string): Promise<UserRow | undefined>;
   updateProfile(id: string, patch: ProfilePatch, now: Date): Promise<UserRow | undefined>;
+  /** The active account that verified this number, if any. */
+  findByVerifiedPhone(phone: string): Promise<UserRow | undefined>;
+  /**
+   * Sets phone + phone_verified_at on an active account. Returns undefined when the number is
+   * verified on another account (unique index), without aborting the caller's transaction.
+   */
+  markPhoneVerified(id: string, phone: string, now: Date): Promise<UserRow | undefined>;
   /** Replaces personal data with placeholders and marks the account erased. */
   anonymise(id: string, now: Date): Promise<void>;
   /** Active (not erased) users, newest first, strictly after the cursor. */
@@ -107,6 +116,50 @@ export interface LoginThrottleRepository {
   purgeStale(before: Date, now: Date): Promise<number>;
 }
 
+export interface NewPhoneVerification {
+  userId: string;
+  phone: string;
+  codeHash: string;
+  expiresAt: Date;
+  sentAt: Date;
+}
+
+/** The pending one-time code per account (see phone-verification.ts). */
+export interface PhoneVerificationRepository {
+  /**
+   * Stores a new code for the user, replacing the previous one, unless the previous one was sent
+   * after `cooldownStart`. Atomic (one upsert), so concurrent requests cannot both send.
+   * Returns false during the cooldown.
+   */
+  replaceIfCooledDown(row: NewPhoneVerification, cooldownStart: Date): Promise<boolean>;
+  find(userId: string): Promise<PhoneVerificationRow | undefined>;
+  /**
+   * Counts one attempt before the comparison runs (atomic), only while the code is unexpired and
+   * below maxAttempts. Returns the row after the increment, or undefined when refused.
+   */
+  reserveAttempt(
+    userId: string,
+    now: Date,
+    maxAttempts: number,
+  ): Promise<PhoneVerificationRow | undefined>;
+  /** Deletes the code only if it is still this one; false means it was used or replaced. */
+  deleteIfCurrent(userId: string, codeHash: string): Promise<boolean>;
+  deleteForUser(userId: string): Promise<void>;
+  /** Deletes codes that expired before `now`. Returns how many. */
+  purgeExpired(now: Date): Promise<number>;
+}
+
+/** Fixed-window daily SMS counters keyed by an opaque HMAC (see phone-verification.ts). */
+export interface PhoneSendCounterRepository {
+  /**
+   * Counts one send under `key` unless max sends were already counted since `windowStart`; a
+   * window that ended starts again at 1. Atomic (one upsert). Returns false when refused.
+   */
+  reserve(key: string, now: Date, rule: { max: number; windowStart: Date }): Promise<boolean>;
+  /** Deletes counters whose window started at or before `windowStart`. Returns how many. */
+  purgeEnded(windowStart: Date): Promise<number>;
+}
+
 export interface OutboxRepository {
   /**
    * Replaces personal data (the name) in every outbox event about the user, published or not.
@@ -120,6 +173,8 @@ export interface Repositories {
   refreshTokens: RefreshTokenRepository;
   consents: ConsentRepository;
   loginThrottle: LoginThrottleRepository;
+  phoneVerifications: PhoneVerificationRepository;
+  phoneSendCounters: PhoneSendCounterRepository;
   outbox: OutboxRepository;
   /** Writes to the transactional outbox; only meaningful inside a transaction. */
   events: EventPublisher;

@@ -107,7 +107,14 @@ export async function createAuthService(deps: AuthServiceDeps): Promise<AuthServ
       expiresAt: refreshTokenExpiresAt,
       createdAt: now,
     });
-    const access = await deps.tokens.issue({ sub: user.id, role: user.role, name: user.name });
+    const access = await deps.tokens.issue({
+      sub: user.id,
+      role: user.role,
+      name: user.name,
+      // F6: groups refuses create/join without it. Read from the row at every issue and refresh,
+      // so it turns true at the first refresh after verification.
+      pv: user.phoneVerifiedAt !== null,
+    });
     return {
       tokenId,
       result: {
