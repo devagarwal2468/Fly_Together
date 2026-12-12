@@ -82,6 +82,10 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- The real-PostgreSQL CI job failed now and then with no test named. With the new annotations the cause showed:
+  Node itself aborted (`V8 Fatal ... Check failed: jit_page.has_value()`, Node 24.22.3 on GitHub's runner) while the
+  system test's identity process booted. The system test now restarts a service (at most twice) only for that V8
+  abort signature; crashes from our code still fail it. Checked locally by faking the abort on first boot.
 - Service replicas starting at the same time ran database migrations concurrently (no lock). Migrations now run under
   a PostgreSQL session advisory lock on a single connection; a real-PostgreSQL test starts four replicas at once and
   checks every migration is recorded exactly once.

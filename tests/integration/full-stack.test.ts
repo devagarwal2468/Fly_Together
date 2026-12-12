@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { signPayload } from '@ft/platform';
 import { createEventKeyPair } from '@ft/platform/testing';
+import { isV8Abort } from '../support/v8-abort';
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE_PORT = 4400 + Math.floor(Math.random() * 400);
@@ -37,7 +38,10 @@ let dataDir: string;
 const procs: ChildProcess[] = [];
 const logs: string[] = [];
 
-function startService(name: keyof typeof PORTS, env: Record<string, string>) {
+const MAX_V8_RESTARTS = 2;
+let stopping = false;
+
+function startService(name: keyof typeof PORTS, env: Record<string, string>, attempt = 0) {
   const child = spawn(process.execPath, ['--import', 'tsx', `services/${name}/src/main.ts`], {
     cwd: ROOT,
     env: {
@@ -53,8 +57,18 @@ function startService(name: keyof typeof PORTS, env: Record<string, string>) {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stdout?.on('data', (b) => logs.push(`[${name}] ${b}`));
-  child.stderr?.on('data', (b) => logs.push(`[${name}] ${b}`));
+  let own = '';
+  const collect = (b: Buffer) => {
+    own += b.toString();
+    logs.push(`[${name}] ${b}`);
+  };
+  child.stdout?.on('data', collect);
+  child.stderr?.on('data', collect);
+  child.on('exit', (code, signal) => {
+    if (stopping || !isV8Abort(own) || attempt >= MAX_V8_RESTARTS) return;
+    logs.push(`[harness] ${name} hit a V8 abort (code ${code}, signal ${signal}); restarting\n`);
+    startService(name, env, attempt + 1);
+  });
   procs.push(child);
 }
 
@@ -175,6 +189,7 @@ beforeAll(async () => {
 }, 90_000);
 
 afterAll(async () => {
+  stopping = true;
   for (const p of procs) p.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 500));
   rmSync(dataDir, { recursive: true, force: true });
