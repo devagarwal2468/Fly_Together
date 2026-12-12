@@ -1,0 +1,22 @@
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    # Only deploy commits whose CI run passed.
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: staging
+      # Build the commit CI tested, not whatever the branch points to now.
+      ref: ${{ github.event.workflow_run.head_sha }}
+    secrets: inherit

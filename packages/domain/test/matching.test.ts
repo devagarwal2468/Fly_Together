@@ -48,6 +48,18 @@ describe('matchesSearch', () => {
     expect(matchesSearch(g(), { ...search, returnDate: '2026-11-03' })).toBe(false);
   });
 
+  it('search mode also shows the other trip type, but a return date asked for must still match', () => {
+    const flex = { ...search, includeOtherTripTypes: true };
+    expect(matchesSearch(g({ returnDate: '2026-11-03' }), flex)).toBe(true);
+    expect(matchesSearch(g(), { ...flex, returnDate: '2026-11-03' })).toBe(true);
+    expect(
+      matchesSearch(g({ returnDate: '2026-11-09' }), { ...flex, returnDate: '2026-11-03' }),
+    ).toBe(false);
+    expect(matchesSearch(g({ travelDate: '2026-10-28', returnDate: '2026-11-03' }), flex)).toBe(
+      false,
+    );
+  });
+
   it('applies tolerance to return date too', () => {
     const r = { ...search, returnDate: '2026-11-03', toleranceDays: 1 };
     expect(matchesSearch(g({ returnDate: '2026-11-04' }), r)).toBe(true);
@@ -73,5 +85,22 @@ describe('rankMatches', () => {
       search,
     );
     expect(ranked.map((x) => x.id)).toEqual(['exact-big', 'exact-small', 'far']);
+  });
+
+  it('on the same date, puts the trip type asked for before the fuller other type', () => {
+    const search = {
+      originCode: 'BLR',
+      destinationCode: 'DEL',
+      travelDate: '2026-10-27',
+      includeOtherTripTypes: true,
+    };
+    const ranked = rankMatches(
+      [
+        g({ id: 'return-full', returnDate: '2026-11-03', seatsTaken: 39 }),
+        g({ id: 'one-way-small', seatsTaken: 3 }),
+      ],
+      search,
+    );
+    expect(ranked.map((x) => x.id)).toEqual(['one-way-small', 'return-full']);
   });
 });

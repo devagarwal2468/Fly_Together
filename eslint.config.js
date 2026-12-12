@@ -10,10 +10,11 @@ export default tseslint.config(
       '**/.next/**',
       '**/coverage/**',
       '**/.data/**',
+      '.claude/**',
       '**/drizzle/**',
       'playwright-report/**',
       'test-results/**',
-      'apps/web/next-env.d.ts',
+      'apps/web/**',
     ],
   },
   js.configs.recommended,
@@ -29,5 +30,16 @@ export default tseslint.config(
       'no-console': 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
+  },
+  {
+    // k6 scripts run inside k6's JavaScript runtime, not Node.
+    files: ['tests/performance/**/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } },
+    rules: { 'no-console': 'off' },
+  },
+  {
+    // Operator CLI scripts print to the terminal by design.
+    files: ['scripts/**/*.mjs'],
+    rules: { 'no-console': 'off' },
   },
 );

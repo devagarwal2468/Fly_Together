@@ -1,0 +1,104 @@
+# FlyTogether India: progress checklist
+
+Last updated: 2026-12-12. Branch `develop`, merged to `main` for the first public push. Remote:
+`git@github.com:devagarwal2468/Fly_Together.git` (public).
+
+Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_GUIDE.md` → `docs/security/`.
+
+"Verified" below means the command was run on the development machine on 2026-12-12 and the result was read.
+
+## 1. Features (product brief)
+
+| Feature                                                                                  | Status               | Where                                                |
+| ---------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
+| Landing page (tagline, headline, how it works, savings example, demo labels)             | Done                 | `apps/web/src/app/page.tsx`, `/how-it-works`         |
+| Photo design: hero, destination photo cards, festival tiles, group banner, `/credits`    | Done                 | `apps/web/public/images`, `image-credits.json`       |
+| Group discovery and search (route, date, optional return, tolerance ±0–3, default exact) | Done                 | `/search`, groups `GET /groups/search`               |
+| Create group (duplicate route+date refused: `MATCHING_GROUP_EXISTS`)                     | Done                 | `/groups/new`                                        |
+| Join / leave (no duplicate membership, seat caps, 24 h rejoin cooldown)                  | Done                 | `/groups/[id]`                                       |
+| Mobile number verification by one-time code, required to create or join (F6)             | Done (no real SMS)   | `/verify-phone`, identity `/me/phone/verification`   |
+| Six-stage workflow + cancelled, automatic MIN_REACHED                                    | Done                 | `@ft/domain` status machine, admin status actions    |
+| Airline quotes entered by admin (itemised), member confirms with names as on ID          | Done                 | `/admin/groups/[id]`, quote response dialog          |
+| User dashboard (my groups, next step, notifications)                                     | Done                 | `/dashboard`                                         |
+| Admin dashboard (analytics with Recharts, groups, users, bookings, CSV)                  | Done                 | `/admin/*`                                           |
+| Notifications (in-app inbox; email/SMS adapters log only)                                | Done (in-app only)   | notifications service                                |
+| Fare model in paise: ₹18,000 → ₹12,000 + ₹199 = ₹12,199, saving ₹5,801                   | Done, unit-tested    | `@ft/domain` fees                                    |
+| Honesty: no live fares, no airline partnership claims, demo data labelled                | Done                 | seed uses "Illustrative demo figure"; demo banner    |
+| Payments                                                                                 | Simulated only       | `PaymentProvider` port; no card data stored anywhere |
+| Privacy: consents (append-only), DPDP erasure across services, grievance and legal pages | Done (needs counsel) | identity, `/legal/*`, `/grievance`                   |
+| Cancellation / refund policy                                                             | Draft only           | `/legal/refunds` (marked "Draft for legal review")   |
+
+## 2. Tests (verified 2026-12-12 on `develop`)
+
+| Level                                                           | Result                                                                                                                                                                                                          |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit + integration (Vitest, PGlite)                             | 114 files, 1,063 tests passed                                                                                                                                                                                   |
+| Cross-service system test (4 real processes)                    | 10/10                                                                                                                                                                                                           |
+| E2E (Playwright)                                                | 20/20: 5 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit; 0 hydration errors                                                                                                                        |
+| Load (k6, dev machine under heavy other load)                   | 287 req/s, p95 217 ms, 0 errors in 23,014 requests (916 req/s, p95 52 ms earlier with less load; read path unchanged)                                                                                           |
+| Concurrency (k6, phones verified via dev SMS outbox)            | 60 users on a 40-seat group: 40/40 seats, never oversold, 61/61 checks                                                                                                                                          |
+| Old-browser simulation                                          | Popover API deleted in Firefox: polyfill loads, account menu opens/closes                                                                                                                                       |
+| Static gates                                                    | `typecheck`, `lint`, `format:check` all exit 0                                                                                                                                                                  |
+| Mobile audit vs MakeMyTrip, ixigo, Cleartrip, Google Flights    | `docs/research/04-measured-benchmark.md`: our JS 172–184 KB vs 0.9–2.2 MB; CLS 0; axe WCAG A/AA 0 violations (theirs 2–11 rules)                                                                                |
+| Visual design vs the same sites (first screen, desktop + phone) | `docs/research/05-visual-design-comparison.md`: 0 text below WCAG contrast (theirs 14–20; Google 0); body 16 px; no install/login walls; weak spots: search not first on phones, 12 px min text vs Google 14 px |
+| Paired speed run (phone, Slow 4G, 4× CPU, quieter machine)      | TBT 68–106 ms (theirs 0.7–2.5 s), LCP 0.86–1.14 s from localhost (favours us); `docs/research/04-measured-benchmark.md`                                                                                         |
+
+Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists but has never run), real iOS 16
+Safari and real Android phones, Docker images, field timings from a deployed host. Once Docker works:
+`npm run verify:postgres` runs the whole integration suite on real PostgreSQL 16.
+
+## 3. Bugs found and fixed today (all with a regression test)
+
+- Web BFF did not forward the visitor's IP → the whole site shared one rate-limit bucket and one login-throttle key.
+- Account erasure released seats already ticketed with the airline (resale risk) and could keep naming the erased user
+  as an event recipient.
+- Quote expiry ran an `UPDATE` on every public read → write-free reads + hourly job (380 → 916 req/s).
+- Security review: 14 of 15 findings fixed, 1 partly (F6 seat squatting); F8d, F9 per-producer keys and F15 were done
+  on branch `fix/events-hardening`, F9 Ed25519 event signatures on `fix/event-signatures-ed25519` (see the status
+  table in `docs/security/SECURITY_REVIEW_2026-12-12.md`).
+- Web typecheck failed in a fresh clone (missing route types) → `next typegen` before `tsc`.
+- Playwright left 5 servers running after tests → graceful SIGTERM shutdown.
+- CI `format:check` would have failed on 112 files → formatted.
+
+## 4. Deployment readiness
+
+| Item                                                 | State                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| Dockerfiles (node:24-alpine, non-root, healthchecks) | Written, **never built** (user is not in the `docker` group)            |
+| `docker-compose.yml` (Postgres, per-service roles)   | Written, **never run**                                                  |
+| GitHub Actions (CI, CodeQL, dev/staging/prod deploy) | Written and SHA-pinned, **never run** (no remote)                       |
+| Secrets                                              | None committed; `.env.example` has placeholders that production refuses |
+| Production checklist                                 | `docs/DEPLOYMENT_GUIDE.md`                                              |
+
+### What the owner needs to provide
+
+1. A GitHub repository URL and `gh auth login` (or an SSH key) to push `main` and `develop`.
+2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in. Then
+   run `npm run verify:postgres` (integration suite on real PostgreSQL) and `docker compose up --build`.
+3. For any public deployment: a host, a managed Postgres in an Indian region, real secrets in a secret manager, and
+   legal review of the privacy, refund and grievance pages.
+4. Before taking real users or money: move off the university Claude account (education and research use only).
+
+## 5. Technical debt and open risks
+
+- **Seat squatting (F6):** caps exist and a verified mobile number (one per active account) is required to create or
+  join; a refundable deposit is still open (needs a real payment gateway, not simulated).
+- **No SMS provider:** the `SmsSender` port has only a log-only adapter; production answers 503 to every code request.
+  A provider registered on a DLT platform (TRAI rules), with a sender ID and an approved OTP template, is needed before
+  launch. Per-IP daily caps (30) can hit users behind carrier CGNAT; tune with real traffic.
+- **Event signatures (F9, fixed):** Ed25519; consumers hold only public keys, so a compromised consumer cannot forge
+  another producer's events. Still true by design: a compromised producer can sign its own event types, and the
+  destination is not signed (harmless while every subscriber gets the same events; revisit if that changes).
+  Operators must now generate two event key pairs and `IDENTITY_HASH_SECRET` (`docs/DEPLOYMENT_GUIDE.md`).
+- **Consent withdrawal (F8d)** reaches groups asynchronously (normally < 1 s, longer while groups is down); a
+  confirmation in that window is cancelled when the event arrives. Withdrawals made before this change were never sent
+  (no backfill; nothing is deployed yet). Whether the member's contact phone counts as airline data is open (kept today).
+- **Retention numbers** (35-day dedupe, 30-day dead letters) were reasoned from the relay rules, not tuned on real
+  traffic; the purge indexes were created without `CONCURRENTLY` (fine while tables are small).
+- **Registration reveals whether an email exists** (`EMAIL_TAKEN`), a deliberate UX trade-off for now.
+- **Rate limits are in-process:** several gateway replicas need a shared store (Redis).
+- **Refresh-token dedupe in the web app** is per process (several web replicas need sticky sessions or a shared lock).
+- **Web behind no proxy** (`WEB_TRUSTED_PROXY_HOPS=0`) trusts the client's `X-Forwarded-For`; production must run the
+  web app behind a proxy and set it to 1 or more.
+- **Boot-time migrations** take no lock; run them as a separate deploy step when there are several replicas.
+- **Cancellation/refund terms** are placeholders; airline quotes are entered manually (no GDS/NDC integration).

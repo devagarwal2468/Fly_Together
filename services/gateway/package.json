@@ -1,0 +1,31 @@
+{
+  "name": "@ft/gateway-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Single public entry point: routing, rate limits, CORS, request ids, admin overview composition.",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/reply-from": "^12.9.2",
+    "@ft/contracts": "*",
+    "@ft/domain": "*",
+    "@ft/platform": "*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "jose": "^6.3.1",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2"
+  }
+}

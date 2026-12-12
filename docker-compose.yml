@@ -1,0 +1,112 @@
+# Local full stack: Postgres + 4 services + web.
+#   cp .env.example .env && docker compose up --build
+# Web: http://localhost:3000   Gateway: http://localhost:4000
+name: flytogether
+
+# Event keys (security review F9): each producer signs with its own Ed25519 private key; each
+# consumer gets only the public keys of the producers it reads from. The gateway handles no events
+# and gets none.
+x-service-env: &service-env
+  NODE_ENV: production
+  LOG_LEVEL: info
+  JWKS_URL: http://identity:4001/.well-known/jwks.json
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 3s
+  retries: 6
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: postgres
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?set in .env}
+      GROUPS_DB_PASSWORD: ${GROUPS_DB_PASSWORD:?set in .env}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?set in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER}']
+      <<: *healthcheck
+
+  identity:
+    build: { context: ., dockerfile: services/identity/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: identity
+      # Only the gateway can reach identity; it forwards a sanitised X-Forwarded-For chain.
+      TRUST_PROXY: 'true'
+      PORT: 4001
+      DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?generate with openssl genpkey -algorithm ed25519}
+      EVENT_SIGNING_KEY: ${IDENTITY_EVENT_PRIVATE_KEY:?set in .env}
+      IDENTITY_HASH_SECRET: ${IDENTITY_HASH_SECRET:?set in .env}
+      PHONE_OTP_SECRET: ${PHONE_OTP_SECRET:?set in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      EVENT_SUBSCRIBERS: http://notifications:4003/internal/events,http://groups:4002/internal/events
+    depends_on: { postgres: { condition: service_healthy } }
+
+  groups:
+    build: { context: ., dockerfile: services/groups/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: groups
+      PORT: 4002
+      DATABASE_URL: postgres://groups:${GROUPS_DB_PASSWORD}@postgres:5432/groups
+      EVENT_SUBSCRIBERS: http://notifications:4003/internal/events
+      EVENT_SIGNING_KEY: ${GROUPS_EVENT_PRIVATE_KEY:?set in .env}
+      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_PUBLIC_KEY:?set in .env}
+      PLATFORM_FEE_PER_SEAT_PAISE: ${PLATFORM_FEE_PER_SEAT_PAISE:-19900}
+      FEE_TAX_BPS: ${FEE_TAX_BPS:-0}
+    depends_on:
+      { postgres: { condition: service_healthy }, identity: { condition: service_started } }
+
+  notifications:
+    build: { context: ., dockerfile: services/notifications/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: notifications
+      PORT: 4003
+      DATABASE_URL: postgres://notifications:${NOTIFICATIONS_DB_PASSWORD}@postgres:5432/notifications
+      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_PUBLIC_KEY:?set in .env},groups:${GROUPS_EVENT_PUBLIC_KEY:?set in .env}
+    depends_on: { postgres: { condition: service_healthy } }
+
+  gateway:
+    build: { context: ., dockerfile: services/gateway/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: gateway
+      PORT: 4000
+      IDENTITY_URL: http://identity:4001
+      GROUPS_URL: http://groups:4002
+      NOTIFICATIONS_URL: http://notifications:4003
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Only the web BFF (fixed address below) may tell the gateway who the visitor is.
+      TRUST_PROXY: 172.28.0.10
+    ports: ['4000:4000']
+    depends_on: [identity, groups, notifications]
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      NODE_ENV: production
+      GATEWAY_URL: http://gateway:4000
+      # Reverse proxies in front of the web server that append X-Forwarded-For (0 = none).
+      WEB_TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
+    ports: ['3000:3000']
+    depends_on: [gateway]
+    networks:
+      default: { ipv4_address: 172.28.0.10 }
+
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.28.0.0/24 }]
+
+volumes:
+  pgdata:

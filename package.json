@@ -14,19 +14,26 @@
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 && npm run lint -w @ft/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "verify:postgres": "bash scripts/verify-real-postgres.sh",
     "test:watch": "vitest",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "dev": "node scripts/dev.mjs",
+    "seed": "node scripts/seed.mjs",
+    "images:manifest": "node scripts/gen-image-manifest.mjs",
+    "test:perf": "k6 run tests/performance/search-load.js",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "1.64",
     "@types/node": "^20.19.43",
-    "@vitest/coverage-v8": "^3.2.7",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.39.5",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
@@ -34,6 +41,6 @@
     "tsx": "^4.23.15",
     "typescript": "5.9",
     "typescript-eslint": "^8.75.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }

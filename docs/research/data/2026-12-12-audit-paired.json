@@ -1,0 +1,142 @@
+{
+  "measuredAt": "2026-12-12",
+  "note": "Paired run: FlyTogether (local production build) and competitors measured back to back in one script run, twice. Load average 6.2 then 2.4 (earlier runs: 14-25). Method as scripts/audit-mobile.mjs: Chrome, Pixel 7, Slow 4G (150 ms, 1.6 Mbps), 4x CPU, median of 3 loads.",
+  "rounds": [
+    [
+      {
+        "url": "http://localhost:3000/",
+        "fcpMs": 912,
+        "lcpMs": 912,
+        "tbtMs": 106,
+        "cls": 0,
+        "jsKB": 172,
+        "totalKB": 335,
+        "requests": 24,
+        "error": null
+      },
+      {
+        "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+        "fcpMs": 860,
+        "lcpMs": 860,
+        "tbtMs": 68,
+        "cls": 0,
+        "jsKB": 184,
+        "totalKB": 331,
+        "requests": 27,
+        "error": null
+      },
+      {
+        "url": "https://www.google.com/travel/flights",
+        "fcpMs": 2096,
+        "lcpMs": 2496,
+        "tbtMs": 709,
+        "cls": 0.036,
+        "jsKB": 943,
+        "totalKB": 1600,
+        "requests": 47,
+        "error": null
+      },
+      {
+        "url": "https://www.makemytrip.com/flights/",
+        "fcpMs": 824,
+        "lcpMs": 1008,
+        "tbtMs": 1117,
+        "cls": 0.097,
+        "jsKB": 1238,
+        "totalKB": 1800,
+        "requests": 104,
+        "error": null
+      },
+      {
+        "url": "https://www.ixigo.com/flights",
+        "fcpMs": 1784,
+        "lcpMs": 1784,
+        "tbtMs": 1194,
+        "cls": 0,
+        "jsKB": 2146,
+        "totalKB": 2437,
+        "requests": 155,
+        "error": null
+      },
+      {
+        "url": "https://www.cleartrip.com/flights",
+        "fcpMs": 2908,
+        "lcpMs": 2908,
+        "tbtMs": 2486,
+        "cls": 0.085,
+        "jsKB": 2228,
+        "totalKB": 4236,
+        "requests": 174,
+        "error": null
+      }
+    ],
+    [
+      {
+        "url": "http://localhost:3000/",
+        "fcpMs": 1140,
+        "lcpMs": 1140,
+        "tbtMs": 102,
+        "cls": 0,
+        "jsKB": 172,
+        "totalKB": 337,
+        "requests": 25,
+        "error": null
+      },
+      {
+        "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+        "fcpMs": 1024,
+        "lcpMs": 1024,
+        "tbtMs": 68,
+        "cls": 0,
+        "jsKB": 184,
+        "totalKB": 329,
+        "requests": 26,
+        "error": null
+      },
+      {
+        "url": "https://www.google.com/travel/flights",
+        "fcpMs": 2216,
+        "lcpMs": 2488,
+        "tbtMs": 696,
+        "cls": 0.036,
+        "jsKB": 943,
+        "totalKB": 1600,
+        "requests": 47,
+        "error": null
+      },
+      {
+        "url": "https://www.makemytrip.com/flights/",
+        "fcpMs": 988,
+        "lcpMs": 1136,
+        "tbtMs": 1082,
+        "cls": 0.097,
+        "jsKB": 1238,
+        "totalKB": 1782,
+        "requests": 98,
+        "error": null
+      },
+      {
+        "url": "https://www.ixigo.com/flights",
+        "fcpMs": 1872,
+        "lcpMs": 1872,
+        "tbtMs": 1107,
+        "cls": 0,
+        "jsKB": 2145,
+        "totalKB": 2434,
+        "requests": 156,
+        "error": null
+      },
+      {
+        "url": "https://www.cleartrip.com/flights",
+        "fcpMs": 3348,
+        "lcpMs": 3348,
+        "tbtMs": 2528,
+        "cls": 0.085,
+        "jsKB": 2228,
+        "totalKB": 4236,
+        "requests": 174,
+        "error": null
+      }
+    ]
+  ]
+}

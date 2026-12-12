@@ -1,0 +1,384 @@
+@import 'tailwindcss';
+
+/*
+ * FlyTogether India design tokens. Source of truth: docs/research/02-design-system.md §6.
+ * Tailwind's default palette is reset so only brand colours exist.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Navy (brand ink) */
+  --color-navy-50: #f2f6fd;
+  --color-navy-100: #e2eaf7;
+  --color-navy-200: #c7d5ee;
+  --color-navy-300: #a3b8df;
+  --color-navy-400: #7692c7;
+  --color-navy-500: #5171ac;
+  --color-navy-600: #365692;
+  --color-navy-700: #26437a;
+  --color-navy-800: #183060;
+  --color-navy-900: #0f2248;
+  --color-navy-950: #061431;
+
+  /* Orange (accent). Text-safe on white: 600+. 500 = fills/large text only. */
+  --color-orange-50: #fff5ed;
+  --color-orange-100: #ffe6d4;
+  --color-orange-200: #ffcead;
+  --color-orange-300: #ffa56d;
+  --color-orange-400: #f97c2f;
+  --color-orange-500: #e66003;
+  --color-orange-600: #c84b01;
+  --color-orange-700: #9f3501;
+  --color-orange-800: #802603;
+  --color-orange-900: #5e1d08;
+  --color-orange-950: #3e1308;
+
+  /* Gray (navy-tinted neutral) */
+  --color-gray-50: #f8f9fb;
+  --color-gray-100: #eef0f3;
+  --color-gray-200: #e0e3e7;
+  --color-gray-300: #caced3;
+  --color-gray-400: #8e939a;
+  --color-gray-500: #6d737d;
+  --color-gray-600: #525962;
+  --color-gray-700: #3d444f;
+  --color-gray-800: #29313c;
+  --color-gray-900: #171e29;
+  --color-gray-950: #0a111b;
+
+  --color-success-50: #eafcf0;
+  --color-success-100: #d2f6dd;
+  --color-success-200: #a9ebbf;
+  --color-success-300: #72d699;
+  --color-success-400: #3dbb75;
+  --color-success-500: #0fa05c;
+  --color-success-600: #02844b;
+  --color-success-700: #02703f;
+  --color-success-800: #005830;
+  --color-success-900: #024122;
+  --color-success-950: #072a17;
+
+  --color-warning-50: #fff9e2;
+  --color-warning-100: #fff0c1;
+  --color-warning-200: #ffde8c;
+  --color-warning-300: #fdc43f;
+  --color-warning-400: #efa804;
+  --color-warning-500: #d68c05;
+  --color-warning-600: #b66c02;
+  --color-warning-700: #925001;
+  --color-warning-800: #753c03;
+  --color-warning-900: #592d08;
+  --color-warning-950: #3b1e0a;
+
+  --color-danger-50: #fff4f3;
+  --color-danger-100: #ffe4e1;
+  --color-danger-200: #ffcbc5;
+  --color-danger-300: #ffa098;
+  --color-danger-400: #f86e68;
+  --color-danger-500: #e64343;
+  --color-danger-600: #d0242d;
+  --color-danger-700: #ac1922;
+  --color-danger-800: #88131a;
+  --color-danger-900: #641114;
+  --color-danger-950: #420e0e;
+
+  --color-info-50: #f0f8ff;
+  --color-info-100: #dbeefe;
+  --color-info-200: #b9deff;
+  --color-info-300: #86c5fa;
+  --color-info-400: #48a7f1;
+  --color-info-500: #008cdd;
+  --color-info-600: #0279be;
+  --color-info-700: #02629c;
+  --color-info-800: #004d7c;
+  --color-info-900: #00385d;
+  --color-info-950: #00253f;
+
+  /* Chart palette (admin only; max 4 series, fixed order) */
+  --color-chart-1: #365692;
+  --color-chart-2: #e66003;
+  --color-chart-3: #029393;
+  --color-chart-4: #8656b7;
+
+  /* Type scale */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-h4: 1.125rem;
+  --text-h4--line-height: 1.625rem;
+  --text-h4--letter-spacing: -0.01em;
+  --text-h4--font-weight: 600;
+  --text-h3: 1.375rem;
+  --text-h3--line-height: 1.875rem;
+  --text-h3--letter-spacing: -0.015em;
+  --text-h3--font-weight: 650;
+  --text-h2: 1.75rem;
+  --text-h2--line-height: 2.25rem;
+  --text-h2--letter-spacing: -0.02em;
+  --text-h2--font-weight: 700;
+  --text-h1: 2.25rem;
+  --text-h1--line-height: 2.625rem;
+  --text-h1--letter-spacing: -0.025em;
+  --text-h1--font-weight: 700;
+  --text-display: clamp(2.25rem, 1.5rem + 3.2vw, 4rem);
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 800;
+  --text-price-lg: 1.75rem;
+  --text-price-lg--line-height: 1.1;
+  --text-price-lg--letter-spacing: -0.015em;
+  --text-price-lg--font-weight: 700;
+  --text-price-xl: 2.5rem;
+  --text-price-xl--line-height: 1;
+  --text-price-xl--letter-spacing: -0.02em;
+  --text-price-xl--font-weight: 800;
+  --text-stat: 2rem;
+  --text-stat--line-height: 1.1;
+  --text-stat--letter-spacing: -0.02em;
+  --text-stat--font-weight: 700;
+
+  --breakpoint-xs: 22.5rem;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 28px;
+
+  --shadow-xs: 0 1px 2px rgb(6 20 49 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(6 20 49 / 0.05), 0 1px 3px rgb(6 20 49 / 0.08);
+  --shadow-md:
+    0 1px 2px rgb(6 20 49 / 0.04), 0 4px 8px -2px rgb(6 20 49 / 0.08),
+    0 2px 4px -2px rgb(6 20 49 / 0.04);
+  --shadow-lg:
+    0 2px 4px rgb(6 20 49 / 0.04), 0 12px 24px -6px rgb(6 20 49 / 0.1),
+    0 4px 8px -4px rgb(6 20 49 / 0.06);
+  --shadow-xl: 0 4px 8px rgb(6 20 49 / 0.04), 0 24px 48px -12px rgb(6 20 49 / 0.18);
+  --shadow-up: 0 -1px 0 rgb(6 20 49 / 0.06), 0 -8px 24px -12px rgb(6 20 49 / 0.12);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --animate-fade-in: fade-in 200ms var(--ease-out) both;
+  --animate-rise-in: rise-in 200ms var(--ease-out) both;
+  --animate-sheet-up: sheet-up 280ms var(--ease-out) both;
+  --animate-spin: spin 0.8s linear infinite;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* Font families reference next/font CSS variables, so they must be inline. */
+@theme inline {
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, 'Segoe UI', Roboto, var(--font-deva, sans-serif),
+    sans-serif;
+  --font-display:
+    var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, var(--font-deva, sans-serif),
+    sans-serif;
+
+  --color-canvas: var(--ft-canvas);
+  --color-surface: var(--ft-surface);
+  --color-surface-muted: var(--ft-surface-muted);
+  --color-ink: var(--ft-ink);
+  --color-ink-strong: var(--ft-ink-strong);
+  --color-ink-muted: var(--ft-ink-muted);
+  --color-ink-subtle: var(--ft-ink-subtle);
+  --color-line: var(--ft-line);
+  --color-line-strong: var(--ft-line-strong);
+  --color-accent: var(--ft-accent);
+  --color-accent-hover: var(--ft-accent-hover);
+  --color-accent-fill: var(--ft-accent-fill);
+  --color-accent-soft: var(--ft-accent-soft);
+  --color-accent-ink: var(--ft-accent-ink);
+  --color-primary: var(--ft-primary);
+  --color-primary-hover: var(--ft-primary-hover);
+  --color-focus: var(--ft-focus);
+}
+
+:root {
+  --ft-canvas: #ffffff;
+  --ft-surface: #ffffff;
+  --ft-surface-muted: #f8f9fb;
+  --ft-ink-strong: #061431;
+  --ft-ink: #0f2248;
+  --ft-ink-muted: #525962;
+  --ft-ink-subtle: #6d737d;
+  --ft-line: #e0e3e7;
+  --ft-line-strong: #8e939a;
+  --ft-primary: #0f2248;
+  --ft-primary-hover: #183060;
+  --ft-accent: #c84b01;
+  --ft-accent-hover: #9f3501;
+  --ft-accent-fill: #e66003;
+  --ft-accent-soft: #fff5ed;
+  --ft-accent-ink: #9f3501;
+  --ft-focus: #c84b01;
+
+  --ft-dur-instant: 80ms;
+  --ft-dur-fast: 140ms;
+  --ft-dur-base: 200ms;
+  --ft-dur-slow: 280ms;
+  --ft-dur-slower: 400ms;
+
+  --ft-header-h: 64px;
+  --ft-bottom-nav-h: 64px;
+}
+
+.surface-dark {
+  --ft-surface: #0f2248;
+  --ft-ink-strong: #ffffff;
+  --ft-ink: #ffffff;
+  --ft-ink-muted: #c7d5ee;
+  --ft-ink-subtle: #a3b8df;
+  --ft-line: #26437a;
+  --ft-accent-ink: #ffa56d;
+  --ft-focus: #ffa56d;
+  color: var(--ft-ink);
+}
+
+@layer base {
+  html {
+    color: var(--ft-ink);
+    background: var(--ft-canvas);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: calc(var(--ft-header-h) + 8px);
+    scroll-padding-bottom: calc(var(--ft-bottom-nav-h) + 24px);
+  }
+  /* The page behind a modal <dialog> stays still; the gutter stops the layout shifting sideways. */
+  html:has(dialog:modal) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+  /* Pages with their own bottom bar (group detail, admin) hide the bottom nav (spec §3.17). Done
+     in CSS so the nav's element tree never depends on the route (see bottom-nav.tsx). */
+  body:has([data-replaces-bottom-nav]) [data-bottom-nav] {
+    display: none;
+  }
+  /* Browsers without the Popover API: keep closed panels hidden even if the polyfill's own styles
+     are blocked or not loaded yet. The polyfill marks open panels with the ":popover-open" class. */
+  @supports not selector(:popover-open) {
+    [popover]:not(.\:popover-open) {
+      display: none;
+    }
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+    color: var(--ft-ink-strong);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ft-focus);
+    outline-offset: 2px;
+  }
+  .tabular,
+  [data-money] {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: var(--color-navy-100);
+    color: var(--color-navy-950);
+  }
+  /* Native disclosure marker replaced by our own chevron. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  :lang(hi) {
+    line-height: 1.65;
+    letter-spacing: 0 !important;
+  }
+  :lang(hi) .uppercase {
+    text-transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Fine dotted grid used behind the hero; a static, cheap background (no gradients behind text). */
+  .bg-dot-grid {
+    background-image: radial-gradient(rgb(15 34 72 / 0.09) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: 75rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+@utility safe-bottom {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
