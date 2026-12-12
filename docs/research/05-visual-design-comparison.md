@@ -120,9 +120,9 @@ MakeMyTrip spend first-screen area on promotions.
   - The search and home pages still show 0 axe violations and CLS 0, with JS unchanged at 184 / 172 KB.
   - Both pages render FCP and LCP in 1.2–1.3 s on emulated Slow 4G with 4× CPU throttling, on this
     (loaded) machine.
-  - **Weak spot:** TBT is 545–627 ms in that run, above Lighthouse's 200 ms "good" mark. Part of that is the
-    machine (about 14 of 20 cores were busy with other work). Measure it again on an idle machine or a
-    deployed host before claiming anything.
+  - **TBT** was 545–627 ms in that run while about 14 of 20 cores were busy with other work. In a paired run on
+    a quieter machine it was 68–106 ms, under Lighthouse's 200 ms "good" mark; Google Flights was 696–709 ms
+    in the same run ([04, paired timing run](04-measured-benchmark.md#paired-timing-run-later-on-2026-12-12-quieter-machine)).
 
 ## How to judge "as good as or better than" next
 

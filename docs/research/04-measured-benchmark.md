@@ -23,13 +23,13 @@ that FlyTogether is a better product: those sites do far more (live fares, offer
 
 **Reliability of the numbers:**
 
-| Metric                | Reliable? | Why                                                                                                                                                               |
-| --------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JS bytes, total bytes | Yes       | Network-log counts                                                                                                                                                |
-| Requests              | Yes       | Network-log counts                                                                                                                                                |
-| CLS                   | Yes       | Layout stability                                                                                                                                                  |
-| axe violations        | Yes       | Rule results                                                                                                                                                      |
-| TBT, FCP, LCP         | **No**    | Other jobs shared the machine (load average 5–120 during the runs); one of our own pages read 75 ms TBT in one run and 1,854 ms in the next. Do not compare them. |
+| Metric                | Reliable?         | Why                                                                                                                                                                    |
+| --------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JS bytes, total bytes | Yes               | Network-log counts                                                                                                                                                     |
+| Requests              | Yes               | Network-log counts                                                                                                                                                     |
+| CLS                   | Yes               | Layout stability                                                                                                                                                       |
+| axe violations        | Yes               | Rule results                                                                                                                                                           |
+| TBT, FCP, LCP         | **No** (this run) | Other jobs shared the machine (load average 5–120 during the runs); one of our own pages read 75 ms TBT in one run and 1,854 ms in the next. See the paired run below. |
 
 ## Results
 
@@ -72,12 +72,37 @@ that FlyTogether is a better product: those sites do far more (live fares, offer
 
 **Does not show:**
 
-- **Speed.** Timing metrics (FCP/LCP/TBT) were not stable on the shared machine. A fair speed
-  comparison needs our site deployed on a real host in India and measured from the same network, for
-  example with PageSpeed Insights / CrUX field data once real traffic exists.
+- **Field speed.** Lab timings are not what real visitors on real phones and networks get. That needs our
+  site deployed on a host in India and field data (PageSpeed Insights / CrUX) once real traffic exists.
+  The paired lab run below is the best evidence available until then.
 - **Like-for-like pages.** The competitors' pages carry live search, offers, personalisation, analytics
   and ads. Ours carries demo data. Their weight buys features we do not have.
 - **Product quality.** Booking success, fare quality and support are not measured here.
+
+## Paired timing run (later on 2026-12-12, quieter machine)
+
+The first runs could not compare timings because the machine was busy (see above). Once the load average
+fell to 6.2 and then 2.4, both sites were measured back to back in the same script run, twice. The method is
+the one above. Raw data: [`data/2026-12-12-audit-paired.json`](data/2026-12-12-audit-paired.json).
+
+| Page (phone, Slow 4G, 4× CPU, median of 3) | TBT, round 1 / 2 | LCP, round 1 / 2 | CLS   | JS       |
+| ------------------------------------------ | ---------------- | ---------------- | ----- | -------- |
+| **FlyTogether home**                       | **106 / 102 ms** | 0.91 / 1.14 s    | 0     | 172 KB   |
+| **FlyTogether search (BLR → DEL)**         | **68 / 68 ms**   | 0.86 / 1.02 s    | 0     | 184 KB   |
+| Google Flights                             | 709 / 696 ms     | 2.50 / 2.49 s    | 0.036 | 943 KB   |
+| MakeMyTrip `/flights/`                     | 1,117 / 1,082 ms | 1.01 / 1.14 s    | 0.097 | 1,238 KB |
+| ixigo `/flights`                           | 1,194 / 1,107 ms | 1.78 / 1.87 s    | 0     | 2,146 KB |
+| Cleartrip `/flights`                       | 2,528 / 2,486 ms | 2.91 / 3.35 s    | 0.085 | 2,228 KB |
+
+**How to read it:**
+
+- **TBT is fair to compare.** It measures main-thread work in the browser (CPU, throttled the same way for
+  every site). Ours is under Lighthouse's 200 ms "good" mark in both rounds; the others range from 0.7 to
+  2.5 s.
+- **LCP and FCP favour us.** Our pages came from this machine: emulated latency applied, but no real distance
+  to a server. The competitors also pay real internet round trips. Read their LCP as an upper bound for them,
+  not a fair race.
+- **Same caveat as above:** their pages do far more (live inventory, offers, personalisation, analytics).
 
 ## Issues this audit found in our own pages (fixed the same day)
 
