@@ -7,6 +7,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Optional shared rate limits: with `REDIS_URL` set, every gateway replica counts against one budget per person / IP
+  (`@fastify/rate-limit` Redis store). Unset keeps per-process counters. If Redis is unreachable, requests pass
+  (logged) instead of the site failing. CI runs a two-replica test against a Redis service container.
 - Photo-led design: full-bleed hero photo with the search card over its edge; group cards with the destination's
   landmark photo (row layout on search results); festival tiles (Diwali, Chhath Puja, Durga Puja); a photo banner
   on the group page; thumbnails on the dashboard; a photo closing band. 37 photos from Wikimedia Commons (CC BY /

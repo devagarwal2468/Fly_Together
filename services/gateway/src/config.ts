@@ -46,6 +46,14 @@ export const gatewayConfigSchema = baseConfigSchema
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(10),
     TRUST_PROXY: trustProxy,
     UPSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+    /**
+     * Shared rate-limit store. Unset: counters live in this process, which is right for one
+     * replica only. With several gateway replicas set it, or each replica grants the full budget.
+     */
+    REDIS_URL: z
+      .string()
+      .regex(/^rediss?:\/\/\S+$/, 'must be a redis:// or rediss:// URL')
+      .optional(),
   })
   .superRefine((c, ctx) => {
     if (c.NODE_ENV === 'production' && c.TRUST_PROXY === true) {

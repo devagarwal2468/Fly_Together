@@ -106,7 +106,9 @@ a deployed host.
 - **Retention numbers** (35-day dedupe, 30-day dead letters) were reasoned from the relay rules, not tuned on real
   traffic; the purge indexes were created without `CONCURRENTLY` (fine while tables are small).
 - **Registration reveals whether an email exists** (`EMAIL_TAKEN`), a deliberate UX trade-off for now.
-- **Rate limits are in-process:** several gateway replicas need a shared store (Redis).
+- **Rate limits:** per process by default; set `REDIS_URL` when running several gateway replicas so they share one
+  budget (tested on real Redis in CI). If Redis is down, requests pass unthrottled rather than failing (logged).
+  Identity's sign-in throttle was already shared: it lives in the `login_throttle` table.
 - **Refresh-token dedupe in the web app** is per process (several web replicas need sticky sessions or a shared lock).
 - **Web behind no proxy** (`WEB_TRUSTED_PROXY_HOPS=0`) trusts the client's `X-Forwarded-For`; production must run the
   web app behind a proxy and set it to 1 or more.
