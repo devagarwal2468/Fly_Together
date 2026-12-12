@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatWait,
-  secondsUntil,
-  verifyPhoneHref,
-} from '@/lib/phone-verification';
+import { formatWait, secondsUntil, verifyPhoneHref } from '@/lib/phone-verification';
 
 describe('verifyPhoneHref', () => {
   it('returns to a same-site path, keeping its fragment', () => {
