@@ -29,6 +29,13 @@
       "when": 1797055589440,
       "tag": "0003_min_reached_at",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797055866239,
+      "tag": "0004_erased_users",
+      "breakpoints": true
     }
   ]
 }

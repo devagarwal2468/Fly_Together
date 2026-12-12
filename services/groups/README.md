@@ -110,6 +110,13 @@ Admin (role permissions from `@ft/domain`):
 | `GET /admin/bookings?status&groupId&limit` / `PATCH /admin/bookings/:id` | CONFIRMED → BOOKED/CANCELLED, BOOKED → CANCELLED.                                                                                                                             |
 | `GET /admin/stats?includeDemo`                                           | Totals, groups by status, top-5 routes by seats, conversion funnel, groups created per week (8 weeks, Monday IST).                                                            |
 
+## Erasure (`user.erased`)
+
+The handler records the id in `erased_users`, marks every active membership `LEFT` through the
+leave path (seats released, unbooked requests cancelled, automatic status rule) without emitting
+events, anonymises member rows and drops passenger names except on `BOOKED` requests. Any request
+whose token belongs to an erased user gets 401.
+
 ## Events (transactional outbox)
 
 `group.created`, `group.member_joined`, `group.member_left`, `group.status_changed`,

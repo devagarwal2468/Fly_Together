@@ -17,6 +17,7 @@ import { ALL_STATUSES, isOpenForJoining } from '@ft/domain';
 import {
   airlineQuotes,
   bookingRequests,
+  erasedUsers,
   groupMembers,
   groupStatusHistory,
   travelGroups,
@@ -25,6 +26,7 @@ import {
 import type {
   BookingRepository,
   BookingWithGroup,
+  ErasedUserRepository,
   EventPublisher,
   GroupRepository,
   HistoryRepository,
@@ -199,6 +201,17 @@ export function memberRepository(db: Executor): MemberRepository {
         .from(m)
         .where(and(eq(m.userId, userId), eq(m.status, 'ACTIVE')))
         .orderBy(desc(m.joinedAt));
+    },
+    async anonymiseUser(userId) {
+      await db
+        .update(m)
+        .set({
+          displayName: 'Deleted user',
+          contactPhone: null,
+          shareNameWithGroup: false,
+          maxAcceptableFare: null,
+        })
+        .where(eq(m.userId, userId));
     },
     async countOpenGroupsForUser(userId) {
       const [row] = await db
@@ -393,6 +406,12 @@ export function bookingRepository(db: Executor): BookingRepository {
         ),
         limit,
       ),
+    async dropUnbookedNamesForUser(userId) {
+      await db
+        .update(b)
+        .set({ passengerNames: null })
+        .where(and(eq(b.userId, userId), ne(b.status, 'BOOKED')));
+    },
     async withGroup(row: BookingRow) {
       const [grp] = await db.select(groupSummary).from(g).where(eq(g.id, row.groupId)).limit(1);
       if (!grp) throw new Error('booking without group');
@@ -416,6 +435,22 @@ export function historyRepository(db: Executor): HistoryRepository {
   };
 }
 
+export function erasedUserRepository(db: Executor): ErasedUserRepository {
+  return {
+    async add(userId, now) {
+      await db.insert(erasedUsers).values({ userId, erasedAt: now }).onConflictDoNothing();
+    },
+    async isErased(userId) {
+      const rows = await db
+        .select({ userId: erasedUsers.userId })
+        .from(erasedUsers)
+        .where(eq(erasedUsers.userId, userId))
+        .limit(1);
+      return rows.length > 0;
+    },
+  };
+}
+
 export function eventPublisher(db: Executor, clock: () => Date): EventPublisher {
   return {
     async publish(type, payload) {
@@ -431,6 +466,7 @@ export function repositories(db: Executor, clock: () => Date): Repositories {
     quotes: quoteRepository(db),
     bookings: bookingRepository(db),
     history: historyRepository(db),
+    erasedUsers: erasedUserRepository(db),
     events: eventPublisher(db, clock),
   };
 }

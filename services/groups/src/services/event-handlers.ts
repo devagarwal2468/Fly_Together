@@ -1,34 +1,45 @@
-import { eq } from 'drizzle-orm';
 import type { DomainEvent } from '@ft/contracts';
-import type { Executor } from '@ft/platform';
-import { bookingRequests, groupMembers } from '../db/schema';
+import type { EventHandler, Executor } from '@ft/platform';
+import { repositories } from '../repositories/drizzle';
+import type { PaymentProvider } from './payment';
+import { releaseMembership } from './workflow';
+
+export interface EventHandlerDeps {
+  clock: () => Date;
+  payments: PaymentProvider;
+}
 
 /**
- * Events this service consumes from other services. Runs inside the consumer's
- * transaction, after the event id was recorded, so each event applies exactly once.
+ * Events this service consumes from other services. Runs inside the consumer's transaction,
+ * after the event id was recorded, so each event applies exactly once.
  */
-export async function handleIncomingEvent(event: DomainEvent, tx: Executor): Promise<void> {
-  if (event.type !== 'user.erased') return;
-  const { userId } = event.payload;
-  // DPDP right to erasure: remove what identifies the person. Seat counts stay, so groups
-  // other travellers rely on are not disturbed.
-  await tx
-    .update(groupMembers)
-    .set({ displayName: 'Deleted user', contactPhone: null, shareNameWithGroup: false })
-    .where(eq(groupMembers.userId, userId));
-  // Passenger names on requests that never became bookings are no longer needed. Names on
-  // BOOKED requests are kept: they are part of a contract submitted to an airline (retention
-  // for legal obligations — confirm the period with counsel).
-  const requests = await tx
-    .select()
-    .from(bookingRequests)
-    .where(eq(bookingRequests.userId, userId));
-  for (const r of requests) {
-    if (r.status !== 'BOOKED' && r.passengerNames != null) {
-      await tx
-        .update(bookingRequests)
-        .set({ passengerNames: null })
-        .where(eq(bookingRequests.id, r.id));
-    }
+export function createEventHandler(deps: EventHandlerDeps): EventHandler {
+  return async (event: DomainEvent, tx: Executor) => {
+    if (event.type !== 'user.erased') return;
+    await eraseUser(tx, event.payload.userId, deps);
+  };
+}
+
+/**
+ * DPDP right to erasure (security review F8b/c).
+ * - The user id goes into erased_users, so any later request with a still-valid token gets 401.
+ * - Every ACTIVE membership is marked LEFT through the same seat-accounting path as leave
+ *   (seats released, CONFIRMED requests cancelled, automatic status rule). No event names the
+ *   erased user, so notifications never creates new inbox rows for them.
+ * - Names, phone and price preference are removed from every membership row. Passenger names
+ *   are dropped from every request except BOOKED ones, which are part of a contract submitted to
+ *   an airline (retention for legal obligations; confirm the period with counsel).
+ * Lock order: user (advisory), then each group (FOR UPDATE), then member, then booking.
+ */
+async function eraseUser(tx: Executor, userId: string, deps: EventHandlerDeps): Promise<void> {
+  const now = deps.clock();
+  const r = repositories(tx, deps.clock);
+  await r.members.lockUser(userId);
+  await r.erasedUsers.add(userId, now);
+  for (const member of await r.members.listActiveForUser(userId)) {
+    await r.groups.findByIdForUpdate(member.groupId);
+    await releaseMembership(r, deps.payments, member, { now, announce: false });
   }
+  await r.members.anonymiseUser(userId);
+  await r.bookings.dropUnbookedNamesForUser(userId);
 }

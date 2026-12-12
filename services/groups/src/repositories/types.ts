@@ -81,6 +81,8 @@ export interface MemberRepository {
   listActive(groupId: string): Promise<MemberRow[]>;
   listAll(groupId: string): Promise<MemberRow[]>;
   listActiveForUser(userId: string): Promise<MemberRow[]>;
+  /** Anonymises every membership row of the user (name, phone, price preference). */
+  anonymiseUser(userId: string): Promise<void>;
   /** ACTIVE memberships of the user in groups that are not BOOKING_CONFIRMED or CANCELLED. */
   countOpenGroupsForUser(userId: string): Promise<number>;
   /**
@@ -139,6 +141,8 @@ export interface BookingRepository {
   listForUser(userId: string): Promise<BookingWithGroup[]>;
   listAdmin(q: { status?: string; groupId?: string; limit: number }): Promise<BookingWithGroup[]>;
   withGroup(row: BookingRow): Promise<BookingWithGroup>;
+  /** Drops passenger names from every request of the user that is not BOOKED. */
+  dropUnbookedNamesForUser(userId: string): Promise<void>;
 }
 
 export interface HistoryRepository {
@@ -153,6 +157,12 @@ export interface HistoryRepository {
   listForGroup(groupId: string): Promise<HistoryRow[]>;
 }
 
+export interface ErasedUserRepository {
+  /** Records the erasure (idempotent). */
+  add(userId: string, now: Date): Promise<void>;
+  isErased(userId: string): Promise<boolean>;
+}
+
 /** Writes domain events to the transactional outbox of the current transaction. */
 export interface EventPublisher {
   publish<T extends EventType>(type: T, payload: PayloadOf<T>): Promise<void>;
@@ -164,6 +174,7 @@ export interface Repositories {
   quotes: QuoteRepository;
   bookings: BookingRepository;
   history: HistoryRepository;
+  erasedUsers: ErasedUserRepository;
   events: EventPublisher;
 }
 

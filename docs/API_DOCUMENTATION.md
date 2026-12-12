@@ -305,8 +305,12 @@ one transaction, then emits `user.erased` (groups and notifications erase their 
 
 Errors: `401` "Incorrect password" (counts towards lockout), `429 ACCOUNT_LOCKED`, `401` if already erased.
 
-> **Note:** an access token issued before erasure keeps working on groups and notifications until it expires (up to
-> `ACCESS_TOKEN_TTL_SECONDS`), because those services check only the token signature.
+Once groups has processed `user.erased`, every request to groups that carries a token for the erased user id gets
+`401 UNAUTHENTICATED` ("This account has been deleted"), on public routes too; groups keeps the id in `erased_users`.
+Joins and group creation also re-check inside their transaction, under the same per-user lock the erasure takes.
+
+> **Note:** notifications still checks only the token signature, so an access token issued before erasure keeps working
+> there until it expires (up to `ACCESS_TOKEN_TTL_SECONDS`).
 
 ### 3.8 `GET /api/me/consents`: signed-in
 
@@ -691,16 +695,16 @@ consumer endpoint. In groups the endpoint is mounted only when `eventSigningSecr
 
 Common group payload fields: `groupId`, `route` (e.g. `"BLR → DEL"`), `recipientUserIds: string[]`.
 
-| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                                                                            |
-| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                                                                            |
-| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: anonymise members, drop unbooked passenger names; notifications: delete the user's inbox                                                |
-| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                                                                   |
-| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                                                                 |
-| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                                                                   |
-| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`. Emitted for admin transitions and for the first automatic `MIN_REACHED` only |
-| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                                                                  |
-| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                                                               |
+| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                                                                                                                                                           |
+| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                                                                                                                                                           |
+| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: record the id in `erased_users`, mark active memberships `LEFT` (seats released, unbooked requests cancelled), anonymise members, drop unbooked passenger names, emit no event; notifications: delete the user's inbox |
+| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                                                                                                                                                  |
+| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                                                                                                                                                |
+| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                                                                                                                                                  |
+| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`. Emitted for admin transitions and for the first automatic `MIN_REACHED` only                                                                                |
+| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                                                                                                                                                 |
+| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                                                                                                                                              |
 
 > **Note:** for `member_joined`, `member_left` and `quote_responded` the producer fills `recipientUserIds` with all active
 > members, but notifications ignores it and notifies only `userId`. Either the field or the consumer is out of step.

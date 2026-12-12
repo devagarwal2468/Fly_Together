@@ -1,6 +1,8 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { Uuid } from '@ft/contracts';
+import { UnauthenticatedError } from '@ft/platform';
+import type { ErasedUserRepository } from '../repositories/types';
 import type { Actor } from '../services';
 import { parseIdempotencyKey, type IdempotencyService } from '../services/idempotency';
 
@@ -9,6 +11,18 @@ export const IdParams = z.object({ id: Uuid });
 /** The verified caller as a service-layer actor (display name from the token's `name` claim). */
 export function actorOf(req: FastifyRequest): Actor | undefined {
   return req.user ? { userId: req.user.sub, name: req.user.name, role: req.user.role } : undefined;
+}
+
+/**
+ * preHandler, registered after requireAuth/optionalAuth: a token whose subject was erased is
+ * refused with 401, even on public routes (F8c). One primary-key lookup per authenticated request.
+ */
+export function refuseErasedActors(erased: ErasedUserRepository) {
+  return async (req: FastifyRequest): Promise<void> => {
+    if (req.user && (await erased.isErased(req.user.sub))) {
+      throw new UnauthenticatedError('This account has been deleted');
+    }
+  };
 }
 
 export function requireActor(req: FastifyRequest): Actor {

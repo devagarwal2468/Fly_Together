@@ -21,13 +21,12 @@ export function assertSeatsAllowed(seats: number, targetSize: number, rules: Gro
   }
 }
 
-/** Call inside the transaction; takes the per-user lock so concurrent joins cannot pass the cap. */
+/** Call inside the transaction after lockActor, so concurrent joins cannot pass the cap. */
 export async function assertCanTakeAnotherGroup(
   r: Repositories,
   userId: string,
   rules: GroupRules,
 ): Promise<void> {
-  await r.members.lockUser(userId);
   if ((await r.members.countOpenGroupsForUser(userId)) >= rules.maxActiveGroupsPerUser) {
     throw new BusinessRuleError(
       'TOO_MANY_ACTIVE_GROUPS',

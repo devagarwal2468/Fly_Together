@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { CreateGroupInput, JoinGroupInput, RespondToQuoteInput } from '@ft/contracts';
 import { requireAuth, requirePermission, type TokenVerifier } from '@ft/platform';
 import type { Services } from '../services';
@@ -9,9 +9,11 @@ export function memberRoutes(
   services: Services,
   verifier: TokenVerifier,
   idem: IdempotencyService,
+  refuseErased: preHandlerAsyncHookHandler,
 ) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireAuth(verifier));
+    app.addHook('preHandler', refuseErased);
 
     app.post('/groups', { preHandler: requirePermission('group:create') }, async (req, reply) => {
       const input = CreateGroupInput.parse(req.body);

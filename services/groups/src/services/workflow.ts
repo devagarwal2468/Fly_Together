@@ -1,7 +1,8 @@
 import { statusAfterHeadcountChange, type GroupStatus } from '@ft/domain';
-import type { GroupRow } from '../db/schema';
+import type { GroupRow, MemberRow } from '../db/schema';
 import type { Repositories } from '../repositories/types';
 import { routeCode } from './mappers';
+import type { PaymentProvider } from './payment';
 
 /** Active member ids plus extra users (e.g. someone who just left), de-duplicated, in order. */
 export async function recipients(
@@ -83,4 +84,43 @@ export async function applyHeadcountRule(
     recipientUserIds: announce ? await recipients(r, grp.id, ...(o.extraRecipients ?? [])) : [],
     silent: !announce,
   });
+}
+
+/**
+ * The one seat-accounting path for a member who stops being ACTIVE (leave and erasure): marks
+ * the membership LEFT, releases its seats, cancels its CONFIRMED requests (BOOKED ones stay),
+ * releases their simulated commitments and applies the automatic status rule. Call with the group
+ * row locked (FOR UPDATE). Returns undefined when the membership was no longer ACTIVE.
+ *
+ * `announce: false` (erasure) writes no group.member_left and never names the user as a recipient.
+ */
+export async function releaseMembership(
+  r: Repositories,
+  payments: PaymentProvider,
+  member: MemberRow,
+  o: { now: Date; announce: boolean },
+): Promise<GroupRow | undefined> {
+  const left = await r.members.markLeft(member.id, o.now);
+  if (!left) return undefined;
+  let grp = await r.groups.releaseSeats(left.groupId, left.seats, 1, o.now);
+  for (const bk of await r.bookings.cancelConfirmedForMember(left.id, o.now)) {
+    if (bk.paymentReference) await payments.releaseCommitment(bk.paymentReference);
+  }
+  if (o.announce) {
+    await r.events.publish('group.member_left', {
+      groupId: grp.id,
+      route: routeCode(grp),
+      recipientUserIds: await recipients(r, grp.id, left.userId),
+      userId: left.userId,
+      seats: left.seats,
+      seatsTaken: grp.seatsTaken,
+      targetSize: grp.targetSize,
+    });
+  }
+  grp = await applyHeadcountRule(r, grp, {
+    changedBy: null,
+    now: o.now,
+    extraRecipients: o.announce ? [left.userId] : [],
+  });
+  return grp;
 }

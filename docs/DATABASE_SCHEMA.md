@@ -359,7 +359,20 @@ Index: `group_status_history_group_idx (group_id, changed_at)`. No status CHECK 
 
 PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index; no expiry job.
 
-### 3.7 `outbox_events` and `processed_events`
+### 3.7 `erased_users`
+
+Added in `0004`. Fed by the `user.erased` event; read on every authenticated request (primary-key lookup).
+
+| Column      | Type        | Null | Default | Notes                         |
+| ----------- | ----------- | ---- | ------- | ----------------------------- |
+| `user_id`   | uuid        | no   |         | PK; identity user id (no FK)  |
+| `erased_at` | timestamptz | no   | `now()` | when groups handled the event |
+
+A request whose token subject is in this table is refused with `401`. Joins and group creation also check it inside
+their transaction after taking the per-user advisory lock (`pg_advisory_xact_lock(hashtext('user:<id>'))`), which the
+erasure handler takes too.
+
+### 3.8 `outbox_events` and `processed_events`
 
 `outbox_events`: same as identity (§2.4), `source = 'groups'`.
 
@@ -371,7 +384,7 @@ PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index; no expiry j
 | `type`         | varchar(80) | no   |         |                                                                               |
 | `processed_at` | timestamptz | no   | `now()` |                                                                               |
 
-### 3.8 ER diagram
+### 3.9 ER diagram
 
 ```mermaid
 erDiagram
@@ -461,6 +474,10 @@ erDiagram
         varchar type
         timestamptz processed_at
     }
+    erased_users {
+        uuid user_id PK
+        timestamptz erased_at
+    }
 ```
 
 ---
@@ -490,7 +507,7 @@ Indexes: PK; `notifications_user_created_idx (user_id, created_at DESC NULLS LAS
 
 ### 4.2 `processed_events`
 
-Same as groups (§3.7).
+Same as groups (§3.8).
 
 ### 4.3 ER diagram
 
@@ -530,6 +547,7 @@ erDiagram
 | groups.booking_requests     | `passenger_names`, `user_id`                                      | names as on government ID                                                               |
 | groups.travel_groups        | `created_by`                                                      | user id                                                                                 |
 | groups.group_status_history | `changed_by`, `note`                                              | admin id, free text                                                                     |
+| groups.erased_users         | `user_id`                                                         | id of an erased user (no other data)                                                    |
 | groups.idempotency_keys     | `user_id`, `response_body`                                        | user id; response bodies (GroupDto/BookingRequestDto, which contain no names or phones) |
 | groups.outbox_events        | `payload`                                                         | user ids only (no names)                                                                |
 | notifications.notifications | `user_id`, `title`, `body`                                        | `WELCOME` title contains the name                                                       |
@@ -538,24 +556,21 @@ erDiagram
 
 ## 6. Erasure (`DELETE /api/me` → `user.erased`)
 
-| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). `user.erased` written to the outbox.                     |
-| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged. |
-| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                        |
+| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). `user.erased` written to the outbox.                                                                                                                                                                                                                                                                                                                            |
+| 2    | groups (`services/event-handlers.ts`), one transaction                                          | The user id is inserted into `erased_users` (later requests with a still-valid token get `401`). Every `ACTIVE` membership goes through the same path as leave: `status = 'LEFT'`, seats released, `CONFIRMED` requests cancelled (commitments released), automatic status rule applied; no event is emitted, so the user is never a recipient again. Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`, `max_acceptable_fare = NULL`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; confirm the retention period with counsel). |
+| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Erased users are excluded from the admin user list and stats, cannot log in or refresh, and get 401 on `/me`.
 
 > **Note (gaps found while reading the code):**
 >
 > 1. `identity.outbox_events.payload` keeps the user's **name** from `user.registered`; nothing purges outbox rows.
-> 2. In groups the erased user's memberships stay `ACTIVE` and keep their seats, so later `group.status_changed` and
->    `group.quote_added` events still list the erased user id in `recipientUserIds`, and notifications creates **new**
->    inbox rows for that user after the inbox was deleted.
-> 3. `group_members.max_acceptable_fare` is not cleared.
-> 4. An access token issued before erasure stays valid on groups (up to `ACCESS_TOKEN_TTL_SECONDS`, default 15 min). A
->    join in that window writes the original name from the token into `group_members.display_name` again.
-> 5. Events from identity and from groups travel through separate relays, so notifications can receive `user.erased`
+> 2. A member whose request is `BOOKED` is also marked `LEFT` and their seats are released, as for every active
+>    membership. The `BOOKED` request (with names) stays, so the airline manifest is intact, but the group's
+>    `seats_taken` no longer counts those seats.
+> 3. Events from identity and from groups travel through separate relays, so notifications can receive `user.erased`
 >    before older group events that still name the user as recipient.
 
 ---

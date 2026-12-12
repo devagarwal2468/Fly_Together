@@ -248,6 +248,16 @@ export const idempotencyKeys = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );
 
+/**
+ * Users erased in identity (fed by user.erased). Any request carrying one of these ids is
+ * refused with 401, so a still-valid access token cannot write personal data again (F8c).
+ * The primary key is the lookup index.
+ */
+export const erasedUsers = pgTable('erased_users', {
+  userId: uuid('user_id').primaryKey(),
+  erasedAt: timestamp('erased_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type GroupRow = typeof travelGroups.$inferSelect;
 export type MemberRow = typeof groupMembers.$inferSelect;
 export type QuoteRow = typeof airlineQuotes.$inferSelect;

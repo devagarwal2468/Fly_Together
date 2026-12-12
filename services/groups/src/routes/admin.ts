@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
 import {
   AdminBookingsQuery,
@@ -19,9 +19,14 @@ const StatsQuery = z.object({
     .transform((v) => v === 'true'),
 });
 
-export function adminRoutes(services: Services, verifier: TokenVerifier) {
+export function adminRoutes(
+  services: Services,
+  verifier: TokenVerifier,
+  refuseErased: preHandlerAsyncHookHandler,
+) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireAuth(verifier));
+    app.addHook('preHandler', refuseErased);
     const can = (action: Parameters<typeof requirePermission>[0]) => ({
       preHandler: requirePermission(action),
     });

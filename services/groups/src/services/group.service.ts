@@ -6,6 +6,7 @@ import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { addDays, assertTravelDatesAllowed, computeBookingDeadline, istToday } from './dates';
 import { coTravellerName, defaultTitle, routeCode, toGroupDto } from './mappers';
+import { lockActor } from './actor-lock';
 import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
 import { applyHeadcountRule } from './workflow';
 
@@ -138,6 +139,7 @@ export class GroupService {
 
     return this.ctx.uow.transaction(async (r) => {
       // Lock order: user (advisory), then route (advisory), then group.
+      await lockActor(r, actor.userId);
       await assertCanTakeAnotherGroup(r, actor.userId, rules);
       // Two travellers creating the same trip at once must still converge on one group.
       await r.groups.lockRouteForCreation(
