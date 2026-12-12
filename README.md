@@ -47,6 +47,25 @@ Open http://localhost:3000. Each service stores data in an embedded PostgreSQL (
 
 These credentials exist only in local development defaults; production refuses placeholder secrets.
 
+### Show it to someone on the same WiFi
+
+The dev servers above are for this machine. To let a phone or laptop on the same WiFi open the site, run the
+production build of the web app on the network and keep the four services on this machine only (`scripts/dev.mjs`
+binds them to `127.0.0.1`). Use a separate data folder and your own admin password, because the dev admin password
+above is public:
+
+```bash
+ADMIN_EMAIL=admin@flytogether.local ADMIN_PASSWORD='<your own long password>' \
+  PGLITE_DIR=.data-share npm run dev -- --api          # terminal 1: services on 127.0.0.1 only
+ADMIN_PASSWORD='<same password>' npm run seed           # terminal 2: demo data
+npm run build -w @ft/web && cd apps/web && NODE_ENV=production GATEWAY_URL=http://127.0.0.1:4000 \
+  SESSION_COOKIE_SECURE=false npx next start -H 0.0.0.0 -p 3000   # terminal 2: web on the WiFi
+```
+
+Then open `http://<this computer's WiFi IP>:3000` (find it with `ip -4 -br addr`). This is plain http, for a demo
+only: anyone on that WiFi can reach the site, so stop it when the demo is over. A public link needs HTTPS and the
+deployment steps in [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md).
+
 ### Backend only, or with Docker
 
 ```bash

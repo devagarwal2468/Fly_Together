@@ -20,6 +20,8 @@ const common = {
   NODE_ENV: 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
   PGLITE_DIR: process.env.PGLITE_DIR ?? '.data',
+  // Services are only reached through the gateway and web on this machine: never listen on the LAN.
+  HOST: process.env.HOST ?? '127.0.0.1',
   JWKS_URL: 'http://127.0.0.1:4001/.well-known/jwks.json',
 };
 const notificationsUrl = 'http://127.0.0.1:4003/internal/events';

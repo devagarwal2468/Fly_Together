@@ -4,6 +4,7 @@ import { MAX_SEATS_PER_BOOKING } from '@ft/domain';
 import { useActionState, useRef, useState } from 'react';
 import { joinGroupAction } from '@/lib/actions/groups';
 import { idle, type ActionState } from '@/lib/actions/state';
+import { newUuid } from '@/lib/uuid';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, fieldAria, PhoneInput } from '@/components/ui/field';
@@ -20,7 +21,7 @@ export function JoinForm({ groupId, maxSeats }: { groupId: string; maxSeats: num
   const [seats, setSeats] = useState(1);
   const limit = Math.max(1, Math.min(MAX_SEATS_PER_BOOKING, maxSeats));
   const [state, action, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
-    keyRef.current ??= crypto.randomUUID();
+    keyRef.current ??= newUuid();
     fd.set('idempotencyKey', keyRef.current);
     const r = await joinGroupAction(groupId, prev, fd);
     if (r.status === 'success') {

@@ -6,6 +6,7 @@ import {
   clearedSessionCookieSpecs,
   COOKIE_NAMES,
   REFRESH_LEEWAY_SECONDS,
+  SECURE_COOKIES,
   secondsUntilExpiry,
   sessionCookieSpecs,
   type CookieSpec,
@@ -44,7 +45,9 @@ export async function proxy(request: NextRequest) {
     `base-uri 'self'`,
     `form-action 'self'`,
     `frame-ancestors 'none'`,
-    ...(isDev ? [] : ['upgrade-insecure-requests']),
+    // Only when the site is served over HTTPS (the same switch as Secure cookies). On a plain-http
+    // LAN demo (SESSION_COOKIE_SECURE=false) it would upgrade the sign-in POST to https and hang.
+    ...(SECURE_COOKIES ? ['upgrade-insecure-requests'] : []),
   ].join('; ');
 
   const requestHeaders = new Headers(request.headers);

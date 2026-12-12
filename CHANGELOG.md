@@ -61,6 +61,12 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Joining a group crashed on a plain-http address (for example a WiFi demo or an older phone browser): the join form
+  used `crypto.randomUUID`, which browsers offer only on HTTPS or localhost. It now falls back to
+  `crypto.getRandomValues` (`apps/web/src/lib/uuid.ts`).
+- Sign-in hung on a plain-http production build: the CSP sent `upgrade-insecure-requests`, so the browser sent the
+  sign-in request to https. The directive now follows the same HTTPS switch as Secure cookies
+  (`SESSION_COOKIE_SECURE`).
 - Gateway rate limits key signed-in requests by user instead of IP, so people sharing one public IP (mobile
   carrier-grade NAT, college networks) no longer exhaust each other's budget; found when four E2E browsers on one
   IP hit 429 on `/api/me`. Invalid tokens still count against the IP.
@@ -76,6 +82,8 @@ versioning: [SemVer](https://semver.org/).
 
 ### Security
 
+- `npm run dev` now binds the four services to `127.0.0.1`. Before, they listened on every network interface, so
+  anyone on the same WiFi could reach them directly.
 - Fixes from the 2026-12-12 internal security review: see the fix-status table in
   `docs/security/SECURITY_REVIEW_2026-12-12.md` (14 fixed; F6 partly fixed with the remaining work listed).
 - F9 closed: a consumer holds only producers' public keys, so a compromised notifications service can no longer forge
