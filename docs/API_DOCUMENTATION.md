@@ -545,23 +545,22 @@ Query `ListGroupsQuery`: `status?` (one of the seven statuses), `cursor?`, `limi
 
 Body `UpdateGroupInput` (at least one field):
 
-| Field                                        | Type            | Constraints                                                 |
-| -------------------------------------------- | --------------- | ----------------------------------------------------------- |
-| `title`                                      | string?         | 3–80                                                        |
-| `minGroupSize`, `targetSize`                 | int?            | 2–500                                                       |
-| `estimatedIndividualFare`, `targetGroupFare` | int \| null?    | `Paise`                                                     |
-| `bookingDeadline`                            | string?         | `IsoDateTime`; must be ≤ 23:59 IST on the day before travel |
-| `isDemo`                                     | boolean?        |                                                             |
-| `individualFareBasis`                        | string \| null? | 1–200                                                       |
-| `individualFareObservedAt`                   | string \| null? | `IsoDate`                                                   |
+| Field                                        | Type            | Constraints                                                           |
+| -------------------------------------------- | --------------- | --------------------------------------------------------------------- |
+| `title`                                      | string?         | 3–80                                                                  |
+| `minGroupSize`, `targetSize`                 | int?            | 2–500                                                                 |
+| `estimatedIndividualFare`, `targetGroupFare` | int \| null?    | `Paise`                                                               |
+| `bookingDeadline`                            | string?         | `IsoDateTime`; in the future and ≤ 23:59 IST on the day before travel |
+| `isDemo`                                     | boolean?        |                                                                       |
+| `individualFareBasis`                        | string \| null? | 1–200                                                                 |
+| `individualFareObservedAt`                   | string \| null? | `IsoDate`                                                             |
 
 Changing `estimatedIndividualFare` without sending `individualFareBasis` clears the basis and observed date.
 **200** `GroupDto` (with `activeQuote`). May apply the automatic `GATHERING ⇄ MIN_REACHED` rule.
 
-Errors: `404`; `422 TARGET_BELOW_SEATS_TAKEN`; `422 MIN_ABOVE_TARGET`; `422 DEADLINE_AFTER_TRAVEL`.
-
-> **Note:** there is no check that a new `bookingDeadline` is in the future, and no restriction by status (a `CANCELLED` or
-> `BOOKING_CONFIRMED` group can still be edited).
+Errors: `404`; `422 GROUP_CLOSED` (the group is `BOOKING_CONFIRMED` or `CANCELLED`: no field can be edited);
+`422 TARGET_BELOW_SEATS_TAKEN`; `422 MIN_ABOVE_TARGET`; `422 DEADLINE_IN_PAST` (`bookingDeadline` not in the future);
+`422 DEADLINE_AFTER_TRAVEL`. `minGroupSize ≥ 2` is also enforced by the database (`travel_groups_sizes_check`).
 
 ### 4.15 `POST /api/admin/groups/{id}/status`: ADMIN (`group:update-status`)
 

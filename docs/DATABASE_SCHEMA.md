@@ -221,7 +221,7 @@ Checks:
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `travel_groups_seats_check`        | `seats_taken >= 0 AND seats_taken <= target_size` (the database-level overbooking guard)                                              |
 | `travel_groups_member_count_check` | `member_count >= 0`                                                                                                                   |
-| `travel_groups_sizes_check`        | `min_group_size >= 1 AND min_group_size <= target_size`                                                                               |
+| `travel_groups_sizes_check`        | `min_group_size >= 2 AND min_group_size <= target_size` (was `>= 1` before `0005`, which raised any lower value to 2)                 |
 | `travel_groups_status_check`       | `status IN ('GATHERING','MIN_REACHED','REQUESTING_QUOTES','QUOTE_RECEIVED','PASSENGER_CONFIRMATION','BOOKING_CONFIRMED','CANCELLED')` |
 | `travel_groups_fares_check`        | both fare columns `NULL` or `>= 0`                                                                                                    |
 | `travel_groups_return_check`       | `return_date IS NULL OR return_date >= travel_date`                                                                                   |
@@ -239,8 +239,7 @@ lock the owning group first (`SELECT … FROM travel_groups WHERE id = (SELECT g
 FOR UPDATE`) and only then read the booking row, so a decision made on a stale status is impossible. Booking status
 writes are also conditional (`UPDATE … WHERE id = $1 AND status = <expected>`).
 
-> **Note:** `version` is incremented on every write but never read, so there is no optimistic-concurrency check. The API
-> allows `minGroupSize` ≥ 2 while the check allows ≥ 1.
+> **Note:** `version` is incremented on every write but never read, so there is no optimistic-concurrency check.
 
 ### 3.2 `group_members`
 

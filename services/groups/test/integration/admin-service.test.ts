@@ -174,6 +174,49 @@ describe('changeStatus', () => {
 });
 
 describe('updateGroup', () => {
+  it('refuses a booking deadline in the past (422 DEADLINE_IN_PAST)', async () => {
+    const g = await t.services.groups.createGroup(createInput({ seats: 2 }), user());
+    const e = await errorOf(
+      t.services.admin.updateGroup(
+        g.id,
+        UpdateGroupInput.parse({
+          bookingDeadline: new Date(t.clock.now.getTime() - 1000).toISOString(),
+        }),
+        admin(),
+      ),
+    );
+    expect(e).toMatchObject({ statusCode: 422, reason: 'DEADLINE_IN_PAST' });
+    const ok = await t.services.admin.updateGroup(
+      g.id,
+      UpdateGroupInput.parse({ bookingDeadline: '2027-02-01T18:29:00.000Z' }),
+      admin(),
+    );
+    expect(ok.bookingDeadline).toBe('2027-02-01T18:29:00.000Z');
+  });
+
+  it('refuses edits once the group is BOOKING_CONFIRMED or CANCELLED (422 GROUP_CLOSED)', async () => {
+    const ops = admin();
+    for (const status of ['BOOKING_CONFIRMED', 'CANCELLED'] as const) {
+      const g = await t.services.groups.createGroup(
+        createInput({ seats: 2, destinationCode: status === 'CANCELLED' ? 'BOM' : 'DEL' }),
+        user(),
+      );
+      await t.db
+        .update(schema.travelGroups)
+        .set({ status })
+        .where(eq(schema.travelGroups.id, g.id));
+      const e = await errorOf(
+        t.services.admin.updateGroup(g.id, UpdateGroupInput.parse({ title: 'Renamed' }), ops),
+      );
+      expect(e).toMatchObject({ statusCode: 422, reason: 'GROUP_CLOSED' });
+      const [row] = await t.db
+        .select()
+        .from(schema.travelGroups)
+        .where(eq(schema.travelGroups.id, g.id));
+      expect(row!.title).not.toBe('Renamed');
+    }
+  });
+
   it('updates fields, bumps the version and re-evaluates the automatic status', async () => {
     const ops = admin();
     const g = await t.services.groups.createGroup(createInput({ seats: 2 }), user());

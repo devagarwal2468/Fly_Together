@@ -78,6 +78,12 @@ export class AdminService {
     return this.ctx.uow.transaction(async (r) => {
       const grp = await r.groups.findByIdForUpdate(id);
       if (!grp) throw new NotFoundError('Group not found');
+      if (grp.status === 'BOOKING_CONFIRMED' || grp.status === 'CANCELLED') {
+        throw new BusinessRuleError(
+          'GROUP_CLOSED',
+          'This group is booked or cancelled; its details can no longer be changed',
+        );
+      }
       const targetSize = input.targetSize ?? grp.targetSize;
       const minGroupSize = input.minGroupSize ?? grp.minGroupSize;
       if (targetSize < grp.seatsTaken) {
@@ -100,6 +106,12 @@ export class AdminService {
       if (input.isDemo !== undefined) patch.isDemo = input.isDemo;
       if (input.bookingDeadline !== undefined) {
         const deadline = new Date(input.bookingDeadline);
+        if (deadline.getTime() <= now.getTime()) {
+          throw new BusinessRuleError(
+            'DEADLINE_IN_PAST',
+            'The booking deadline must be in the future',
+          );
+        }
         if (deadline.getTime() > istEndOfDay(addDays(grp.travelDate, -1)).getTime()) {
           throw new BusinessRuleError(
             'DEADLINE_AFTER_TRAVEL',

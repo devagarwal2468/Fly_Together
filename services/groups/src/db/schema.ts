@@ -73,7 +73,7 @@ export const travelGroups = pgTable(
     check('travel_groups_member_count_check', sql`${t.memberCount} >= 0`),
     check(
       'travel_groups_sizes_check',
-      sql`${t.minGroupSize} >= 1 AND ${t.minGroupSize} <= ${t.targetSize}`,
+      sql`${t.minGroupSize} >= 2 AND ${t.minGroupSize} <= ${t.targetSize}`,
     ),
     check('travel_groups_status_check', sql`${t.status} IN (${inList(ALL_STATUSES)})`),
     check(

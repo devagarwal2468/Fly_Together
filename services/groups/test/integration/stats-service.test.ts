@@ -47,12 +47,12 @@ describe('admin stats', () => {
       user(),
     );
     t.clock.advance(8 * 86_400_000);
-    // 3) DEL→BOM 1 seat, reached minimum once (by admin edit), then cancelled.
+    // 3) DEL→BOM 2 seats, reached minimum once (by admin edit), then cancelled.
     const cancelled = await t.services.groups.createGroup(
-      createInput({ originCode: 'DEL', destinationCode: 'BOM', seats: 1 }),
+      createInput({ originCode: 'DEL', destinationCode: 'BOM', seats: 2 }),
       user(),
     );
-    await t.services.admin.updateGroup(cancelled.id, { minGroupSize: 1 }, ops);
+    await t.services.admin.updateGroup(cancelled.id, { minGroupSize: 2 }, ops);
     await t.services.admin.changeStatus(cancelled.id, { status: 'CANCELLED' }, ops);
     // 4) MAA→HYD demo group with 7 seats: excluded unless asked for.
     const demo = await t.services.groups.createGroup(
@@ -65,7 +65,7 @@ describe('admin stats', () => {
     expect(stats).toMatchObject({
       activeGroups: 1,
       totalGroups: 3,
-      passengersGrouped: 3 + 2 + 1,
+      passengersGrouped: 3 + 2 + 2,
       conversion: { created: 3, reachedMinimum: 2, quoted: 1, booked: 1 },
       popularRoutes: [{ originCode: 'BLR', destinationCode: 'DEL', groups: 2, seats: 5 }],
     });
