@@ -1,0 +1,60 @@
+{
+  "label": "redesign",
+  "at": "2026-12-12T14:27:16.180Z",
+  "results": [
+    {
+      "url": "http://localhost:3000/",
+      "status": 200,
+      "title": "FlyTogether India · Group fares for festival travel",
+      "runs": 3,
+      "fcpMs": 1108,
+      "lcpMs": 1180,
+      "cls": 0,
+      "tbtMs": 168,
+      "jsKB": 177,
+      "totalKB": 561,
+      "requests": 39,
+      "axe": {
+        "violations": [],
+        "passes": 33
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/search?from=BLR&to=DEL&date=2027-10-26",
+      "status": 200,
+      "title": "Find a travel group · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1160,
+      "lcpMs": 1160,
+      "cls": 0,
+      "tbtMs": 192,
+      "jsKB": 196,
+      "totalKB": 384,
+      "requests": 29,
+      "axe": {
+        "violations": [],
+        "passes": 31
+      },
+      "error": null
+    },
+    {
+      "url": "http://localhost:3000/groups/d6ff8250-e09a-4c4f-aed8-f59230563b20",
+      "status": 200,
+      "title": "Travel group · FlyTogether India",
+      "runs": 3,
+      "fcpMs": 1076,
+      "lcpMs": 1108,
+      "cls": 0,
+      "tbtMs": 86,
+      "jsKB": 192,
+      "totalKB": 374,
+      "requests": 23,
+      "axe": {
+        "violations": [],
+        "passes": 28
+      },
+      "error": null
+    }
+  ]
+}

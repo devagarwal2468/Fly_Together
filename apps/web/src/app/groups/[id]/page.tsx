@@ -352,7 +352,7 @@ async function GroupDetail({
           </ul>
         </div>
         {cityCredit ? (
-          <p className="absolute right-3 bottom-2 max-w-[70%] truncate text-[0.6875rem] text-white/70">
+          <p className="absolute right-3 bottom-2 max-w-[70%] truncate text-xs text-white/70">
             Photo: {cityCredit}
           </p>
         ) : null}

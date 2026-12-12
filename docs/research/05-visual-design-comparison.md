@@ -124,6 +124,43 @@ MakeMyTrip spend first-screen area on promotions.
     a quieter machine it was 68–106 ms, under Lighthouse's 200 ms "good" mark; Google Flights was 696–709 ms
     in the same run ([04, paired timing run](04-measured-benchmark.md#paired-timing-run-later-on-2026-12-12-quieter-machine)).
 
+## After the photo redesign (measured 2026-12-12, evening)
+
+The first comparison found the competitors' strongest advantage was imagery: our pages were text and numbers only.
+The redesign added a full-bleed hero photo with the search card over its edge, destination photos on every group
+card, festival photo tiles, a photo banner on the group page and a photo closing band (37 Wikimedia Commons photos,
+CC BY / CC BY-SA, credited on `/credits`). Same tools as above, on a production build served from this machine.
+
+| Page (ours)                 | Text below WCAG contrast | Smallest text | Targets under 24 px | CTA contrast |
+| --------------------------- | ------------------------ | ------------- | ------------------- | ------------ |
+| Home, desktop / phone       | 0 of 32 / 0 of 23        | 12 px¹        | 4² / 0              | 4.71:1       |
+| Search, desktop / phone     | 0 of 63 / 0 of 30        | 12 px         | 1² / 0              | 15.64:1      |
+| Group page, desktop / phone | 0 of 57 / 0 of 36        | 12 px¹        | 1² / 0              | 4.71:1       |
+
+¹ The first run measured 11 px: the photo credit captions. They were raised to 12 px (`text-xs`) and the rebuilt page
+was checked. ² Same false positives as before: visually hidden radio inputs whose labels are the real targets, and a
+stretched-link title.
+
+Caveat: the contrast check compares text with the opaque colour painted behind it. Over a photo that is the navy scrim
+and gradient we lay on top, not the photo itself, so for text on photos this number is a lower bound on the problem,
+not proof. By eye on the screenshots, white text reads clearly on the photos we looked at (the hero, the three festival photos and the seven destination cities in the demo groups); the other 26 city photos were not checked with text on top.
+
+Mobile audit (`scripts/audit-mobile.mjs`: Pixel 7, Slow 4G, 4× CPU, median of 3 fresh loads, axe-core WCAG 2.2 A/AA):
+
+| Page   | LCP    | CLS | TBT    | JS     | Total transfer | axe violations |
+| ------ | ------ | --- | ------ | ------ | -------------- | -------------- |
+| Home   | 1.18 s | 0   | 168 ms | 177 KB | 561 KB         | 0              |
+| Search | 1.16 s | 0   | 192 ms | 196 KB | 384 KB         | 0              |
+| Group  | 1.11 s | 0   | 86 ms  | 192 KB | 374 KB         | 0              |
+
+Served from localhost, so LCP favours us (no real network). TBT is higher than the earlier paired run (102 / 68 ms),
+but the machine's load average was 10 to 30 during this run against 2 to 6 then, so the two are not comparable; a
+paired re-run on a quiet machine is needed before claiming a change. Photos arrive as AVIF/WebP at the width each
+layout needs, with a blurred placeholder, which is why CLS stays 0.
+
+Data: `data/2026-12-12-redesign-design-compare.json`, `data/2026-12-12-redesign-audit.json`. Not re-measured: the
+competitors (numbers above are from the same day).
+
 ## How to judge "as good as or better than" next
 
 Measured design facts are not the same as people finding the product easy to use. The next measurable step is a
