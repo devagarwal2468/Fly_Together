@@ -1,0 +1,81 @@
+import type { KeyObject } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import type { JWK } from 'jose';
+import {
+  createHttpServer,
+  createLocalVerifier,
+  requireAuth,
+  type Logger,
+  type TokenIssuer,
+} from '@ft/platform';
+import type { IdentityStore } from './repositories/types';
+import { adminRoutes } from './routes/admin';
+import { authRoutes } from './routes/auth';
+import { jwksRoutes } from './routes/jwks';
+import { meRoutes } from './routes/me';
+import { createAccountService } from './services/account-service';
+import { createAdminService } from './services/admin-service';
+import { createAuthService, type LockoutPolicy } from './services/auth-service';
+import { systemClock, type Clock } from './services/clock';
+import type { PasswordHasher } from './services/password-hasher';
+
+export const SERVICE_NAME = 'identity';
+
+export interface AppDeps {
+  logger: Logger;
+  store: IdentityStore;
+  hasher: PasswordHasher;
+  tokenIssuer: TokenIssuer;
+  /** Identity verifies its own tokens with its own public key (no JWKS round trip). */
+  publicKey: KeyObject;
+  jwks: { keys: JWK[] };
+  refreshTokenTtlDays: number;
+  policyVersion: string;
+  readinessCheck: () => Promise<boolean>;
+  clock?: Clock;
+  lockout?: LockoutPolicy;
+  /** Keyed hash of the client IP for consent records; null when not configured. */
+  hashIp?: (ip: string) => string | null;
+  trustProxy?: boolean;
+}
+
+/** Pure composition from injected dependencies; used by main.ts and by tests. */
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const clock = deps.clock ?? systemClock;
+  const app = await createHttpServer({
+    serviceName: SERVICE_NAME,
+    logger: deps.logger,
+    readinessCheck: deps.readinessCheck,
+    trustProxy: deps.trustProxy ?? false,
+  });
+
+  // Token-bearing and personal responses must never be cached (RFC 6749 §5.1).
+  app.addHook('onSend', async (req, reply) => {
+    if (
+      req.url.startsWith('/auth/') ||
+      req.url.startsWith('/me') ||
+      req.url.startsWith('/admin/')
+    ) {
+      reply.header('cache-control', 'no-store');
+    }
+  });
+
+  const auth = await createAuthService({
+    store: deps.store,
+    hasher: deps.hasher,
+    tokens: deps.tokenIssuer,
+    clock,
+    refreshTokenTtlDays: deps.refreshTokenTtlDays,
+    policyVersion: deps.policyVersion,
+    ...(deps.lockout ? { lockout: deps.lockout } : {}),
+  });
+  const account = createAccountService({ store: deps.store, auth, clock });
+  const admin = createAdminService({ store: deps.store, clock });
+  const authenticate = requireAuth(createLocalVerifier(deps.publicKey));
+
+  authRoutes(app, { auth, hashIp: deps.hashIp ?? (() => null) });
+  meRoutes(app, { account, authenticate });
+  adminRoutes(app, { admin, authenticate });
+  jwksRoutes(app, { jwks: deps.jwks });
+  return app;
+}
