@@ -1,5 +1,6 @@
 import { Bell } from 'lucide-react';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { Wordmark } from '@/components/brand/wordmark';
 import { ButtonLink } from '@/components/ui/button';
@@ -8,6 +9,16 @@ import { getSession } from '@/lib/server/session';
 import { HeaderShell } from './header-shell';
 import { NavLinkList, NavLinks } from './nav-links';
 import { UserMenu } from './user-menu';
+
+/**
+ * The active-link state depends on the URL, so it renders at request time. Rendering it in the
+ * prerender instead would complete a Suspense boundary inside the static shell, which makes React
+ * emit an inline script without the request's CSP nonce.
+ */
+async function RequestNavLinks() {
+  await connection();
+  return <NavLinks />;
+}
 
 async function HeaderSession() {
   const session = await getSession();
@@ -57,7 +68,7 @@ export function SiteHeader() {
         <Wordmark />
         <nav aria-label="Primary" className="hidden lg:block">
           <Suspense fallback={<NavLinkList pathname={null} />}>
-            <NavLinks />
+            <RequestNavLinks />
           </Suspense>
         </nav>
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
