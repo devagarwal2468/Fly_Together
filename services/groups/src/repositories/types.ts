@@ -103,8 +103,14 @@ export type NewQuote = Omit<QuoteRow, 'id' | 'status' | 'createdAt'> & { created
 
 export interface QuoteRepository {
   insert(values: NewQuote): Promise<QuoteRow>;
+  /**
+   * The group's ACTIVE quote. Reading is also when expiry happens: an ACTIVE quote past
+   * valid_until is marked EXPIRED first (lazy expiry) and is not returned.
+   */
   findActive(groupId: string): Promise<QuoteRow | undefined>;
   findActiveForGroups(groupIds: readonly string[]): Promise<QuoteRow[]>;
+  /** The most recent quote of the group in any status. */
+  findLatest(groupId: string): Promise<QuoteRow | undefined>;
   /** Marks the current ACTIVE quote SUPERSEDED and returns it. */
   supersedeActive(groupId: string): Promise<QuoteRow | undefined>;
 }

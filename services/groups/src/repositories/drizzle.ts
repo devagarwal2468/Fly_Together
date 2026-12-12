@@ -275,12 +275,32 @@ export function memberRepository(db: Executor): MemberRepository {
   };
 }
 
-export function quoteRepository(db: Executor): QuoteRepository {
+export function quoteRepository(db: Executor, clock: () => Date): QuoteRepository {
+  /** Lazy expiry: ACTIVE quotes past valid_until become EXPIRED when they are read. */
+  const expireStale = async (groupIds: readonly string[]) => {
+    await db
+      .update(q)
+      .set({ status: 'EXPIRED' })
+      .where(
+        and(inArray(q.groupId, [...groupIds]), eq(q.status, 'ACTIVE'), lte(q.validUntil, clock())),
+      );
+  };
   return {
     async insert(values) {
       return first(await db.insert(q).values(values).returning(), 'insert quote');
     },
+    async findLatest(groupId) {
+      return (
+        await db
+          .select()
+          .from(q)
+          .where(eq(q.groupId, groupId))
+          .orderBy(desc(q.createdAt), desc(q.id))
+          .limit(1)
+      )[0];
+    },
     async findActive(groupId) {
+      await expireStale([groupId]);
       return (
         await db
           .select()
@@ -291,6 +311,7 @@ export function quoteRepository(db: Executor): QuoteRepository {
     },
     async findActiveForGroups(groupIds) {
       if (groupIds.length === 0) return [];
+      await expireStale(groupIds);
       return db
         .select()
         .from(q)
@@ -463,7 +484,7 @@ export function repositories(db: Executor, clock: () => Date): Repositories {
   return {
     groups: groupRepository(db),
     members: memberRepository(db),
-    quotes: quoteRepository(db),
+    quotes: quoteRepository(db, clock),
     bookings: bookingRepository(db),
     history: historyRepository(db),
     erasedUsers: erasedUserRepository(db),

@@ -7,7 +7,7 @@ import type {
   RespondToQuoteInput,
 } from '@ft/contracts';
 import type { GroupStatus } from '@ft/domain';
-import type { BookingRow } from '../db/schema';
+import type { BookingRow, QuoteRow } from '../db/schema';
 import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { fareSnapshot } from './fares';
@@ -22,6 +22,23 @@ const QUOTABLE: readonly GroupStatus[] = [
 const RESPONDABLE: readonly GroupStatus[] = ['QUOTE_RECEIVED', 'PASSENGER_CONFIRMATION'];
 
 const date = (s: string | undefined) => (s === undefined ? null : new Date(s));
+
+/**
+ * The group's active quote, or 422: QUOTE_EXPIRED when the latest quote ran past valid_until
+ * (findActive marks it EXPIRED), NO_ACTIVE_QUOTE otherwise.
+ */
+export async function requireActiveQuote(
+  r: Repositories,
+  groupId: string,
+  noQuoteMessage: string,
+): Promise<QuoteRow> {
+  const quote = await r.quotes.findActive(groupId);
+  if (quote) return quote;
+  if ((await r.quotes.findLatest(groupId))?.status === 'EXPIRED') {
+    throw new BusinessRuleError('QUOTE_EXPIRED', 'The airline quote has expired');
+  }
+  throw new BusinessRuleError('NO_ACTIVE_QUOTE', noQuoteMessage);
+}
 
 const bookingLocked = () =>
   new BusinessRuleError(
@@ -137,11 +154,7 @@ export class QuoteService {
       if (!member) throw new ForbiddenError('Only members of this group can respond to its quote');
       // Seats bought from the airline: neither the decision nor the names may change any more.
       if (await r.bookings.hasBookedForMember(member.id)) throw bookingLocked();
-      const quote = await r.quotes.findActive(groupId);
-      if (!quote) throw new BusinessRuleError('NO_ACTIVE_QUOTE', 'There is no open quote');
-      if (quote.validUntil.getTime() <= now.getTime()) {
-        throw new BusinessRuleError('QUOTE_EXPIRED', 'This quote has expired');
-      }
+      const quote = await requireActiveQuote(r, groupId, 'There is no open quote');
       if (input.decision === 'CONFIRM' && input.passengers.length !== member.seats) {
         throw new ValidationError('Some fields are invalid', [
           {

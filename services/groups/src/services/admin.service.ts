@@ -12,7 +12,7 @@ import type { GroupRow } from '../db/schema';
 import type { Actor, ServiceContext } from './context';
 import { addDays, istEndOfDay } from './dates';
 import { activeQuotesFor, toGroupDto, toPassengerDto } from './mappers';
-import { releaseAll, retireActiveQuote } from './quote.service';
+import { releaseAll, requireActiveQuote, retireActiveQuote } from './quote.service';
 import { applyHeadcountRule, changeStatus, recipients } from './workflow';
 
 interface Cursor {
@@ -166,10 +166,11 @@ export class AdminService {
         );
       }
       const notify = await recipients(r, id);
-      const activeQuote = await r.quotes.findActive(id);
-      if ((to === 'QUOTE_RECEIVED' || to === 'PASSENGER_CONFIRMATION') && !activeQuote) {
-        throw new BusinessRuleError('NO_ACTIVE_QUOTE', 'Add an airline quote first');
-      }
+      const needsQuote =
+        to === 'QUOTE_RECEIVED' || to === 'PASSENGER_CONFIRMATION' || to === 'BOOKING_CONFIRMED';
+      const activeQuote = needsQuote
+        ? await requireActiveQuote(r, id, 'Add an airline quote first')
+        : await r.quotes.findActive(id);
       if (to === 'REQUESTING_QUOTES' && activeQuote) {
         await retireActiveQuote(r, this.ctx, id, now);
       }

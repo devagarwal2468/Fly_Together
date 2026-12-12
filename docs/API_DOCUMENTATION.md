@@ -380,7 +380,8 @@ return joinable groups, which normally have no active quote.)
 **`QuoteDto`**: `{ id, groupId, airline, flightDetails, farePerSeat, seatsOffered, validUntil, conditions,
 baseFarePerSeat, taxesAndFeesPerSeat, depositPercentBps, balanceDueAt, nameSubmissionDeadline, cancellationTerms,
 flightNumber, bestIndividualFareAtQuote, bestIndividualFareObservedAt, status: 'ACTIVE'|'SUPERSEDED'|'EXPIRED', createdAt }`
-(optional terms are `null` when not given).
+(optional terms are `null` when not given). A quote becomes `EXPIRED` the first time it is read after `validUntil`
+(lazy expiry); from then on it is no longer the group's `activeQuote`.
 
 **`BookingRequestDto`**: `{ id, groupId, quoteId, userId, seats, status: 'CONFIRMED'|'DECLINED'|'BOOKED'|'CANCELLED',
 paymentStatus: 'NONE'|'SIMULATED', farePerSeat, groupFareTotal, platformFeeTotal, feeTax, totalPayable,
@@ -516,7 +517,7 @@ for `totalPayable`. Responding again to the same quote replaces the earlier resp
 Errors: `404`; `403` not an active member; `422 BOOKING_LOCKED` (group `BOOKING_CONFIRMED`, or the member holds a `BOOKED`
 request; applies to both `CONFIRM` and `REJECT`, and the request and its names stay unchanged); `422 QUOTE_RESPONSE_CLOSED`
 (status not `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION`); `422 NO_ACTIVE_QUOTE`; `422 QUOTE_EXPIRED` (`validUntil` passed);
-idempotency errors.
+idempotency errors. `QUOTE_EXPIRED` is also returned after a read has already marked the quote `EXPIRED`.
 
 ### 4.10 `GET /api/me/groups`: signed-in
 
@@ -583,7 +584,8 @@ already booked stay `BOOKED` and their members are kept) and marks every other a
 released). Emits `group.status_changed`.
 
 **200** `GroupDto` (with `activeQuote`). Errors: `404`; `422 INVALID_TRANSITION`; `422 MIN_NOT_REACHED`;
-`422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION` without a quote); `422 NO_CONFIRMED_PASSENGERS`
+`422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION`/`BOOKING_CONFIRMED` without a quote); `422 QUOTE_EXPIRED`
+(the same moves when the latest quote has expired: add a new quote); `422 NO_CONFIRMED_PASSENGERS`
 (→ `BOOKING_CONFIRMED` with nobody confirmed).
 
 ### 4.16 `POST /api/admin/groups/{id}/quotes`: ADMIN (`quote:create`), Idempotency-Key supported

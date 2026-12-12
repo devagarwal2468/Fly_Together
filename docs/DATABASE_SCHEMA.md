@@ -297,8 +297,8 @@ Checks: `airline_quotes_fare_check` (`fare_per_seat > 0`); `airline_quotes_statu
 Indexes: PK; `airline_quotes_group_idx (group_id, status)`; **partial unique** `airline_quotes_one_active_uq (group_id)
 WHERE status = 'ACTIVE'` (at most one active quote per group).
 
-> **Note:** no code ever sets `status = 'EXPIRED'`. An expired quote stays `ACTIVE`; expiry is checked at response time
-> (`valid_until <= now` → `QUOTE_EXPIRED`).
+Expiry is lazy: whenever the service reads a group's active quote (detail, lists, `/me/groups`, quote-response, admin
+actions), an `ACTIVE` quote with `valid_until <= now` is first set to `EXPIRED` and is then no longer the active quote.
 
 > **Note:** `travel_groups.individual_fare_observed_at` is a `date`, while the similar
 > `airline_quotes.best_individual_fare_observed_at` is a `timestamptz`.
