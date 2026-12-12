@@ -12,7 +12,8 @@ export const RegisterInput = z.object({
   email: Email,
   password: Password,
   phone: IndianMobile.optional(),
-  acceptTerms: z.literal(true).optional(),
+  /** DPDP Act 2023: registration requires explicit, recorded consent. */
+  acceptTerms: z.literal(true, 'You must accept the terms and privacy notice'),
 });
 export type RegisterInput = z.infer<typeof RegisterInput>;
 
@@ -51,6 +52,23 @@ export const AuthResult = z.object({
   refreshTokenExpiresAt: z.string(),
 });
 export type AuthResult = z.infer<typeof AuthResult>;
+
+/** Purposes a user consents to at registration (DPDP Act 2023, s.6). */
+export const ConsentPurpose = z.enum(['account', 'group-booking-data-sharing']);
+export type ConsentPurpose = z.infer<typeof ConsentPurpose>;
+
+export const ConsentDto = z.object({
+  id: z.string(),
+  purpose: ConsentPurpose,
+  policyVersion: z.string(),
+  grantedAt: z.string(),
+  withdrawnAt: z.string().nullable(),
+});
+export type ConsentDto = z.infer<typeof ConsentDto>;
+
+/** DELETE /me: re-authenticate with the current password before erasure. */
+export const EraseAccountInput = z.object({ password: z.string().min(1).max(128) });
+export type EraseAccountInput = z.infer<typeof EraseAccountInput>;
 
 /** Claims carried in the access token. */
 export interface AccessClaims {

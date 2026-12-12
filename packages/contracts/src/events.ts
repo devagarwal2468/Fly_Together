@@ -12,6 +12,10 @@ export const EventPayloads = {
     name: z.string(),
     recipientUserIds: z.array(z.string()),
   }),
+  'user.erased': z.object({
+    userId: z.string(),
+    recipientUserIds: z.array(z.string()),
+  }),
   'group.created': base.extend({ createdBy: z.string(), travelDate: z.string() }),
   'group.member_joined': base.extend({
     userId: z.string(),
@@ -57,6 +61,7 @@ const envelope = <T extends EventType>(type: T) =>
 
 export const DomainEvent = z.discriminatedUnion('type', [
   envelope('user.registered'),
+  envelope('user.erased'),
   envelope('group.created'),
   envelope('group.member_joined'),
   envelope('group.member_left'),

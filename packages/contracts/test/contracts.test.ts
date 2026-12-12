@@ -8,6 +8,10 @@ import {
   CreateQuoteInput,
   DomainEvent,
   UpdateStatusInput,
+  ConsentPurpose,
+  ConsentDto,
+  EraseAccountInput,
+  EVENT_TYPES,
 } from '../src/index';
 
 describe('RegisterInput', () => {
@@ -16,6 +20,7 @@ describe('RegisterInput', () => {
     email: ' Asha@Example.com ',
     password: 'long-enough-pass',
     phone: '9876543210',
+    acceptTerms: true,
   };
   it('normalises email and phone', () => {
     const r = RegisterInput.parse(valid);
@@ -40,6 +45,12 @@ describe('RegisterInput', () => {
   });
   it('rejects passwords longer than 128 characters (hashing DoS guard)', () => {
     expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(129) }).success).toBe(false);
+  });
+  it('requires acceptTerms to be literally true (DPDP consent)', () => {
+    const { acceptTerms: _omit, ...withoutTerms } = valid;
+    expect(RegisterInput.safeParse(withoutTerms).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, acceptTerms: false }).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, acceptTerms: 'true' }).success).toBe(false);
   });
   it('rejects names with markup', () => {
     expect(RegisterInput.safeParse({ ...valid, name: '<script>x</script>' }).success).toBe(false);
@@ -160,5 +171,39 @@ describe('DomainEvent', () => {
         payload: {},
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('consents and erasure contracts', () => {
+  it('knows the two consent purposes', () => {
+    expect(ConsentPurpose.options).toEqual(['account', 'group-booking-data-sharing']);
+    expect(ConsentPurpose.safeParse('marketing').success).toBe(false);
+  });
+  it('describes a consent record', () => {
+    const c = ConsentDto.parse({
+      id: 'c1',
+      purpose: 'account',
+      policyVersion: '2026-12-12',
+      grantedAt: '2026-12-12T10:00:00.000Z',
+      withdrawnAt: null,
+    });
+    expect(c.purpose).toBe('account');
+  });
+  it('requires the current password to erase an account', () => {
+    expect(EraseAccountInput.safeParse({}).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: '' }).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: 'x'.repeat(129) }).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: 'anything' }).success).toBe(true);
+  });
+  it('defines a user.erased event with no recipients', () => {
+    expect(EVENT_TYPES).toContain('user.erased');
+    const e = DomainEvent.parse({
+      id: '7f1c0e1e-2b8a-4c55-9d61-3f0d3b8f2a10',
+      type: 'user.erased',
+      occurredAt: '2026-12-12T10:00:00.000Z',
+      source: 'identity',
+      payload: { userId: 'u1', recipientUserIds: [] },
+    });
+    expect(e.type).toBe('user.erased');
   });
 });

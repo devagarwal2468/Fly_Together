@@ -31,7 +31,7 @@ Status: living document. Last updated 2026-12-12.
 
 | Service | Owns (database) | Business capability |
 |---|---|---|
-| **identity** | `users`, `refresh_tokens`, `outbox_events` | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list |
+| **identity** | `users`, `refresh_tokens`, `consents`, `outbox_events` | Registration, login, token issuing (EdDSA), JWKS, profile, admin user list |
 | **groups** | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events` | Group creation, smart matching, join/leave, status workflow, quotes, quote responses, booking requests, admin analytics read model |
 | **notifications** | `notifications`, `processed_events` | Turns domain events into per-user inbox items; email/SMS channel adapters (log-only today) |
 | **gateway** | none | Single public entry point, rate limiting, CORS, request-id propagation, blocks `/internal/*`, composes `/api/admin/overview` |
@@ -68,6 +68,7 @@ See `docs/adr/` for the decision records.
 | Event | Producer | Consumers |
 |---|---|---|
 | `user.registered` | identity | notifications (welcome) |
+| `user.erased` | identity | any service holding personal data about the user (DPDP erasure) |
 | `group.created` | groups | notifications |
 | `group.member_joined` / `group.member_left` | groups | notifications |
 | `group.status_changed` | groups | notifications (all active members) |
