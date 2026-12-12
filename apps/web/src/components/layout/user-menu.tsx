@@ -37,7 +37,7 @@ export function UserMenu({ label, initials, children }: { label: string; initial
   const onTriggerKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    if (!open) panelRef.current?.showPopover();
+    if (!open) panelRef.current?.showPopover?.();
     focusItem(e.key === 'ArrowDown' ? 0 : -1);
   };
 
@@ -51,7 +51,7 @@ export function UserMenu({ label, initials, children }: { label: string; initial
   };
 
   const hide = () => {
-    if (open) panelRef.current?.hidePopover();
+    if (open) panelRef.current?.hidePopover?.();
   };
 
   return (
