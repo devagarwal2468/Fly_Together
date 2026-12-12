@@ -30,7 +30,7 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65",
     "@types/node": "^20.19.43",
     "@vitest/coverage-v8": "^4.1.12",
