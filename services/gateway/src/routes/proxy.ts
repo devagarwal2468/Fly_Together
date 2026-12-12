@@ -15,6 +15,7 @@ export const AUTH_PATHS = [
   '/api/auth/register',
   '/api/auth/refresh',
   '/api/me/phone/verification',
+  '/api/me/phone/verification/resend',
   '/api/me/phone/verification/confirm',
 ] as const;
 

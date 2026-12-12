@@ -12,6 +12,7 @@ describe('resolveRoute', () => {
     ['/api/me/consents/account/withdraw', 'identity', '/me/consents/account/withdraw'],
     ['/api/me/phone/verification', 'identity', '/me/phone/verification'],
     ['/api/me/phone/verification/confirm', 'identity', '/me/phone/verification/confirm'],
+    ['/api/me/phone/verification/resend', 'identity', '/me/phone/verification/resend'],
     ['/api/admin/users', 'identity', '/admin/users'],
     ['/api/admin/users/42', 'identity', '/admin/users/42'],
     ['/api/admin/identity-stats', 'identity', '/admin/stats'],

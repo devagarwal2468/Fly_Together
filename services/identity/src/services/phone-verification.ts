@@ -6,12 +6,7 @@ import {
   type PhoneVerificationRequest,
   type UserDto,
 } from '@ft/contracts';
-import {
-  AppError,
-  BusinessRuleError,
-  ConflictError,
-  UnauthenticatedError,
-} from '@ft/platform';
+import { AppError, BusinessRuleError, ConflictError, UnauthenticatedError } from '@ft/platform';
 import type { PhoneVerificationRow, UserRow } from '../db/schema';
 import type { IdentityStore } from '../repositories/types';
 import type { ClientContext } from './auth-service';
@@ -66,6 +61,11 @@ export interface PhoneVerificationService {
     input: PhoneVerificationRequest,
     ctx?: ClientContext,
   ): Promise<PhoneVerificationChallengeDto>;
+  /**
+   * Sends a new code to the number of the pending (possibly expired or invalidated) code, so the
+   * client never needs the full number back. Same cooldown and caps as request().
+   */
+  resend(userId: string, ctx?: ClientContext): Promise<PhoneVerificationChallengeDto>;
   /** The pending, unexpired code's masked number and times; null when there is none. */
   pending(userId: string): Promise<PhoneVerificationChallengeDto | null>;
   /** Checks the code; on success the number is the account's verified number. */
@@ -130,87 +130,102 @@ export function createPhoneVerificationService(deps: {
     return x.length === y.length && timingSafeEqual(x, y);
   }
 
-  return {
-    async request(userId, { phone }, ctx = { clientIp: '' }) {
-      const user = await activeUser(userId);
-      if (user.phoneVerifiedAt && user.phone === phone) {
-        throw new ConflictError(
-          'PHONE_ALREADY_VERIFIED',
-          'This number is already verified on your account.',
-        );
-      }
-      // Checked before sending, so no SMS is ever sent to a number another account holds.
-      const holder = await store.users.findByVerifiedPhone(phone);
-      if (holder && holder.id !== userId) throw phoneInUse();
+  async function sendCode(
+    user: UserRow,
+    phone: string,
+    ctx: ClientContext,
+  ): Promise<PhoneVerificationChallengeDto> {
+    const userId = user.id;
+    if (user.phoneVerifiedAt && user.phone === phone) {
+      throw new ConflictError(
+        'PHONE_ALREADY_VERIFIED',
+        'This number is already verified on your account.',
+      );
+    }
+    // Checked before sending, so no SMS is ever sent to a number another account holds.
+    const holder = await store.users.findByVerifiedPhone(phone);
+    if (holder && holder.id !== userId) throw phoneInUse();
 
-      const now = clock();
-      // randomInt uses the CSPRNG; zero-padded so every code has 6 digits.
-      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const row = {
-        userId,
-        phone,
-        codeHash: hashCode(userId, phone, code),
-        expiresAt: new Date(now.getTime() + policy.codeTtlMs),
-        sentAt: now,
-      };
-      const windowStart = new Date(now.getTime() - policy.windowMs);
-      const caps: Array<[string, number]> = [
-        [mac(counterKey, 'user', userId), policy.maxSendsPerUser],
-        [mac(counterKey, 'number', phone), policy.maxSendsPerNumber],
-      ];
-      if (ctx.clientIp) caps.push([mac(counterKey, 'ip', ctx.clientIp), policy.maxSendsPerIp]);
+    const now = clock();
+    // randomInt uses the CSPRNG; zero-padded so every code has 6 digits.
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const row = {
+      userId,
+      phone,
+      codeHash: hashCode(userId, phone, code),
+      expiresAt: new Date(now.getTime() + policy.codeTtlMs),
+      sentAt: now,
+    };
+    const windowStart = new Date(now.getTime() - policy.windowMs);
+    const caps: Array<[string, number]> = [
+      [mac(counterKey, 'user', userId), policy.maxSendsPerUser],
+      [mac(counterKey, 'number', phone), policy.maxSendsPerNumber],
+    ];
+    if (ctx.clientIp) caps.push([mac(counterKey, 'ip', ctx.clientIp), policy.maxSendsPerIp]);
 
-      try {
-        // One transaction: the cooldown check, the code and every counter commit together, or
-        // (when any cap refuses) not at all, so a refusal never uses up another budget.
-        await store.transaction(async (repos) => {
-          const cooldownStart = new Date(now.getTime() - policy.resendCooldownMs);
-          if (!(await repos.phoneVerifications.replaceIfCooledDown(row, cooldownStart))) {
-            const current = await repos.phoneVerifications.find(userId);
-            const readyAt = (current?.sentAt.getTime() ?? now.getTime()) + policy.resendCooldownMs;
-            const retryAfterSeconds = Math.max(1, Math.ceil((readyAt - now.getTime()) / SECOND));
-            throw new PhoneCodeRateLimitError(
-              'RESEND_COOLDOWN',
-              `Please wait ${retryAfterSeconds} seconds before asking for another code.`,
-              { retryAfterSeconds },
-            );
-          }
-          for (const [key, max] of caps) {
-            if (!(await repos.phoneSendCounters.reserve(key, now, { max, windowStart }))) {
-              throw new CapReached();
-            }
-          }
-        });
-      } catch (err) {
-        if (err instanceof CapReached) {
+    try {
+      // One transaction: the cooldown check, the code and every counter commit together, or
+      // (when any cap refuses) not at all, so a refusal never uses up another budget.
+      await store.transaction(async (repos) => {
+        const cooldownStart = new Date(now.getTime() - policy.resendCooldownMs);
+        if (!(await repos.phoneVerifications.replaceIfCooledDown(row, cooldownStart))) {
+          const current = await repos.phoneVerifications.find(userId);
+          const readyAt = (current?.sentAt.getTime() ?? now.getTime()) + policy.resendCooldownMs;
+          const retryAfterSeconds = Math.max(1, Math.ceil((readyAt - now.getTime()) / SECOND));
           throw new PhoneCodeRateLimitError(
-            'TOO_MANY_CODES',
-            'Too many codes have been requested today. Please try again tomorrow.',
+            'RESEND_COOLDOWN',
+            `Please wait ${retryAfterSeconds} seconds before asking for another code.`,
+            { retryAfterSeconds },
           );
         }
-        throw err;
-      }
-
-      try {
-        // Outside the transaction: never hold a database transaction open across a network call.
-        await sms.sendVerificationCode({
-          to: phone,
-          code,
-          expiresInMinutes: Math.round(policy.codeTtlMs / MINUTE),
-        });
-      } catch (err) {
-        // The code never reached the person: discard it so they can retry at once. The daily
-        // counters stay used, so a failing provider cannot be used to bypass them.
-        await store.phoneVerifications.deleteIfCurrent(userId, row.codeHash);
-        if (err instanceof AppError) throw err;
-        throw new AppError(
-          503,
-          'UPSTREAM_UNAVAILABLE',
-          'We could not send a text message right now. Please try again in a few minutes.',
-          'SMS_UNAVAILABLE',
+        for (const [key, max] of caps) {
+          if (!(await repos.phoneSendCounters.reserve(key, now, { max, windowStart }))) {
+            throw new CapReached();
+          }
+        }
+      });
+    } catch (err) {
+      if (err instanceof CapReached) {
+        throw new PhoneCodeRateLimitError(
+          'TOO_MANY_CODES',
+          'Too many codes have been requested today. Please try again tomorrow.',
         );
       }
-      return challengeDto(row);
+      throw err;
+    }
+
+    try {
+      // Outside the transaction: never hold a database transaction open across a network call.
+      await sms.sendVerificationCode({
+        to: phone,
+        code,
+        expiresInMinutes: Math.round(policy.codeTtlMs / MINUTE),
+      });
+    } catch (err) {
+      // The code never reached the person: discard it so they can retry at once. The daily
+      // counters stay used, so a failing provider cannot be used to bypass them.
+      await store.phoneVerifications.deleteIfCurrent(userId, row.codeHash);
+      if (err instanceof AppError) throw err;
+      throw new AppError(
+        503,
+        'UPSTREAM_UNAVAILABLE',
+        'We could not send a text message right now. Please try again in a few minutes.',
+        'SMS_UNAVAILABLE',
+      );
+    }
+    return challengeDto(row);
+  }
+
+  return {
+    async request(userId, { phone }, ctx = { clientIp: '' }) {
+      return sendCode(await activeUser(userId), phone, ctx);
+    },
+
+    async resend(userId, ctx = { clientIp: '' }) {
+      const user = await activeUser(userId);
+      const current = await store.phoneVerifications.find(userId);
+      if (!current) throw noPendingCode();
+      return sendCode(user, current.phone, ctx);
     },
 
     async pending(userId) {
@@ -231,7 +246,8 @@ export function createPhoneVerificationService(deps: {
       if (!sameHash(row.codeHash, hashCode(userId, row.phone, code))) {
         const attemptsLeft = policy.maxAttempts - row.attempts;
         if (attemptsLeft <= 0) {
-          await store.phoneVerifications.deleteIfCurrent(userId, row.codeHash);
+          // The row stays (attempts = max, so it can never match again) only so resend() knows
+          // the number; a new code replaces it and the hourly purge deletes it once expired.
           throw new BusinessRuleError(
             'TOO_MANY_WRONG_CODES',
             'That code was wrong too many times. Please ask for a new code.',

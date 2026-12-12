@@ -818,6 +818,30 @@ describe('phone verification (F6)', () => {
     expect(Number(second.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  it('POST .../resend sends a new code to the pending number (202), 422 without one', async () => {
+    const r = await register();
+    const none = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/resend`,
+      headers: bearer(r.accessToken),
+    });
+    expect(expectError(none, 422, 'BUSINESS_RULE').reason).toBe('NO_PENDING_CODE');
+    const phone = '+919812345606';
+    await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload: { phone },
+    });
+    const early = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/resend`,
+      headers: bearer(r.accessToken),
+    });
+    expect(expectError(early, 429, 'RATE_LIMITED').reason).toBe('RESEND_COOLDOWN');
+    expect(Number(early.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
   it('erasure (DELETE /me) clears the verification', async () => {
     const r = await register();
     const phone = '+919812345603';

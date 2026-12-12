@@ -53,6 +53,7 @@ describe('rate limiting (supertest)', () => {
     '/api/auth/refresh',
     // F6: every code request costs an SMS and every confirm is a guess at a 6-digit code.
     '/api/me/phone/verification',
+    '/api/me/phone/verification/resend',
     '/api/me/phone/verification/confirm',
   ])('applies the auth limit to POST %s', async (path) => {
     const g = await gateway({ AUTH_RATE_LIMIT_MAX: '2' });

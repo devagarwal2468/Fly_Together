@@ -1,6 +1,11 @@
-import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
-import { IndianMobile, PhoneVerificationConfirm, PhoneVerificationRequest } from '@ft/contracts';
+import {
+  IndianMobile,
+  PhoneVerificationConfirm,
+  PhoneVerificationRequest,
+  type PhoneVerificationChallengeDto,
+} from '@ft/contracts';
 import { currentUser, NotFoundError } from '@ft/platform';
 import {
   PhoneCodeRateLimitError,
@@ -15,14 +20,13 @@ export function phoneRoutes(
 ): void {
   const preHandler = deps.authenticate;
 
-  app.post('/me/phone/verification', { preHandler }, async (req, reply) => {
-    const input = PhoneVerificationRequest.parse(req.body);
+  /** 202 with the challenge; a cooldown refusal also gets a Retry-After header. */
+  async function sending(
+    reply: FastifyReply,
+    send: () => Promise<PhoneVerificationChallengeDto>,
+  ): Promise<FastifyReply> {
     try {
-      // req.ip is the gateway's x-forwarded-for client only when TRUST_PROXY is on.
-      const challenge = await deps.phone.request(currentUser(req).sub, input, {
-        clientIp: req.ip,
-      });
-      return reply.code(202).send(challenge);
+      return reply.code(202).send(await send());
     } catch (err) {
       const retry = (err as PhoneCodeRateLimitError).details as { retryAfterSeconds?: number };
       if (err instanceof PhoneCodeRateLimitError && retry?.retryAfterSeconds) {
@@ -30,7 +34,19 @@ export function phoneRoutes(
       }
       throw err;
     }
+  }
+
+  // req.ip is the gateway's x-forwarded-for client only when TRUST_PROXY is on.
+  app.post('/me/phone/verification', { preHandler }, async (req, reply) => {
+    const input = PhoneVerificationRequest.parse(req.body);
+    return sending(reply, () =>
+      deps.phone.request(currentUser(req).sub, input, { clientIp: req.ip }),
+    );
   });
+
+  app.post('/me/phone/verification/resend', { preHandler }, async (req, reply) =>
+    sending(reply, () => deps.phone.resend(currentUser(req).sub, { clientIp: req.ip })),
+  );
 
   app.get('/me/phone/verification', { preHandler }, async (req) => {
     const pending = await deps.phone.pending(currentUser(req).sub);

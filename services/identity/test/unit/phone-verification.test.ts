@@ -273,6 +273,52 @@ describe('request a code', () => {
   });
 });
 
+describe('resend to the pending number', () => {
+  it('sends a new code to the same number without the client knowing the full number', async () => {
+    const first = await send(asha.user.id);
+    clock.advance(61 * SECOND);
+    const res = await phone.resend(asha.user.id, IP);
+    expect(res.maskedPhone).toBe('+91 98xxxxxx10');
+    expect(sms.sent).toHaveLength(2);
+    expect(sms.sent[1]!.to).toBe(NUMBER);
+    const second = sms.lastCode();
+    if (second !== first) {
+      expect((await appError(phone.confirm(asha.user.id, { code: first }))).reason).toBe(
+        'INCORRECT_CODE',
+      );
+    }
+    await phone.confirm(asha.user.id, { code: second });
+  });
+
+  it('obeys the cooldown and the daily caps like a new request', async () => {
+    await send(asha.user.id);
+    const e = await appError(phone.resend(asha.user.id, IP));
+    expect(e.reason).toBe('RESEND_COOLDOWN');
+    for (let i = 0; i < 4; i++) {
+      clock.advance(61 * SECOND);
+      await phone.resend(asha.user.id, IP);
+    }
+    clock.advance(61 * SECOND);
+    expect((await appError(phone.resend(asha.user.id, IP))).reason).toBe('TOO_MANY_CODES');
+    expect(sms.sent).toHaveLength(5);
+  });
+
+  it('works after the code expired or was invalidated by wrong guesses', async () => {
+    const code = await send(asha.user.id);
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await appError(phone.confirm(asha.user.id, { code: wrong }));
+    clock.advance(10 * MINUTE + 1);
+    await phone.resend(asha.user.id, IP);
+    await phone.confirm(asha.user.id, { code: sms.lastCode() });
+  });
+
+  it('422 NO_PENDING_CODE when no number was entered yet', async () => {
+    const e = await appError(phone.resend(asha.user.id, IP));
+    expect(e).toMatchObject({ statusCode: 422, reason: 'NO_PENDING_CODE' });
+    expect(sms.sent).toHaveLength(0);
+  });
+});
+
 describe('pending challenge', () => {
   it('returns the masked number and times, or null', async () => {
     expect(await phone.pending(asha.user.id)).toBeNull();
@@ -310,7 +356,8 @@ describe('confirm the code', () => {
     expect(fifth).toMatchObject({ statusCode: 422, reason: 'TOO_MANY_WRONG_CODES' });
     // Even the right code no longer works: the user must request a new one.
     const after = await appError(phone.confirm(asha.user.id, { code }));
-    expect(after.reason).toBe('NO_PENDING_CODE');
+    expect(after.reason).toBe('TOO_MANY_WRONG_CODES');
+    expect(await phone.pending(asha.user.id)).toBeNull();
     const [row] = await db.select().from(users).where(eq(users.id, asha.user.id));
     expect(row!.phoneVerifiedAt).toBeNull();
   });
