@@ -27,6 +27,17 @@ describe('RegisterInput', () => {
     expect(RegisterInput.safeParse({ ...valid, phone: '12345' }).success).toBe(false);
     expect(RegisterInput.safeParse({ ...valid, phone: '5876543210' }).success).toBe(false);
   });
+  it('requires at least 15 characters (NIST SP 800-63B-4, password as the only factor)', () => {
+    const r14 = RegisterInput.safeParse({ ...valid, password: 'a'.repeat(14) });
+    expect(r14.success).toBe(false);
+    expect(r14.error?.issues[0]?.message).toBe('Use at least 15 characters');
+    expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(15) }).success).toBe(true);
+    expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(128) }).success).toBe(true);
+  });
+  it('imposes no composition rules (lowercase letters and spaces only is fine)', () => {
+    const r = RegisterInput.safeParse({ ...valid, password: 'correct horse battery' });
+    expect(r.success).toBe(true);
+  });
   it('rejects passwords longer than 128 characters (hashing DoS guard)', () => {
     expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(129) }).success).toBe(false);
   });

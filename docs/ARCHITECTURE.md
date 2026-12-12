@@ -82,7 +82,7 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
   algorithm is pinned on verification. Other services verify via identity's JWKS (`/.well-known/jwks.json`), so
   only identity can mint tokens. Refresh tokens are opaque random strings stored **hashed**, rotated on every use,
   with reuse detection that revokes the whole token family.
-- **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), max 128 chars,
+- **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), min 15 / max 128 chars (NIST SP 800-63B-4, no composition rules), common-password blocklist,
   dummy hash on unknown email to equalise timing, temporary lockout after repeated failures.
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can

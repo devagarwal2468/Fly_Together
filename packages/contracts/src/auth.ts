@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { Email, IndianMobile, PersonName } from './primitives';
 
-/** OWASP ASVS: length over composition; cap length so hashing cannot be abused. */
-export const Password = z.string().min(10, 'Use at least 10 characters').max(128);
+/**
+ * NIST SP 800-63B-4: a password used as the only factor needs at least 15 characters and no
+ * composition rules. Capped at 128 so hashing cannot be abused. Blocklist checks live in identity.
+ */
+export const Password = z.string().min(15, 'Use at least 15 characters').max(128);
 
 export const RegisterInput = z.object({
   name: PersonName,
