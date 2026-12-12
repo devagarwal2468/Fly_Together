@@ -85,6 +85,10 @@ export function notificationsFor(event: DomainEvent): InboxItem[] {
     case 'user.erased':
       // Handled by NotificationService (deletes the inbox); produces no new items.
       return [];
+    case 'user.consent_withdrawn':
+    case 'user.consent_granted':
+      // Consumed by groups (airline data sharing); nobody is notified.
+      return [];
     case 'user.registered': {
       const p = event.payload;
       return [

@@ -110,6 +110,28 @@ export async function withdrawConsentAction(
   return { status: 'success', message: 'Consent withdrawn.', at: now() };
 }
 
+/** F8d: gives a withdrawn consent again (a new record; groups allows confirming again). */
+export async function grantConsentAction(
+  purpose: string,
+  _prev: ActionState,
+): Promise<ActionState> {
+  await requireLogin('/dashboard/profile');
+  const safe = z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9_-]+$/i)
+    .parse(purpose);
+  const res = await api(`/api/me/consents/${safe}/grant`, {
+    method: 'POST',
+    auth: 'required',
+    canRefresh: true,
+  });
+  if (!res.ok) return errorState(res.error);
+  revalidatePath('/dashboard/profile');
+  return { status: 'success', message: 'Consent given.', at: now() };
+}
+
 export async function deleteAccountAction(
   _prev: ActionState,
   form: FormData,

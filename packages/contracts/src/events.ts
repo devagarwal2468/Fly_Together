@@ -1,9 +1,22 @@
 import { z } from 'zod';
+import { ConsentPurpose } from './auth';
 
 const base = z.object({
   groupId: z.string(),
   route: z.string(),
   recipientUserIds: z.array(z.string()),
+});
+
+/**
+ * A consent was withdrawn or given again (DPDP, security review F8d). `version` counts the
+ * consent's state changes for this user and purpose (registration = 1, then +1 per withdrawal or
+ * grant), so consumers apply an event only when its version is higher than the one they hold:
+ * correct under at-least-once and out-of-order delivery. No recipients: nobody is notified.
+ */
+const consentChanged = z.object({
+  userId: z.string(),
+  purpose: ConsentPurpose,
+  version: z.number().int().min(1),
 });
 
 export const EventPayloads = {
@@ -16,6 +29,8 @@ export const EventPayloads = {
     userId: z.string(),
     recipientUserIds: z.array(z.string()),
   }),
+  'user.consent_withdrawn': consentChanged,
+  'user.consent_granted': consentChanged,
   'group.created': base.extend({ createdBy: z.string(), travelDate: z.string() }),
   'group.member_joined': base.extend({
     userId: z.string(),
@@ -62,6 +77,8 @@ const envelope = <T extends EventType>(type: T) =>
 export const DomainEvent = z.discriminatedUnion('type', [
   envelope('user.registered'),
   envelope('user.erased'),
+  envelope('user.consent_withdrawn'),
+  envelope('user.consent_granted'),
   envelope('group.created'),
   envelope('group.member_joined'),
   envelope('group.member_left'),
@@ -75,12 +92,14 @@ export type PayloadOf<T extends EventType> = z.infer<(typeof EventPayloads)[T]>;
 
 /**
  * Which `source` may produce each event type. Consumers refuse an event whose source is not
- * listed (defence in depth: today every service shares one HMAC secret, so the signature alone
- * does not prove which service sent an event).
+ * listed (403). Each producer also signs with its own key and consumers verify with the key of
+ * the claimed source (security review F9), so the source itself is authenticated.
  */
 export const DEFAULT_EVENT_SOURCES: Readonly<Record<EventType, readonly string[]>> = {
   'user.registered': ['identity'],
   'user.erased': ['identity'],
+  'user.consent_withdrawn': ['identity'],
+  'user.consent_granted': ['identity'],
   'group.created': ['groups'],
   'group.member_joined': ['groups'],
   'group.member_left': ['groups'],

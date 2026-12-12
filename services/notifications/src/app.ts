@@ -3,6 +3,7 @@ import {
   createHttpServer,
   registerEventConsumer,
   type Database,
+  type EventVerifyKeys,
   type Logger,
   type TokenVerifier,
 } from '@ft/platform';
@@ -15,7 +16,8 @@ export interface AppDeps {
   db: Database;
   logger: Logger;
   verifyToken: TokenVerifier;
-  eventSigningSecret: string;
+  /** Keys of the producers notifications accepts events from (F9: identity and groups). */
+  eventVerifyKeys: EventVerifyKeys;
   /** Overrides the default channel set (in-app + flagged log channels). */
   channels?: NotificationChannel[];
   emailLog?: boolean;
@@ -49,7 +51,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerEventConsumer(app, {
     db: deps.db,
-    secret: deps.eventSigningSecret,
+    verifyKeys: deps.eventVerifyKeys,
     handle: (event, tx) => service.handleEvent(event, tx),
   });
   notificationRoutes(app, { service, verifyToken: deps.verifyToken });

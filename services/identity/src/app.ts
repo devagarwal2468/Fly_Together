@@ -73,12 +73,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     ...(deps.throttle ? { throttle: deps.throttle } : {}),
     ...(deps.throttleSecret ? { throttleSecret: deps.throttleSecret } : {}),
   });
-  const account = createAccountService({ store: deps.store, auth, clock });
+  const account = createAccountService({
+    store: deps.store,
+    auth,
+    clock,
+    policyVersion: deps.policyVersion,
+  });
   const admin = createAdminService({ store: deps.store, clock });
   const authenticate = requireAuth(createLocalVerifier(deps.publicKey));
 
   authRoutes(app, { auth, hashIp: deps.hashIp ?? (() => null) });
-  meRoutes(app, { account, authenticate });
+  meRoutes(app, { account, authenticate, hashIp: deps.hashIp ?? (() => null) });
   adminRoutes(app, { admin, authenticate });
   jwksRoutes(app, { jwks: deps.jwks });
   return app;

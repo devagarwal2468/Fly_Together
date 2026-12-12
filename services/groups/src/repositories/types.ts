@@ -169,6 +169,22 @@ export interface ErasedUserRepository {
   isErased(userId: string): Promise<boolean>;
 }
 
+export interface ConsentChange {
+  userId: string;
+  purpose: string;
+  granted: boolean;
+  version: number;
+  now: Date;
+}
+
+/** Consent state mirrored from identity (F8d). */
+export interface ConsentRepository {
+  /** False only when identity reported the consent withdrawn (no record = given at registration). */
+  isGranted(userId: string, purpose: string): Promise<boolean>;
+  /** Stores the change if its version is newer than the stored one; true when it was applied. */
+  apply(change: ConsentChange): Promise<boolean>;
+}
+
 /** Writes domain events to the transactional outbox of the current transaction. */
 export interface EventPublisher {
   publish<T extends EventType>(type: T, payload: PayloadOf<T>): Promise<void>;
@@ -181,6 +197,7 @@ export interface Repositories {
   bookings: BookingRepository;
   history: HistoryRepository;
   erasedUsers: ErasedUserRepository;
+  consents: ConsentRepository;
   events: EventPublisher;
 }
 

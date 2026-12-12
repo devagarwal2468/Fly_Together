@@ -258,6 +258,24 @@ export const erasedUsers = pgTable('erased_users', {
   erasedAt: timestamp('erased_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Latest known consent state per user and purpose, fed by user.consent_withdrawn /
+ * user.consent_granted from identity (F8d). `version` is identity's change counter: a change is
+ * applied only when its version is higher, so late or repeated events cannot undo a newer one.
+ * No row means the consent given at registration still holds.
+ */
+export const userConsents = pgTable(
+  'user_consents',
+  {
+    userId: uuid('user_id').notNull(),
+    purpose: varchar('purpose', { length: 40 }).notNull(),
+    granted: boolean('granted').notNull(),
+    version: integer('version').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.purpose] })],
+);
+
 export type GroupRow = typeof travelGroups.$inferSelect;
 export type MemberRow = typeof groupMembers.$inferSelect;
 export type QuoteRow = typeof airlineQuotes.$inferSelect;

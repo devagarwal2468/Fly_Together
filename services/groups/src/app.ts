@@ -4,6 +4,7 @@ import {
   createHttpServer,
   registerEventConsumer,
   type Database,
+  type EventVerifyKeys,
   type Logger,
   type TokenVerifier,
 } from '@ft/platform';
@@ -29,8 +30,11 @@ export interface AppDeps {
   clock?: () => Date;
   payments?: PaymentProvider;
   readinessCheck?: () => Promise<boolean>;
-  /** HMAC secret for /internal/events. When absent the consumer endpoint is not mounted. */
-  eventSigningSecret?: string;
+  /**
+   * Keys of the producers groups accepts events from (F9: `{ identity: [key] }`). When absent the
+   * consumer endpoint is not mounted.
+   */
+  eventVerifyKeys?: EventVerifyKeys;
 }
 
 /** Composes the HTTP app from its dependencies. No I/O happens here beyond what deps provide. */
@@ -56,10 +60,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(publicRoutes(services, deps.verifier, refuseErased));
   await app.register(memberRoutes(services, deps.verifier, idem, refuseErased));
   await app.register(adminRoutes(services, deps.verifier, idem, refuseErased));
-  if (deps.eventSigningSecret) {
+  if (deps.eventVerifyKeys) {
     registerEventConsumer(app, {
       db: deps.db,
-      secret: deps.eventSigningSecret,
+      verifyKeys: deps.eventVerifyKeys,
       handle: createEventHandler({ clock, payments }),
     });
   }
