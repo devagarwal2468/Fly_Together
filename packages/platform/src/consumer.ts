@@ -3,7 +3,7 @@ import { DomainEvent } from '@ft/contracts';
 import type { Database } from './db';
 import { processedEvents } from './outbox';
 import { verifySignature } from './signing';
-import { UnauthenticatedError } from './errors';
+import { UnauthenticatedError, ValidationError } from './errors';
 
 export type EventHandler = (
   event: DomainEvent,
@@ -27,7 +27,13 @@ export function registerEventConsumer(
       if (!verifySignature(opts.secret, raw, req.headers['x-ft-signature'] as string | undefined)) {
         throw new UnauthenticatedError('Invalid event signature');
       }
-      const event = DomainEvent.parse(JSON.parse(raw));
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        throw new ValidationError('Event body is not valid JSON');
+      }
+      const event = DomainEvent.parse(json);
       let duplicate = false;
       await opts.db.transaction(async (tx) => {
         const inserted = await tx

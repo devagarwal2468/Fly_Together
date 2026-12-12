@@ -23,6 +23,7 @@ interface Rule {
 const RULES: readonly Rule[] = [
   { match: 'children', from: '/api/auth', upstream: 'identity' },
   { match: 'exact', from: '/api/me', upstream: 'identity' },
+  { match: 'tree', from: '/api/me/consents', upstream: 'identity' },
   { match: 'tree', from: '/api/admin/users', upstream: 'identity' },
   { match: 'exact', from: '/api/admin/identity-stats', upstream: 'identity', to: '/admin/stats' },
   { match: 'exact', from: '/api/.well-known/jwks.json', upstream: 'identity' },
