@@ -94,11 +94,9 @@ export async function createHttpServer(opts: HttpServerOptions): Promise<Fastify
     }
     const fe = err as FastifyError;
     if (fe.statusCode === 429) {
-      return reply
-        .code(429)
-        .send({
-          error: { code: 'RATE_LIMITED', message: 'Too many requests, slow down', requestId },
-        });
+      return reply.code(429).send({
+        error: { code: 'RATE_LIMITED', message: 'Too many requests, slow down', requestId },
+      });
     }
     if (fe.statusCode && fe.statusCode >= 400 && fe.statusCode < 500) {
       // Fastify's own client errors (bad JSON, body too large...). Their messages are safe.
@@ -107,11 +105,9 @@ export async function createHttpServer(opts: HttpServerOptions): Promise<Fastify
       });
     }
     req.log.error({ err }, 'unhandled error');
-    return reply
-      .code(500)
-      .send({
-        error: { code: 'INTERNAL', message: 'Something went wrong on our side', requestId },
-      });
+    return reply.code(500).send({
+      error: { code: 'INTERNAL', message: 'Something went wrong on our side', requestId },
+    });
   });
 
   return app;
