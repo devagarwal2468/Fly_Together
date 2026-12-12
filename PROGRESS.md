@@ -47,9 +47,9 @@ Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists 
 - Account erasure released seats already ticketed with the airline (resale risk) and could keep naming the erased user
   as an event recipient.
 - Quote expiry ran an `UPDATE` on every public read → write-free reads + hourly job (380 → 916 req/s).
-- Security review: 13 of 15 findings fixed, 2 partly (F6 seat squatting, F9 symmetric event keys); F8d, F9
-  per-producer keys and F15 were done on branch `fix/events-hardening` (see the status table in
-  `docs/security/SECURITY_REVIEW_2026-12-12.md`).
+- Security review: 14 of 15 findings fixed, 1 partly (F6 seat squatting); F8d, F9 per-producer keys and F15 were done
+  on branch `fix/events-hardening`, F9 Ed25519 event signatures on `fix/event-signatures-ed25519` (see the status
+  table in `docs/security/SECURITY_REVIEW_2026-12-12.md`).
 - Web typecheck failed in a fresh clone (missing route types) → `next typegen` before `tsc`.
 - Playwright left 5 servers running after tests → graceful SIGTERM shutdown.
 - CI `format:check` would have failed on 112 files → formatted.
@@ -75,9 +75,10 @@ Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists 
 ## 5. Technical debt and open risks
 
 - **Seat squatting (F6):** caps exist, but phone OTP and a refundable deposit are still needed before launch.
-- **Event signatures are symmetric (F9, partly fixed):** each producer now has its own HMAC key and consumers check it
-  against the claimed source, but a consumer holding identity's key (notifications) could still forge identity events
-  if that service were compromised. Next step: Ed25519 event signatures.
+- **Event signatures (F9, fixed):** Ed25519; consumers hold only public keys, so a compromised consumer cannot forge
+  another producer's events. Still true by design: a compromised producer can sign its own event types, and the
+  destination is not signed (harmless while every subscriber gets the same events; revisit if that changes).
+  Operators must now generate two event key pairs and `IDENTITY_HASH_SECRET` (`docs/DEPLOYMENT_GUIDE.md`).
 - **Consent withdrawal (F8d)** reaches groups asynchronously (normally < 1 s, longer while groups is down); a
   confirmation in that window is cancelled when the event arrives. Withdrawals made before this change were never sent
   (no backfill; nothing is deployed yet). Whether the member's contact phone counts as airline data is open (kept today).

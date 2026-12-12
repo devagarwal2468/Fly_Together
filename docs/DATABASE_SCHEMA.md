@@ -94,7 +94,7 @@ Indexes: PK; unique `refresh_tokens_hash_unique (token_hash)`; `refresh_tokens_f
 | `policy_version` | text        | no   |                     | `POLICY_VERSION` config at grant time                                           |
 | `granted_at`     | timestamptz | no   |                     |                                                                                 |
 | `withdrawn_at`   | timestamptz | yes  |                     |                                                                                 |
-| `ip_hash`        | varchar(64) | yes  |                     | HMAC-SHA256 of the client IP, key derived by HKDF from `EVENT_SIGNING_SECRET`   |
+| `ip_hash`        | varchar(64) | yes  |                     | HMAC-SHA256 of the client IP, key derived by HKDF from `IDENTITY_HASH_SECRET`   |
 
 Indexes: PK; `consents_user_idx (user_id, granted_at)`.
 
@@ -108,8 +108,9 @@ changes an already-set `withdrawn_at`, or sets it back to `NULL`. So the only pe
 > consents can never be deleted either. The code never deletes users (erasure anonymises), so `refresh_tokens`'
 > `ON DELETE CASCADE` is effectively unused.
 
-> **Note:** the IP-hash key is derived from `EVENT_SIGNING_SECRET`. Rotating the event secret changes the hash of the same
-> IP, so old and new consent records can no longer be correlated by IP.
+> **Note:** the IP-hash key is derived from `IDENTITY_HASH_SECRET` (identity only; until 2026-12-12 it came from the
+> event key, which consumers also held). Rotating it changes the hash of the same IP, so old and new consent records
+> can no longer be correlated by IP. Hashes written before the switch do not match new ones (nothing was deployed).
 
 > **Note:** in `docker-compose.yml` identity runs with the default `TRUST_PROXY=false` behind the gateway, so `req.ip` (and
 > therefore `ip_hash`) is the gateway container's address, not the client's.
@@ -117,7 +118,7 @@ changes an already-set `withdrawn_at`, or sets it back to `NULL`. So the only pe
 ### 2.3a `login_throttle`
 
 Failed sign-in counters (fixed 15-minute window). Keys are HMAC-SHA256 hex values (key derived with HKDF from
-`EVENT_SIGNING_SECRET`, label `login-throttle`) of the email, and of the email plus client IP, so the table holds no
+`IDENTITY_HASH_SECRET`, label `login-throttle`) of the email, and of the email plus client IP, so the table holds no
 email or IP and unknown emails are counted exactly like registered ones.
 
 | Column              | Type        | Null | Default | Notes                                                          |
