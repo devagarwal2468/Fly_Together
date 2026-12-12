@@ -3,7 +3,7 @@
 #   docker build -f services/groups/Dockerfile -t flytogether/groups .
 
 # ---- build: compile and bundle the service (workspace packages are TypeScript sources) ----
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/domain/package.json packages/domain/
@@ -16,7 +16,7 @@ COPY services/groups services/groups
 RUN npm run build -w @ft/groups-service
 
 # ---- deps: production dependencies only (no drizzle-kit, no test tooling) ----
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY packages/domain/package.json packages/domain/
@@ -26,7 +26,7 @@ COPY services/groups/package.json services/groups/
 RUN npm ci --omit=dev --workspace @ft/groups-service --no-audit --no-fund
 
 # ---- runtime ----
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=4002 \
     HOST=0.0.0.0

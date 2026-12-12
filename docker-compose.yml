@@ -38,7 +38,7 @@ services:
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?generate with openssl genpkey -algorithm ed25519}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      EVENT_SUBSCRIBERS: http://notifications:4003/internal/events
+      EVENT_SUBSCRIBERS: http://notifications:4003/internal/events,http://groups:4002/internal/events
     depends_on: { postgres: { condition: service_healthy } }
 
   groups:

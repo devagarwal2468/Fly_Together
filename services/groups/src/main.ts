@@ -33,6 +33,7 @@ async function main(): Promise<void> {
     rules: rulesFromConfig(config),
     payments: new SimulatedCommitmentProvider(),
     readinessCheck: () => database.ping(),
+    eventSigningSecret: config.EVENT_SIGNING_SECRET,
   });
 
   const relay = new OutboxRelay({

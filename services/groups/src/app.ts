@@ -1,6 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'drizzle-orm';
-import { createHttpServer, type Database, type Logger, type TokenVerifier } from '@ft/platform';
+import {
+  createHttpServer,
+  registerEventConsumer,
+  type Database,
+  type Logger,
+  type TokenVerifier,
+} from '@ft/platform';
+import { handleIncomingEvent } from './services/event-handlers';
 import type { GroupRules } from './config';
 import { createDrizzleUnitOfWork } from './repositories/unit-of-work';
 import { drizzleIdempotencyStore } from './repositories/idempotency-store';
@@ -21,6 +28,8 @@ export interface AppDeps {
   clock?: () => Date;
   payments?: PaymentProvider;
   readinessCheck?: () => Promise<boolean>;
+  /** HMAC secret for /internal/events. When absent the consumer endpoint is not mounted. */
+  eventSigningSecret?: string;
 }
 
 /** Composes the HTTP app from its dependencies. No I/O happens here beyond what deps provide. */
@@ -48,5 +57,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(publicRoutes(services, deps.verifier));
   await app.register(memberRoutes(services, deps.verifier, idem));
   await app.register(adminRoutes(services, deps.verifier));
+  if (deps.eventSigningSecret) {
+    registerEventConsumer(app, {
+      db: deps.db,
+      secret: deps.eventSigningSecret,
+      handle: handleIncomingEvent,
+    });
+  }
   return app;
 }
