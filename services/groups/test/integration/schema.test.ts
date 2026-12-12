@@ -143,4 +143,71 @@ describe('groups schema (real migrations)', () => {
       .catch((e: unknown) => e);
     expect(sqlState(err)).toBe('23505');
   });
+
+  it('stores the comparison basis, itemised quote terms and passenger names', async () => {
+    const g = await insertGroup({
+      estimatedIndividualFare: 520_000,
+      individualFareBasis: 'Lowest fare seen on airline site, 2026-12-10',
+      individualFareObservedAt: '2026-12-10',
+    });
+    expect(g.individualFareObservedAt).toBe('2026-12-10');
+    const [q] = await db
+      .insert(schema.airlineQuotes)
+      .values({
+        groupId: g.id,
+        airline: 'IndiGo',
+        farePerSeat: 450_000,
+        baseFarePerSeat: 380_000,
+        taxesAndFeesPerSeat: 70_000,
+        depositPercentBps: 2_500,
+        balanceDueAt: new Date('2027-02-10T18:29:00Z'),
+        nameSubmissionDeadline: new Date('2027-02-20T18:29:00Z'),
+        cancellationTerms: 'Deposit non-refundable.',
+        flightNumber: '6E 2134',
+        bestIndividualFareAtQuote: 520_000,
+        bestIndividualFareObservedAt: new Date('2027-01-15T04:30:00Z'),
+        validUntil: new Date('2027-01-01T00:00:00Z'),
+        createdBy: randomUUID(),
+      })
+      .returning();
+    expect(q!.depositPercentBps).toBe(2_500);
+    const [m] = await db
+      .insert(schema.groupMembers)
+      .values({ groupId: g.id, userId: randomUUID(), displayName: 'A B', seats: 2 })
+      .returning();
+    const [b] = await db
+      .insert(schema.bookingRequests)
+      .values({
+        groupId: g.id,
+        memberId: m!.id,
+        userId: m!.userId,
+        quoteId: q!.id,
+        seats: 2,
+        farePerSeat: 450_000,
+        groupFareTotal: 900_000,
+        platformFeeTotal: 39_800,
+        feeTax: 0,
+        totalPayable: 939_800,
+        status: 'CONFIRMED',
+        passengerNames: ['Asha Rawat', 'Ravi Rawat'],
+      })
+      .returning();
+    expect(b!.passengerNames).toEqual(['Asha Rawat', 'Ravi Rawat']);
+  });
+
+  it('refuses a deposit above 100%', async () => {
+    const g = await insertGroup();
+    const err = await db
+      .insert(schema.airlineQuotes)
+      .values({
+        groupId: g.id,
+        airline: 'IndiGo',
+        farePerSeat: 1,
+        depositPercentBps: 10_001,
+        validUntil: new Date(),
+        createdBy: randomUUID(),
+      })
+      .catch((e: unknown) => e);
+    expect(sqlState(err)).toBe('23514');
+  });
 });

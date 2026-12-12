@@ -48,6 +48,9 @@ export const travelGroups = pgTable(
     memberCount: integer('member_count').notNull().default(0),
     /** Paise per seat. Estimate only (never presented as a quote). */
     estimatedIndividualFare: integer('estimated_individual_fare'),
+    /** Where the individual-fare estimate came from (honest comparison basis). */
+    individualFareBasis: varchar('individual_fare_basis', { length: 200 }),
+    individualFareObservedAt: date('individual_fare_observed_at', { mode: 'string' }),
     /** Paise per seat. Target/estimated group fare, not an airline quote. */
     targetGroupFare: integer('target_group_fare'),
     bookingDeadline: timestamp('booking_deadline', { withTimezone: true }).notNull(),
@@ -131,6 +134,19 @@ export const airlineQuotes = pgTable(
     seatsOffered: integer('seats_offered'),
     validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
     conditions: text('conditions'),
+    // Itemised, airline-specific terms entered by an admin per quote (never defaulted).
+    baseFarePerSeat: integer('base_fare_per_seat'),
+    taxesAndFeesPerSeat: integer('taxes_and_fees_per_seat'),
+    depositPercentBps: integer('deposit_percent_bps'),
+    balanceDueAt: timestamp('balance_due_at', { withTimezone: true }),
+    nameSubmissionDeadline: timestamp('name_submission_deadline', { withTimezone: true }),
+    cancellationTerms: text('cancellation_terms'),
+    flightNumber: varchar('flight_number', { length: 12 }),
+    /** Best individual fare observed when the quote was logged, for the group-vs-solo experiment. */
+    bestIndividualFareAtQuote: integer('best_individual_fare_at_quote'),
+    bestIndividualFareObservedAt: timestamp('best_individual_fare_observed_at', {
+      withTimezone: true,
+    }),
     status: text('status').notNull().default('ACTIVE'),
     createdBy: uuid('created_by').notNull(),
     createdAt: createdAt(),
@@ -141,6 +157,14 @@ export const airlineQuotes = pgTable(
       .on(t.groupId)
       .where(sql`status = 'ACTIVE'`),
     check('airline_quotes_fare_check', sql`${t.farePerSeat} > 0`),
+    check(
+      'airline_quotes_deposit_check',
+      sql`${t.depositPercentBps} IS NULL OR (${t.depositPercentBps} >= 0 AND ${t.depositPercentBps} <= 10000)`,
+    ),
+    check(
+      'airline_quotes_itemised_check',
+      sql`${t.baseFarePerSeat} IS NULL OR ${t.taxesAndFeesPerSeat} IS NULL OR ${t.baseFarePerSeat} + ${t.taxesAndFeesPerSeat} = ${t.farePerSeat}`,
+    ),
     check('airline_quotes_status_check', sql`${t.status} IN (${inList(QUOTE_STATUSES)})`),
   ],
 );
@@ -172,6 +196,8 @@ export const bookingRequests = pgTable(
     status: text('status').notNull(),
     paymentStatus: text('payment_status').notNull().default('NONE'),
     paymentReference: varchar('payment_reference', { length: 80 }),
+    /** Names exactly as on government ID, one per seat. Admin-only; NULL for declined requests. */
+    passengerNames: jsonb('passenger_names').$type<string[]>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
