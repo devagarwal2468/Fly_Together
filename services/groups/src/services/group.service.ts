@@ -12,10 +12,6 @@ import { applyHeadcountRule } from './workflow';
 
 export const CREATOR_FARE_BASIS = 'Reported by the group creator when creating the group';
 
-export type SearchCriteria = Omit<SearchGroupsQuery, 'toleranceDays'> & {
-  toleranceDays?: number;
-};
-
 const freeSeats = (grp: GroupRow) => grp.targetSize - grp.seatsTaken;
 
 export class GroupService {
@@ -73,7 +69,7 @@ export class GroupService {
   }
 
   /** toleranceDays undefined → the configured MATCH_TOLERANCE_DAYS. */
-  async search(query: SearchCriteria, viewer: Actor | undefined): Promise<GroupDto[]> {
+  async search(query: SearchGroupsQuery, viewer: Actor | undefined): Promise<GroupDto[]> {
     const matches = await this.openMatches(this.ctx.uow.read, {
       originCode: query.from,
       destinationCode: query.to,

@@ -391,13 +391,13 @@ money moves** (`SimulatedCommitmentProvider`). `AdminBookingDto` adds `passenger
 
 Query `SearchGroupsQuery`:
 
-| Field           | Type    | Constraints                                                        |
-| --------------- | ------- | ------------------------------------------------------------------ |
-| `from`, `to`    | string  | `CityCode`                                                         |
-| `date`          | string  | `IsoDate`                                                          |
-| `returnDate`    | string? | `IsoDate`                                                          |
-| `seats`         | int?    | 1–9; default 1 (groups must have at least this many free seats)    |
-| `toleranceDays` | int?    | 0–3; if omitted the server uses `MATCH_TOLERANCE_DAYS` (default 0) |
+| Field           | Type    | Constraints                                                                                                                                                                                  |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`, `to`    | string  | `CityCode`                                                                                                                                                                                   |
+| `date`          | string  | `IsoDate`                                                                                                                                                                                    |
+| `returnDate`    | string? | `IsoDate`                                                                                                                                                                                    |
+| `seats`         | int?    | 1–9; default 1 (groups must have at least this many free seats)                                                                                                                              |
+| `toleranceDays` | int?    | 0–3 (`400` above 3); if omitted the server uses `MATCH_TOLERANCE_DAYS` (default 0); an explicit value, including 0, is honoured. The contract has no default, so the two cases stay distinct |
 
 Returns open groups (status `GATHERING`, `MIN_REACHED` or `REQUESTING_QUOTES`, booking deadline in the future) on that
 route whose travel date (and return date, if asked) is within the tolerance. A one-way search matches only one-way groups
@@ -405,9 +405,6 @@ and a return search only return groups. Sorted by closest travel date, then full
 (check `isDemo`).
 
 **200** `{ groups: GroupDto[] }`.
-
-> **Note:** the zod contract gives `toleranceDays` a default of 0, but the route ignores that default and passes
-> `undefined` so the server config applies. The contract default is misleading for clients.
 
 ### 4.3 `GET /api/groups/featured`: public (optional auth)
 

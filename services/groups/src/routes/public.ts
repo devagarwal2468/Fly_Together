@@ -14,12 +14,7 @@ export function publicRoutes(
     app.addHook('preHandler', refuseErased);
 
     app.get('/groups/search', async (req) => {
-      const raw = req.query as Record<string, unknown>;
-      const q = SearchGroupsQuery.parse(raw);
-      const groups = await services.groups.search(
-        { ...q, toleranceDays: raw.toleranceDays === undefined ? undefined : q.toleranceDays },
-        actorOf(req),
-      );
+      const groups = await services.groups.search(SearchGroupsQuery.parse(req.query), actorOf(req));
       return { groups };
     });
 
