@@ -38,7 +38,7 @@ describe('access tokens', () => {
   it('rejects expired tokens', async () => {
     const k = await keys();
     const token = await new SignJWT({ role: 'USER', name: 'x' })
-      .setProtectedHeader({ alg: 'EdDSA', kid: 'k' })
+      .setProtectedHeader({ alg: 'EdDSA', kid: 'k', typ: 'at+jwt' })
       .setSubject('u')
       .setIssuer(TOKEN_ISSUER)
       .setAudience(TOKEN_AUDIENCE)
@@ -66,7 +66,7 @@ describe('access tokens', () => {
   it('rejects wrong audience', async () => {
     const k = await keys();
     const token = await new SignJWT({ role: 'USER', name: 'x' })
-      .setProtectedHeader({ alg: 'EdDSA' })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
       .setSubject('u')
       .setIssuer(TOKEN_ISSUER)
       .setAudience('someone-else')
@@ -78,12 +78,32 @@ describe('access tokens', () => {
   it('rejects tokens with an invalid role claim', async () => {
     const k = await keys();
     const token = await new SignJWT({ role: 'GOD', name: 'x' })
-      .setProtectedHeader({ alg: 'EdDSA' })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
       .setSubject('u')
       .setIssuer(TOKEN_ISSUER)
       .setAudience(TOKEN_AUDIENCE)
       .setExpirationTime('5m')
       .sign(k.privateKey);
     await expect(createLocalVerifier(k.publicKey)(token)).rejects.toThrow();
+  });
+
+  it('rejects a validly signed token whose typ is not at+jwt (RFC 9068)', async () => {
+    const k = await keys();
+    const sign = (typ?: string) =>
+      new SignJWT({ role: 'USER', name: 'x' })
+        .setProtectedHeader(typ ? { alg: 'EdDSA', typ } : { alg: 'EdDSA' })
+        .setSubject('u')
+        .setIssuer(TOKEN_ISSUER)
+        .setAudience(TOKEN_AUDIENCE)
+        .setExpirationTime('5m')
+        .sign(k.privateKey);
+    const verify = createLocalVerifier(k.publicKey);
+    await expect(verify(await sign())).rejects.toThrow();
+    await expect(verify(await sign('JWT'))).rejects.toThrow();
+    await expect(verify(await sign('at+jwt'))).resolves.toEqual({
+      sub: 'u',
+      role: 'USER',
+      name: 'x',
+    });
   });
 });
