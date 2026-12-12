@@ -1,0 +1,95 @@
+# Deployment guide
+
+Status: the code is container-ready and CI/CD workflows exist, but **nothing has been deployed** and the Docker
+images have not yet been built on the development machine (no Docker daemon access). Treat this as the runbook
+for the first deployment.
+
+## 1. What gets deployed
+
+| Image         | Dockerfile                          | Port | Health                          | Needs                                     |
+| ------------- | ----------------------------------- | ---- | ------------------------------- | ----------------------------------------- |
+| gateway       | `services/gateway/Dockerfile`       | 4000 | `/health/live`, `/health/ready` | URLs of the 3 services, JWKS URL          |
+| identity      | `services/identity/Dockerfile`      | 4001 | same                            | Postgres DB `identity`, `JWT_PRIVATE_KEY` |
+| groups        | `services/groups/Dockerfile`        | 4002 | same                            | Postgres DB `groups`, JWKS URL            |
+| notifications | `services/notifications/Dockerfile` | 4003 | same                            | Postgres DB `notifications`, JWKS URL     |
+| web           | `apps/web/Dockerfile`               | 3000 | `/api/health`                   | `GATEWAY_URL`                             |
+
+All images are multi-stage `node:24-alpine`, run as a non-root user and define a `HEALTHCHECK`. Only the web app and
+the gateway should be reachable from the internet; the three services stay on a private network.
+
+## 2. Configuration and secrets
+
+Every variable is documented in `.env.example` and validated at start-up (a service refuses to start with an
+invalid or missing value; production refuses to start without `DATABASE_URL`).
+
+Generate secrets once per environment and store them in the platform's secret manager (never in git):
+
+```bash
+openssl genpkey -algorithm ed25519            # JWT_PRIVATE_KEY (identity only)
+openssl rand -base64 48                       # EVENT_SIGNING_SECRET (identity, groups, notifications)
+```
+
+Rotate `JWT_PRIVATE_KEY` by deploying a new key: verifiers fetch identity's JWKS and pick keys by `kid`.
+
+## 3. Local production-like run (Docker Compose)
+
+```bash
+cp .env.example .env        # fill in secrets; generate JWT_PRIVATE_KEY as above
+docker compose up --build
+# web http://localhost:3000 · gateway http://localhost:4000
+```
+
+Compose starts one Postgres 16 server with a database per service (`infra/postgres/init-databases.sh`).
+
+## 4. CI/CD (GitHub Actions)
+
+- `ci.yml` — every push/PR: Node 20 + 24 matrix (typecheck, lint, format, unit, integration, build), the
+  integration suite again on a Postgres 16 service container, Playwright E2E, `npm audit --omit=dev`.
+- `codeql.yml` — security-extended analysis on push/PR and weekly.
+- `deploy-development.yml` (branch `develop`) and `deploy-staging.yml` (branch `main`) run **only after CI
+  succeeded** for that commit (`workflow_run` + success condition), build all images and push them to GHCR tagged
+  with the commit SHA and the environment name.
+- `deploy-production.yml` runs on a version tag `vX.Y.Z`, re-runs the full quality gate on that commit, then
+  deploys through the `production` GitHub environment — configure **required reviewers** on it.
+- The final "roll out" step is a placeholder until a hosting target is chosen (see §6).
+
+### First-time GitHub setup (not done yet)
+
+1. Create the repository and push: `git remote add origin <url> && git push -u origin main develop`.
+2. Settings → Environments: create `development`, `staging`, `production`; add required reviewers to production.
+3. Settings → Branches: protect `main` and `develop` (PR required, CI status checks required).
+4. Enable Dependabot alerts and CodeQL (workflows are already in the repo).
+
+## 5. Database migrations
+
+Each service applies its own committed SQL migrations on start (`drizzle/` folder). For production prefer running
+migrations as a separate one-off step before rolling out new containers (set the same image's entrypoint to run
+migrations), and keep every migration backwards compatible: **expand → migrate data → contract** across releases,
+so old and new containers can run side by side during a rolling deploy.
+
+## 6. Choosing a host
+
+Anything that runs containers works; Kubernetes is not needed at this scale.
+
+- **Managed containers:** AWS ECS Fargate / App Runner, Google Cloud Run, Azure Container Apps, Render, Fly.io.
+  Put the three internal services on a private network; expose web and gateway via a load balancer with TLS.
+- **Postgres:** a managed instance in an Indian region (e.g. Mumbai/Hyderabad/Delhi regions of the major clouds)
+  with automated backups and point-in-time recovery, one database per service, one DB user per service with
+  access only to its own database.
+
+## 7. Backup and recovery
+
+- Enable automated daily snapshots **and** point-in-time recovery (WAL archiving) on the managed Postgres.
+  Suggested targets: RPO ≤ 5 minutes, RTO ≤ 1 hour (design goals, not measured).
+- Keep backups in the same country as the primary data (DPDP / CERT-In log-retention considerations, see
+  `docs/research/03-architecture-and-security.md`).
+- Run a restore drill every quarter: restore the latest backup into a scratch instance, start the services against
+  it, run the system test.
+- Services are stateless; the only state is Postgres (plus the identity signing key in the secret manager).
+
+## 8. Before real customers (not optional)
+
+The MVP simulates bookings and payments. Before taking real travellers or money: licensed payment aggregator with
+escrow, airline group-desk or accredited-agent arrangement, legal review of terms/refund/privacy copy, a named
+grievance officer, DPDP consent and breach runbooks, Redis-backed gateway rate limiting for multiple replicas,
+centralised logs/metrics/alerts, and a penetration test. See `docs/research/01-market-and-competitors.md` §6.
