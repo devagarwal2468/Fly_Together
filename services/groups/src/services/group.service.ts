@@ -1,4 +1,4 @@
-import { AppError, NotFoundError } from '@ft/platform';
+import { AppError, BusinessRuleError, NotFoundError } from '@ft/platform';
 import { can, rankMatches, type GroupStatus } from '@ft/domain';
 import type { CreateGroupInput, GroupDto, GroupMembersDto, SearchGroupsQuery } from '@ft/contracts';
 import type { GroupRow } from '../db/schema';
@@ -122,6 +122,12 @@ export class GroupService {
       now,
       horizonDays: rules.maxBookingHorizonDays,
     });
+    if (input.seats > rules.defaultTargetSize) {
+      throw new BusinessRuleError(
+        'GROUP_FULL',
+        `A group holds at most ${rules.defaultTargetSize} seats`,
+      );
+    }
     const bookingDeadline = computeBookingDeadline({
       travelDate: input.travelDate,
       daysBefore: rules.bookingDeadlineDaysBefore,

@@ -167,6 +167,16 @@ describe('createGroup', () => {
     ).toBe('TRAVEL_TOO_SOON');
   });
 
+  it('refuses more seats than the group size allows (422, not a database error)', async () => {
+    const tiny = await setupServices({ rules: { defaultMinGroupSize: 2, defaultTargetSize: 4 } });
+    try {
+      const e = await errorOf(tiny.services.groups.createGroup(createInput({ seats: 5 }), user()));
+      expect(e).toMatchObject({ statusCode: 422, reason: 'GROUP_FULL' });
+    } finally {
+      await tiny.close();
+    }
+  });
+
   it('applies the automatic status when the creator alone meets a small minimum', async () => {
     const small = await setupServices({ rules: { defaultMinGroupSize: 2, defaultTargetSize: 4 } });
     try {
