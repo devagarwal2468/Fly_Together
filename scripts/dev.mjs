@@ -3,12 +3,19 @@
 // Usage: npm run dev            (Ctrl+C stops everything)
 //        npm run dev -- --api   (backend only, no web)
 import { spawn } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 
-// One event key per producer (security review F9); production refuses these dev-only values.
-const IDENTITY_KEY =
-  process.env.IDENTITY_EVENT_SECRET ?? 'dev-only-identity-event-key-not-for-production-01';
-const GROUPS_KEY =
-  process.env.GROUPS_EVENT_SECRET ?? 'dev-only-groups-event-key-not-for-production-0001';
+// One Ed25519 event key pair per producer (security review F9), fresh at every start: no event
+// key is committed. Producers get their private key, consumers only public keys (base64 DER).
+const eventKeyPair = () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return {
+    private: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
+    public: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+  };
+};
+const IDENTITY_KEY = eventKeyPair();
+const GROUPS_KEY = eventKeyPair();
 const common = {
   NODE_ENV: 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
@@ -29,7 +36,7 @@ const procs = [
       SERVICE_NAME: 'identity',
       TRUST_PROXY: 'true', // only reachable via the gateway, which sanitises X-Forwarded-For
       PORT: '4001',
-      EVENT_SIGNING_SECRET: IDENTITY_KEY,
+      EVENT_SIGNING_KEY: IDENTITY_KEY.private,
       EVENT_SUBSCRIBERS: `${notificationsUrl},${groupsUrl}`,
       ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'ops console dev only 2027',
@@ -41,7 +48,7 @@ const procs = [
     {
       SERVICE_NAME: 'notifications',
       PORT: '4003',
-      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY},groups:${GROUPS_KEY}`,
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY.public},groups:${GROUPS_KEY.public}`,
     },
   ],
   [
@@ -51,8 +58,8 @@ const procs = [
       SERVICE_NAME: 'groups',
       PORT: '4002',
       EVENT_SUBSCRIBERS: notificationsUrl,
-      EVENT_SIGNING_SECRET: GROUPS_KEY,
-      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY}`,
+      EVENT_SIGNING_KEY: GROUPS_KEY.private,
+      EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY.public}`,
     },
   ],
   [

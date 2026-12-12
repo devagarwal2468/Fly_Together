@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { generateKeyPair } from 'jose';
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
 import { createLocalVerifier, createTokenIssuer, type Database } from '@ft/platform';
-import { createTestDb, silentLogger } from '@ft/platform/testing';
+import { createEventKeyPair, createTestDb, silentLogger } from '@ft/platform/testing';
 import * as schema from '../../src/db/schema';
 import { MIGRATIONS_FOLDER } from '../../src/db/migrations';
 import { DEFAULT_RULES, type GroupRules } from '../../src/config';
@@ -10,8 +10,10 @@ import { buildApp } from '../../src/app';
 import { SimulatedCommitmentProvider } from '../../src/services/payment';
 import { NOW, TestClock } from '../helpers';
 
-/** identity's HMAC key, which groups uses to verify identity's events in tests (F9). */
-export const EVENT_SECRET = 'test-event-secret-'.padEnd(40, 'x');
+/** identity's event key pair: tests sign with the private key, groups holds the public key (F9). */
+export const IDENTITY_EVENT_KEYS = createEventKeyPair();
+/** identity's private event key, to sign test events as identity. */
+export const EVENT_SECRET = IDENTITY_EVENT_KEYS.privateKey;
 
 export interface TestUser {
   id: string;
@@ -48,7 +50,7 @@ export async function startHarness(rules: Partial<GroupRules> = {}): Promise<Har
     rules: { ...DEFAULT_RULES, ...rules },
     clock: clock.fn,
     payments: new SimulatedCommitmentProvider(),
-    eventVerifyKeys: { identity: [EVENT_SECRET] },
+    eventVerifyKeys: { identity: [IDENTITY_EVENT_KEYS.publicKey] },
   });
   await app.ready();
 

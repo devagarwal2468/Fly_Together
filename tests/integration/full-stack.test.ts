@@ -8,12 +8,13 @@
  *   4. admin changes booking status → analytics update
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { signPayload } from '@ft/platform';
+import { createEventKeyPair } from '@ft/platform/testing';
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE_PORT = 4400 + Math.floor(Math.random() * 400);
@@ -24,9 +25,10 @@ const PORTS = {
   notifications: BASE_PORT + 3,
 };
 const GW = `http://127.0.0.1:${PORTS.gateway}`;
-// One event key per producer (security review F9).
-const IDENTITY_KEY = 'system-test-identity-event-key-0123456789';
-const GROUPS_KEY = 'system-test-groups-event-key-0123456789ab';
+// One Ed25519 event key pair per producer, fresh for every run (security review F9). Producers get
+// their private key; consumers get only public keys.
+const IDENTITY_KEY = createEventKeyPair();
+const GROUPS_KEY = createEventKeyPair();
 const PASSWORD = 'monsoon trains to kathgodam 2027';
 const ADMIN = { email: 'ops@example.test', password: 'system-test-admin-password-1' };
 
@@ -118,17 +120,18 @@ beforeAll(async () => {
   dataDir = mkdtempSync(path.join(tmpdir(), 'ft-system-'));
   startService('identity', {
     EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events,http://127.0.0.1:${PORTS.groups}/internal/events`,
-    EVENT_SIGNING_SECRET: IDENTITY_KEY,
+    EVENT_SIGNING_KEY: IDENTITY_KEY.privateKeyEnv,
+    IDENTITY_HASH_SECRET: randomBytes(32).toString('base64'),
     ADMIN_EMAIL: ADMIN.email,
     ADMIN_PASSWORD: ADMIN.password,
   });
   startService('notifications', {
-    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY},groups:${GROUPS_KEY}`,
+    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY.publicKeyEnv},groups:${GROUPS_KEY.publicKeyEnv}`,
   });
   startService('groups', {
     EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events`,
-    EVENT_SIGNING_SECRET: GROUPS_KEY,
-    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY}`,
+    EVENT_SIGNING_KEY: GROUPS_KEY.privateKeyEnv,
+    EVENT_VERIFY_KEYS: `identity:${IDENTITY_KEY.publicKeyEnv}`,
     DEFAULT_MIN_GROUP_SIZE: '3',
     DEFAULT_TARGET_SIZE: '6',
   });
@@ -330,23 +333,52 @@ describe('FlyTogether system (4 services, real processes, via gateway)', () => {
     expect((await api('GET', '/api/admin/overview', ctx.ravi)).status).toBe(403);
   });
 
-  it("F9: groups' event key cannot forge identity's events (each producer has its own key)", async () => {
-    const forged = (port: number, key: string) => {
-      const body = JSON.stringify({
-        id: randomUUID(),
-        type: 'user.erased',
-        occurredAt: new Date().toISOString(),
-        source: 'identity',
-        payload: { userId: '00000000-0000-4000-8000-000000000001', recipientUserIds: [] },
-      });
-      return fetch(`http://127.0.0.1:${port}/internal/events`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-ft-signature': signPayload(key, body) },
-        body,
-      });
-    };
-    expect((await forged(PORTS.notifications, GROUPS_KEY)).status).toBe(401);
-    expect((await forged(PORTS.groups, GROUPS_KEY)).status).toBe(401);
+  // F9: a user.erased claiming source identity, sent straight to a consumer's /internal/events.
+  const erasedEvent = () =>
+    JSON.stringify({
+      id: randomUUID(),
+      type: 'user.erased',
+      occurredAt: new Date().toISOString(),
+      source: 'identity',
+      // Nobody has this id, so even the genuine control event below changes nothing.
+      payload: { userId: '00000000-0000-4000-8000-000000000001', recipientUserIds: [] },
+    });
+  const sendEvent = (port: number, body: string, signature: string) =>
+    fetch(`http://127.0.0.1:${port}/internal/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ft-signature': signature },
+      body,
+    });
+  const CONSUMERS = [PORTS.notifications, PORTS.groups];
+
+  it('F9: a service holding every public key cannot forge identity events (old HMAC attack closed)', async () => {
+    // notifications' position: it holds identity's and groups' public keys, nothing else.
+    const held = [IDENTITY_KEY.publicKeyEnv, GROUPS_KEY.publicKeyEnv];
+    for (const port of CONSUMERS) {
+      for (const secret of held) {
+        const body = erasedEvent();
+        const t = Date.now();
+        const mac = createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
+        expect((await sendEvent(port, body, `t=${t},v1=${mac}`)).status).toBe(401);
+      }
+      // Its own key pair signs validly, but is not identity's.
+      const body = erasedEvent();
+      const stranger = createEventKeyPair().privateKey;
+      expect((await sendEvent(port, body, signPayload(stranger, body))).status).toBe(401);
+    }
+  });
+
+  it("F9: an event claiming source identity signed with groups' private key is refused (401) by both consumers", async () => {
+    for (const port of CONSUMERS) {
+      const body = erasedEvent();
+      expect((await sendEvent(port, body, signPayload(GROUPS_KEY.privateKey, body))).status).toBe(
+        401,
+      );
+      // Control: the same kind of event signed by identity is accepted, so the 401 is the key.
+      const genuine = erasedEvent();
+      const res = await sendEvent(port, genuine, signPayload(IDENTITY_KEY.privateKey, genuine));
+      expect(res.status).toBe(200);
+    }
   });
 
   it('DPDP erasure propagates: deleting an account anonymises the member in groups', async () => {

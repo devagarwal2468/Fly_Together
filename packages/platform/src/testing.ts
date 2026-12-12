@@ -1,10 +1,29 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, type KeyObject } from 'node:crypto';
 import { pino } from 'pino';
 import type { Logger } from './logger';
 import { openDatabase, type Database } from './db';
+import { encodeEventKey } from './event-keys';
 
 export function silentLogger(): Logger {
   return pino({ level: 'silent' });
+}
+
+/** A fresh Ed25519 event key pair, as KeyObjects and in the one-line env encoding. */
+export function createEventKeyPair(): {
+  privateKey: KeyObject;
+  publicKey: KeyObject;
+  /** EVENT_SIGNING_KEY value (base64 PKCS8 DER). */
+  privateKeyEnv: string;
+  /** EVENT_VERIFY_KEYS value after `source:` (base64 SPKI DER). */
+  publicKeyEnv: string;
+} {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return {
+    privateKey,
+    publicKey,
+    privateKeyEnv: encodeEventKey(privateKey),
+    publicKeyEnv: encodeEventKey(publicKey),
+  };
 }
 
 /**

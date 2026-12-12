@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, type KeyObject } from 'node:crypto';
 import {
   pgTable,
   uuid,
@@ -75,7 +75,8 @@ export async function enqueueEvent<T extends EventType>(
 export interface OutboxRelayOptions {
   db: Database;
   subscribers: string[];
-  secret: string;
+  /** The producer's Ed25519 private key (EVENT_SIGNING_KEY). */
+  signingKey: KeyObject;
   logger: Logger;
   batchSize?: number;
   intervalMs?: number;
@@ -135,7 +136,7 @@ export function maxRedeliveryWindowMs(
 }
 
 /**
- * Polls unpublished events and POSTs each one, HMAC-signed, to every subscriber.
+ * Polls unpublished events and POSTs each one, Ed25519-signed, to every subscriber.
  * At-least-once: an event is marked published only when all subscribers accepted it;
  * consumers dedupe by event id. Failures back off exponentially (capped at 10 minutes)
  * and are parked as dead letters after maxAttempts.
@@ -272,7 +273,7 @@ export class OutboxRelay {
       // Sign with the wall clock (not the injected scheduling clock): receivers check freshness against real time.
       headers: {
         'content-type': 'application/json',
-        'x-ft-signature': signPayload(this.o.secret, body),
+        'x-ft-signature': signPayload(this.o.signingKey, body),
       },
       body,
       signal: AbortSignal.timeout(this.o.timeoutMs ?? DEFAULT_TIMEOUT_MS),

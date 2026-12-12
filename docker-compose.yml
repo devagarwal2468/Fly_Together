@@ -3,8 +3,9 @@
 # Web: http://localhost:3000   Gateway: http://localhost:4000
 name: flytogether
 
-# Event keys (security review F9): each producer signs with its own key; each consumer gets only
-# the keys of the producers it reads from. The gateway handles no events and gets none.
+# Event keys (security review F9): each producer signs with its own Ed25519 private key; each
+# consumer gets only the public keys of the producers it reads from. The gateway handles no events
+# and gets none.
 x-service-env: &service-env
   NODE_ENV: production
   LOG_LEVEL: info
@@ -42,7 +43,8 @@ services:
       PORT: 4001
       DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?generate with openssl genpkey -algorithm ed25519}
-      EVENT_SIGNING_SECRET: ${IDENTITY_EVENT_SECRET:?set in .env}
+      EVENT_SIGNING_KEY: ${IDENTITY_EVENT_PRIVATE_KEY:?set in .env}
+      IDENTITY_HASH_SECRET: ${IDENTITY_HASH_SECRET:?set in .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       EVENT_SUBSCRIBERS: http://notifications:4003/internal/events,http://groups:4002/internal/events
@@ -56,8 +58,8 @@ services:
       PORT: 4002
       DATABASE_URL: postgres://groups:${GROUPS_DB_PASSWORD}@postgres:5432/groups
       EVENT_SUBSCRIBERS: http://notifications:4003/internal/events
-      EVENT_SIGNING_SECRET: ${GROUPS_EVENT_SECRET:?set in .env}
-      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_SECRET:?set in .env}
+      EVENT_SIGNING_KEY: ${GROUPS_EVENT_PRIVATE_KEY:?set in .env}
+      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_PUBLIC_KEY:?set in .env}
       PLATFORM_FEE_PER_SEAT_PAISE: ${PLATFORM_FEE_PER_SEAT_PAISE:-19900}
       FEE_TAX_BPS: ${FEE_TAX_BPS:-0}
     depends_on:
@@ -70,7 +72,7 @@ services:
       SERVICE_NAME: notifications
       PORT: 4003
       DATABASE_URL: postgres://notifications:${NOTIFICATIONS_DB_PASSWORD}@postgres:5432/notifications
-      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_SECRET:?set in .env},groups:${GROUPS_EVENT_SECRET:?set in .env}
+      EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_PUBLIC_KEY:?set in .env},groups:${GROUPS_EVENT_PUBLIC_KEY:?set in .env}
     depends_on: { postgres: { condition: service_healthy } }
 
   gateway:

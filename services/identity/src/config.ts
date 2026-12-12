@@ -1,17 +1,26 @@
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
-import { baseConfigSchema, csv, isPlaceholderSecret, loadConfig, secret } from '@ft/platform';
+import {
+  baseConfigSchema,
+  csv,
+  eventKeyIssues,
+  eventSigningKeyEnv,
+  isPlaceholderSecret,
+  loadConfig,
+  secret,
+} from '@ft/platform';
 import { Email, Password } from '@ft/contracts';
 
 /** Development-only default so `npm run dev` works without setup. Refused in production. */
-export const DEV_EVENT_SIGNING_SECRET = 'dev-only-event-signing-secret-do-not-use-in-prod';
+export const DEV_IDENTITY_HASH_SECRET = 'dev-only-identity-hash-secret-do-not-use-in-prod';
 
 /**
  * Values published in the repository (`.env.example`, current and earlier versions). Anyone can
  * read them, so production refuses them, as well as anything starting with "change-me".
  */
 export const PUBLIC_PLACEHOLDERS: ReadonlySet<string> = new Set([
-  DEV_EVENT_SIGNING_SECRET,
+  DEV_IDENTITY_HASH_SECRET,
+  'dev-only-event-signing-secret-do-not-use-in-prod',
   'change-me-to-a-long-random-string-of-48-chars',
   'change-me-admin-password',
   'change-me-before-first-start',
@@ -30,6 +39,12 @@ function isEd25519Pkcs8(pem: string): boolean {
   }
 }
 
+/** True when the access-token key and the event key are the same key pair. */
+function sameKeyPair(jwtPem: string | undefined, eventKey: KeyObject | undefined): boolean {
+  if (!jwtPem || !eventKey || !isEd25519Pkcs8(jwtPem)) return false;
+  return createPublicKey(createPrivateKey(jwtPem)).equals(createPublicKey(eventKey));
+}
+
 export const identityConfigSchema = baseConfigSchema
   .extend({
     SERVICE_NAME: z.string().min(1).default('identity'),
@@ -43,11 +58,16 @@ export const identityConfigSchema = baseConfigSchema
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     EVENT_SUBSCRIBERS: csv.pipe(z.array(z.url())),
     /**
-     * identity's own event key (F9: groups has its own). Consumers verify identity's events with
-     * it (EVENT_VERIFY_KEYS=identity:<this value>). Also the root of the consent IP-hash and
-     * login-throttle keys (derived with HKDF, so the raw value is never used for those).
+     * identity's Ed25519 private key for events (PKCS8, base64 DER or PEM; F9). Consumers hold only
+     * its public half (EVENT_VERIFY_KEYS=identity:<public key>). Required in production and
+     * whenever EVENT_SUBSCRIBERS is set.
      */
-    EVENT_SIGNING_SECRET: secret(32).default(DEV_EVENT_SIGNING_SECRET),
+    EVENT_SIGNING_KEY: eventSigningKeyEnv,
+    /**
+     * Root of the consent IP-hash and login-throttle HMAC keys (HKDF, one label each). Never
+     * leaves identity: unlike the event key, no other service needs anything derived from it.
+     */
+    IDENTITY_HASH_SECRET: secret(32).default(DEV_IDENTITY_HASH_SECRET),
     ADMIN_EMAIL: Email.optional(),
     ADMIN_PASSWORD: Password.optional(),
     /** Version of the terms/privacy notice recorded with each consent. */
@@ -63,6 +83,14 @@ export const identityConfigSchema = baseConfigSchema
       .transform((v) => v === 'true'),
   })
   .superRefine((c, ctx) => {
+    for (const issue of eventKeyIssues({
+      nodeEnv: c.NODE_ENV,
+      signing: { key: c.EVENT_SIGNING_KEY, delivers: c.EVENT_SUBSCRIBERS.length > 0 },
+      verifyKeys: {},
+      requiredSources: [],
+    })) {
+      ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
+    }
     if (c.JWT_PRIVATE_KEY !== undefined && !isEd25519Pkcs8(c.JWT_PRIVATE_KEY)) {
       ctx.addIssue({
         code: 'custom',
@@ -78,12 +106,19 @@ export const identityConfigSchema = baseConfigSchema
           message: 'required in production',
         });
       }
-      if (isPublicPlaceholder(c.EVENT_SIGNING_SECRET)) {
+      if (isPublicPlaceholder(c.IDENTITY_HASH_SECRET)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['EVENT_SIGNING_SECRET'],
+          path: ['IDENTITY_HASH_SECRET'],
           message:
             'required in production (the development default and the .env.example value are not allowed)',
+        });
+      }
+      if (sameKeyPair(c.JWT_PRIVATE_KEY, c.EVENT_SIGNING_KEY)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EVENT_SIGNING_KEY'],
+          message: 'must differ from JWT_PRIVATE_KEY (one key per purpose)',
         });
       }
       if (isPublicPlaceholder(c.ADMIN_PASSWORD)) {

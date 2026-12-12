@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { createTestDb, silentLogger } from '../../src/testing';
@@ -16,6 +16,7 @@ import {
 } from '../../src/outbox';
 import type { Logger } from '../../src/logger';
 
+const SIGNING_KEY = generateKeyPairSync('ed25519').privateKey;
 const DAY = 86_400_000;
 const NOW = new Date('2026-12-12T10:00:00Z');
 const closers: Array<() => Promise<unknown>> = [];
@@ -123,7 +124,7 @@ describe('dead-letter retention', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [],
-      secret: 'x'.repeat(32),
+      signingKey: SIGNING_KEY,
       logger,
       clock: () => NOW,
     });
@@ -147,7 +148,7 @@ describe('dead-letter retention', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [],
-      secret: 'x'.repeat(32),
+      signingKey: SIGNING_KEY,
       logger,
       clock: () => NOW,
       deadLetterRetentionDays: 60,
@@ -162,7 +163,7 @@ describe('dead-letter retention', () => {
     const relay = new OutboxRelay({
       db,
       subscribers: [],
-      secret: 'x'.repeat(32),
+      signingKey: SIGNING_KEY,
       logger: silentLogger(),
       clock: () => NOW,
       intervalMs: 10,
