@@ -22,7 +22,9 @@ function show(el: HTMLElement, invoker?: HTMLElement) {
   }
   openPopovers.add(el);
   el.setAttribute('data-shim-popover-open', '');
-  if (invoker) invokers.set(el, invoker);
+  // The spec restores focus to the element focused when the popover was shown.
+  const previous = invoker ?? (document.activeElement as HTMLElement | null);
+  if (previous) invokers.set(el, previous);
   el.dispatchEvent(toggleEvent('toggle', 'closed', 'open'));
 }
 
