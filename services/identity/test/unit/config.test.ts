@@ -90,4 +90,14 @@ describe('identity config', () => {
     });
     expect(c.ADMIN_EMAIL).toBe('ops@example.com');
   });
+
+  it('defaults POLICY_VERSION to 2026-12-12 and TRUST_PROXY to false', () => {
+    const c = loadIdentityConfig({});
+    expect(c.POLICY_VERSION).toBe('2026-12-12');
+    expect(c.TRUST_PROXY).toBe(false);
+    const d = loadIdentityConfig({ POLICY_VERSION: '2027-01-01', TRUST_PROXY: 'true' });
+    expect(d.POLICY_VERSION).toBe('2027-01-01');
+    expect(d.TRUST_PROXY).toBe(true);
+    expect(() => loadIdentityConfig({ TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY/);
+  });
 });

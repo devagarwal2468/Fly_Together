@@ -30,6 +30,13 @@ export const identityConfigSchema = baseConfigSchema
     EVENT_SIGNING_SECRET: secret(32).default(DEV_EVENT_SIGNING_SECRET),
     ADMIN_EMAIL: Email.optional(),
     ADMIN_PASSWORD: Password.optional(),
+    /** Version of the terms/privacy notice recorded with each consent. */
+    POLICY_VERSION: z.string().min(1).max(40).default('2026-12-12'),
+    /** Trust X-Forwarded-For (only when behind the gateway/load balancer). */
+    TRUST_PROXY: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
   })
   .superRefine((c, ctx) => {
     if (c.JWT_PRIVATE_KEY !== undefined && !isEd25519Pkcs8(c.JWT_PRIVATE_KEY)) {
