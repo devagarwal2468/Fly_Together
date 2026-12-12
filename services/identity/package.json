@@ -1,0 +1,27 @@
+{
+  "name": "@ft/identity-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Identity service: registration, login, EdDSA access tokens, JWKS, refresh-token rotation, profile, admin user list.",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  },
+  "dependencies": {
+    "@ft/contracts": "*",
+    "@ft/domain": "*",
+    "@ft/platform": "*",
+    "@node-rs/argon2": "^2.2.2",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "jose": "^6.3.1",
+    "zod": "^4.6.7"
+  }
+}
