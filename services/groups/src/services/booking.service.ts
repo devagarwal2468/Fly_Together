@@ -55,10 +55,11 @@ export class BookingService {
   async cancel(id: string, actor: Actor): Promise<BookingRequestDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
-      const row = await r.bookings.findById(id);
-      if (!row || row.userId !== actor.userId) throw new NotFoundError('Booking not found');
-      const grp = await r.groups.findByIdForUpdate(row.groupId);
-      if (row.status === 'BOOKED' || grp?.status === 'BOOKING_CONFIRMED') throw bookingLocked();
+      // F11: lock the group first, then read the booking inside the lock.
+      const grp = await r.groups.findByBookingIdForUpdate(id);
+      const row = grp ? await r.bookings.findById(id) : undefined;
+      if (!grp || !row || row.userId !== actor.userId) throw new NotFoundError('Booking not found');
+      if (row.status === 'BOOKED' || grp.status === 'BOOKING_CONFIRMED') throw bookingLocked();
       if (row.status === 'CANCELLED') return toBookingDto(await r.bookings.withGroup(row));
       if (row.status !== 'CONFIRMED') {
         throw new BusinessRuleError(
@@ -77,9 +78,9 @@ export class BookingService {
   async adminUpdate(id: string, status: BookingStatus, _actor: Actor): Promise<AdminBookingDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
-      const row = await r.bookings.findById(id);
+      const grp = await r.groups.findByBookingIdForUpdate(id);
+      const row = grp ? await r.bookings.findById(id) : undefined;
       if (!row) throw new NotFoundError('Booking not found');
-      await r.groups.findByIdForUpdate(row.groupId);
       const from = row.status as BookingStatus;
       if (from === status) return toAdminDto(await r.bookings.withGroup(row));
       if (!BOOKING_TRANSITIONS[from].includes(status)) {

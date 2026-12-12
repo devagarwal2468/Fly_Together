@@ -46,6 +46,11 @@ export function groupRepository(db: Executor): GroupRepository {
     async findByIdForUpdate(id) {
       return (await db.select().from(g).where(eq(g.id, id)).limit(1).for('update'))[0];
     },
+    async findByBookingIdForUpdate(bookingId) {
+      // group_id never changes, so reading it from the request is not a lock-order inversion.
+      const owner = sql`(select ${b.groupId} from ${b} where ${b.id} = ${bookingId})`;
+      return (await db.select().from(g).where(eq(g.id, owner)).limit(1).for('update'))[0];
+    },
     async findByIds(ids) {
       if (ids.length === 0) return [];
       return db

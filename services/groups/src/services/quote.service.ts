@@ -187,9 +187,10 @@ export class QuoteService {
           input.decision === 'CONFIRM' ? input.passengers.map((p) => p.fullName) : null,
         now,
       };
+      // Lock order: member row before booking rows.
+      await r.members.setDecision(member.id, input.decision, now);
       const row = existing ? await r.bookings.replace(write) : await r.bookings.insert(write);
       if (!row) throw bookingLocked();
-      await r.members.setDecision(member.id, input.decision, now);
       await r.events.publish('group.quote_responded', {
         groupId,
         route: routeCode(grp),

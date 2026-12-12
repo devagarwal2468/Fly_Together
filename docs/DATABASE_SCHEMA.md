@@ -233,6 +233,11 @@ status IN (joinable) AND booking_deadline > now`. Group creation takes `pg_advis
 <travel_date>:<return_date>'))` so two identical creations converge on one group. Other writes lock the row with
 `SELECT … FOR UPDATE`.
 
+Lock order (every write transaction): **group, then member, then booking**. Booking cancel and the admin booking update
+lock the owning group first (`SELECT … FROM travel_groups WHERE id = (SELECT group_id FROM booking_requests WHERE id = $1)
+FOR UPDATE`) and only then read the booking row, so a decision made on a stale status is impossible. Booking status
+writes are also conditional (`UPDATE … WHERE id = $1 AND status = <expected>`).
+
 > **Note:** `version` is incremented on every write but never read, so there is no optimistic-concurrency check. The API
 > allows `minGroupSize` ≥ 2 while the check allows ≥ 1.
 

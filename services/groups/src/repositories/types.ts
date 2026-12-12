@@ -36,6 +36,11 @@ export interface GroupRepository {
   findById(id: string): Promise<GroupRow | undefined>;
   /** SELECT ... FOR UPDATE: serialises admin/workflow changes on one group. */
   findByIdForUpdate(id: string): Promise<GroupRow | undefined>;
+  /**
+   * SELECT ... FOR UPDATE on the group that owns the booking request, without reading the
+   * request's status first (lock order: group, then member, then booking).
+   */
+  findByBookingIdForUpdate(bookingId: string): Promise<GroupRow | undefined>;
   findByIds(ids: readonly string[]): Promise<GroupRow[]>;
   /** Joinable status, booking deadline in the future, travel date inside the window. */
   findOpenInWindow(w: RouteDateWindow): Promise<GroupRow[]>;
