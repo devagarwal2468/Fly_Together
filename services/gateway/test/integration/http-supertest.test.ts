@@ -48,15 +48,18 @@ describe('rate limiting (supertest)', () => {
     expect(identity.calls.filter((c) => c.url === '/auth/login')).toHaveLength(3);
   });
 
-  it.each(['/api/auth/register', '/api/auth/refresh'])(
-    'applies the auth limit to POST %s',
-    async (path) => {
-      const g = await gateway({ AUTH_RATE_LIMIT_MAX: '2' });
-      await request(g.server).post(path).send({}).expect(200);
-      await request(g.server).post(path).send({}).expect(200);
-      await request(g.server).post(path).send({}).expect(429);
-    },
-  );
+  it.each([
+    '/api/auth/register',
+    '/api/auth/refresh',
+    // F6: every code request costs an SMS and every confirm is a guess at a 6-digit code.
+    '/api/me/phone/verification',
+    '/api/me/phone/verification/confirm',
+  ])('applies the auth limit to POST %s', async (path) => {
+    const g = await gateway({ AUTH_RATE_LIMIT_MAX: '2' });
+    await request(g.server).post(path).send({}).expect(200);
+    await request(g.server).post(path).send({}).expect(200);
+    await request(g.server).post(path).send({}).expect(429);
+  });
 
   it('applies RATE_LIMIT_MAX to everything else', async () => {
     const g = await gateway({ RATE_LIMIT_MAX: '4', AUTH_RATE_LIMIT_MAX: '100' });
