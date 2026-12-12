@@ -133,12 +133,16 @@ set by the services and gateway.
 
 ### 1.5 Rate limits (gateway)
 
-| Bucket                                                                      | Limit (default)                                     | Config                | Key                  |
-| --------------------------------------------------------------------------- | --------------------------------------------------- | --------------------- | -------------------- |
-| Every route except health                                                   | **300 requests / minute**                           | `RATE_LIMIT_MAX`      | client IP (`req.ip`) |
-| `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/refresh` | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | client IP            |
-| `POST /api/me/phone/verification`, `.../resend`, `.../confirm`              | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | client IP            |
+| Bucket                                                                      | Limit (default)                                     | Config                | Key                                                             |
+| --------------------------------------------------------------------------- | --------------------------------------------------- | --------------------- | --------------------------------------------------------------- |
+| Every route except health                                                   | **300 requests / minute**                           | `RATE_LIMIT_MAX`      | user id if the access token verifies, else client IP (`req.ip`) |
+| `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/refresh` | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | client IP                                                       |
+| `POST /api/me/phone/verification`, `.../resend`, `.../confirm`              | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | user id (these need a valid token)                              |
 
+- **Why per user:** mobile carriers often put many subscribers behind one public IPv4 address (carrier-grade NAT), and a
+  college network does the same. Keying signed-in traffic by the token's `sub` stops one busy neighbour from locking
+  everyone else on that address out. A token that fails verification counts against the IP, so made-up tokens cannot
+  buy fresh buckets (`rateLimitKey` in `services/gateway/src/app.ts`; integration tests in `proxy.test.ts`).
 - Over the limit: `429 RATE_LIMITED`, message `Too many requests, slow down`, with `retry-after`.
 - The store is **in memory**: correct for one gateway replica only (comment in `app.ts`).
 - `req.ip` is the socket address unless `TRUST_PROXY` is set. Behind a load balancer without `TRUST_PROXY`, all clients

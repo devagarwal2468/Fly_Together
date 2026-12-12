@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
-import { buildGateway, deadUrl, startUpstream, type FakeUpstream } from './helpers';
+import { buildGateway, deadUrl, startUpstream, testTokens, type FakeUpstream } from './helpers';
 
 let identity: FakeUpstream;
 let groups: FakeUpstream;
@@ -317,6 +317,70 @@ describe('rate limits behind the web BFF', () => {
       expect((await spoof('1.1.1.1')).statusCode).toBe(200);
       expect((await spoof('2.2.2.2')).statusCode).toBe(200);
       expect((await spoof('3.3.3.3')).statusCode).toBe(429);
+    } finally {
+      await g.close();
+    }
+  });
+});
+
+describe('rate limits for signed-in people', () => {
+  // Mobile carriers often put many subscribers behind one public IPv4 address (carrier-grade NAT),
+  // so a per-IP budget would let one busy neighbour lock out everyone else on that address.
+  // A verified access token gives the person their own bucket instead.
+  it('gives each signed-in user their own bucket even when they share an IP', async () => {
+    const { verifyToken, tokenFor } = await testTokens();
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+      verifyToken,
+    });
+    try {
+      const [asha, ravi] = await Promise.all([tokenFor('asha', 'USER'), tokenFor('ravi', 'USER')]);
+      const get = (token: string) =>
+        g.inject({
+          method: 'GET',
+          url: '/api/groups',
+          headers: { authorization: `Bearer ${token}` },
+          remoteAddress: '100.64.0.9',
+        });
+      expect((await get(asha)).statusCode).toBe(200);
+      expect((await get(asha)).statusCode).toBe(200);
+      expect((await get(asha)).statusCode).toBe(429);
+      expect((await get(ravi)).statusCode).toBe(200); // same IP, different person
+    } finally {
+      await g.close();
+    }
+  });
+
+  it('an invalid token cannot buy a fresh bucket: it counts against the IP', async () => {
+    const { verifyToken } = await testTokens();
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+      verifyToken,
+    });
+    try {
+      const forged = (n: number) =>
+        g.inject({
+          method: 'GET',
+          url: '/api/groups',
+          headers: { authorization: `Bearer forged.token.${n}` },
+          remoteAddress: '203.0.113.77',
+        });
+      expect((await forged(1)).statusCode).toBe(200);
+      expect((await forged(2)).statusCode).toBe(200);
+      expect((await forged(3)).statusCode).toBe(429);
+      // and anonymous requests from that IP share the same, now empty, bucket
+      const anon = await g.inject({
+        method: 'GET',
+        url: '/api/groups',
+        remoteAddress: '203.0.113.77',
+      });
+      expect(anon.statusCode).toBe(429);
     } finally {
       await g.close();
     }

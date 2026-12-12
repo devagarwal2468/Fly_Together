@@ -5,6 +5,7 @@ import replyFrom from '@fastify/reply-from';
 import {
   AppError,
   ValidationError,
+  bearerToken,
   createHttpServer,
   type Logger,
   type TokenVerifier,
@@ -57,6 +58,7 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
     global: true,
     max: config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
+    keyGenerator: rateLimitKey(deps.verifyToken),
     allowList: (req) => isHealth(req),
     errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests, slow down'),
   });
@@ -76,4 +78,24 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
   });
 
   return app;
+}
+
+/**
+ * Rate-limit bucket for a request. A verified access token gets the person their own bucket, so
+ * people who share one public IPv4 address (carrier-grade NAT on mobile networks, a college
+ * network) do not use up each other's budget. Anything else, including a token that fails
+ * verification, counts against the client IP, so made-up tokens cannot buy fresh buckets.
+ */
+export function rateLimitKey(verifyToken: TokenVerifier) {
+  return async (req: FastifyRequest): Promise<string> => {
+    const token = bearerToken(req);
+    if (token) {
+      try {
+        return `user:${(await verifyToken(token)).sub}`;
+      } catch {
+        // fall through to the IP bucket
+      }
+    }
+    return `ip:${req.ip}`;
+  };
 }

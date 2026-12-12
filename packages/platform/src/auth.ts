@@ -10,7 +10,8 @@ declare module 'fastify' {
   }
 }
 
-function bearer(req: FastifyRequest): string | undefined {
+/** The bearer token from the Authorization header, if it is present and of a sane length. */
+export function bearerToken(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
   if (!h || !h.startsWith('Bearer ')) return undefined;
   const t = h.slice(7).trim();
@@ -20,7 +21,7 @@ function bearer(req: FastifyRequest): string | undefined {
 /** Attaches req.user when a valid token is present; never fails the request. */
 export function optionalAuth(verify: TokenVerifier) {
   return async (req: FastifyRequest): Promise<void> => {
-    const t = bearer(req);
+    const t = bearerToken(req);
     if (!t) return;
     try {
       req.user = await verify(t);
@@ -33,7 +34,7 @@ export function optionalAuth(verify: TokenVerifier) {
 /** Rejects the request with 401 unless it carries a valid access token. */
 export function requireAuth(verify: TokenVerifier) {
   return async (req: FastifyRequest, _reply: FastifyReply): Promise<void> => {
-    const t = bearer(req);
+    const t = bearerToken(req);
     if (!t) throw new UnauthenticatedError();
     try {
       req.user = await verify(t);

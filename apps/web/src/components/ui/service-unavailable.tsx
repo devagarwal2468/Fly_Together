@@ -28,7 +28,7 @@ export function ServiceUnavailable({
     >
       {children ?? (
         <p>
-          Our group service did not respond. Nothing you entered has been lost; please try again in
+          We couldn&apos;t reach our servers. Nothing you entered has been lost; please try again in
           a minute.
         </p>
       )}
