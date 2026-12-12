@@ -33,6 +33,7 @@ async function main(): Promise<void> {
     databaseUrl: config.DATABASE_URL,
     pgliteDir: config.PGLITE_DIR,
     serviceName: config.SERVICE_NAME,
+    logger,
   });
   await database.migrate(config.MIGRATIONS_DIR ?? MIGRATIONS_FOLDER);
   logger.info({ kind: database.kind }, 'database ready');
