@@ -4,7 +4,7 @@ import {
   AdminGroupsPage,
   AdminOverview,
   AdminUsersPage,
-  BookingList,
+  AdminBookingList,
   Group,
   PassengerList,
 } from './schemas';
@@ -30,7 +30,7 @@ export function getAdminPassengers(id: string) {
 }
 
 export function getAdminBookings(q: { status?: string; groupId?: string } = {}) {
-  return api('/api/admin/bookings', { query: q, schema: BookingList, auth: 'required' });
+  return api('/api/admin/bookings', { query: q, schema: AdminBookingList, auth: 'required' });
 }
 
 export function getAdminUsers(q: { cursor?: string; limit?: number } = {}) {

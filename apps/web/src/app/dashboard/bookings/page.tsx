@@ -79,11 +79,6 @@ async function Bookings() {
                     ) : null}
                   </dl>
                 </div>
-                {b.passengerNames && b.passengerNames.length ? (
-                  <p className="mt-4 text-sm text-gray-700">
-                    <span className="font-semibold text-navy-900">Names as on ID:</span> {b.passengerNames.join(', ')}
-                  </p>
-                ) : null}
                 {b.status === 'CONFIRMED' ? (
                   <div className="mt-4 border-t border-gray-100 pt-4">
                     <CancelBookingButton bookingId={b.id} label={label} />

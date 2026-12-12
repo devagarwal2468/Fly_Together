@@ -114,12 +114,6 @@ export function FareBreakdown({ group }: { group: Group }) {
                 <dd className="font-medium text-navy-900">{formatDeadline(quote.nameSubmissionDeadline)}</dd>
               </div>
             ) : null}
-            {quote.seatsOffered != null ? (
-              <div>
-                <dt className="text-gray-600">Seats offered</dt>
-                <dd className="font-medium text-navy-900">{quote.seatsOffered}</dd>
-              </div>
-            ) : null}
             {quote.cancellationTerms ? (
               <div className="sm:col-span-2">
                 <dt className="text-gray-600">Cancellation terms</dt>
