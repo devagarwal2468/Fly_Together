@@ -352,7 +352,7 @@ Index: `group_status_history_group_idx (group_id, changed_at)`. No status CHECK 
 | `user_id`       | uuid         | no   |         | PK part 1                                                         |
 | `key`           | varchar(255) | no   |         | PK part 2                                                         |
 | `route`         | varchar(200) | no   |         | `"<METHOD> <path>"`                                               |
-| `request_hash`  | varchar(64)  | no   |         | SHA-256 hex of route + canonical body                             |
+| `request_hash`  | varchar(64)  | no   |         | SHA-256 hex of route + canonical validated input                  |
 | `status_code`   | integer      | yes  |         | `NULL` while the first request is in progress                     |
 | `response_body` | jsonb        | yes  |         | stored 2xx response                                               |
 | `created_at`    | timestamptz  | no   | `now()` | reservations older than 5 min without a result count as abandoned |

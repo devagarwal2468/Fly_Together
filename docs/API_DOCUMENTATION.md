@@ -159,9 +159,10 @@ Rules:
 | A reservation with no stored result older than 5 min                                                        | Treated as abandoned (crashed request). An identical request takes it over and runs again.                                                                |
 
 - Keys are scoped **per user** (`user_id` from the token), so two users can use the same key.
-- "Same request" = SHA-256 over `"<METHOD> <upstream path>\n" + canonical JSON of the raw body` (object keys sorted,
-  `undefined` dropped). Defaults applied by zod are **not** part of the hash: `{"seats":2}` and
-  `{"seats":2,"shareNameWithGroup":false}` count as different requests.
+- "Same request" = SHA-256 over `"<METHOD> <upstream path>\n" + canonical JSON of the validated input` (object keys
+  sorted, `undefined` dropped). The hash is taken after zod parsing, so defaults are applied, unknown keys are dropped and
+  strings are normalised (e.g. whitespace in passenger names): `{"seats":2}` and `{"seats":2,"shareNameWithGroup":false}`
+  are the same request.
 - Stored keys are never purged (no expiry job exists).
 
 > **Note:** the key reservation, the business transaction and the "complete" write are three separate database steps. If

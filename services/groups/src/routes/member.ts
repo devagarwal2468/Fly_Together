@@ -17,7 +17,7 @@ export function memberRoutes(
 
     app.post('/groups', { preHandler: requirePermission('group:create') }, async (req, reply) => {
       const input = CreateGroupInput.parse(req.body);
-      return idempotent(idem, req, reply, 201, () =>
+      return idempotent(idem, req, reply, 201, input, () =>
         services.groups.createGroup(input, requireActor(req)),
       );
     });
@@ -28,7 +28,7 @@ export function memberRoutes(
       async (req, reply) => {
         const { id } = IdParams.parse(req.params);
         const input = JoinGroupInput.parse(req.body ?? {});
-        return idempotent(idem, req, reply, 200, () =>
+        return idempotent(idem, req, reply, 200, input, () =>
           services.membership.join(id, input, requireActor(req)),
         );
       },
@@ -45,7 +45,7 @@ export function memberRoutes(
       async (req, reply) => {
         const { id } = IdParams.parse(req.params);
         const input = RespondToQuoteInput.parse(req.body);
-        return idempotent(idem, req, reply, 200, () =>
+        return idempotent(idem, req, reply, 200, input, () =>
           services.quotes.respond(id, input, requireActor(req)),
         );
       },

@@ -31,12 +31,17 @@ export function requireActor(req: FastifyRequest): Actor {
   return a;
 }
 
-/** Runs a mutating handler under the Idempotency-Key protocol and writes the reply. */
+/**
+ * Runs a mutating handler under the Idempotency-Key protocol and writes the reply. The request
+ * hash covers `input`, the parsed and validated body (defaults applied, unknown keys dropped,
+ * strings normalised), so two bodies that mean the same thing are the same request.
+ */
 export async function idempotent(
   idem: IdempotencyService,
   req: FastifyRequest,
   reply: FastifyReply,
   statusCode: number,
+  input: unknown,
   run: () => Promise<unknown>,
 ): Promise<FastifyReply> {
   const key = parseIdempotencyKey(req.headers['idempotency-key']);
@@ -45,7 +50,7 @@ export async function idempotent(
     requireActor(req).userId,
     key,
     route,
-    req.body ?? null,
+    input ?? null,
     async () => ({
       statusCode,
       // Store exactly what the client receives (dates already ISO strings).
