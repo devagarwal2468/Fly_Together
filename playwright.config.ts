@@ -8,7 +8,7 @@ const isCI = !!process.env.CI;
 // A fresh embedded database per run, created once in the main process; workers inherit the env.
 process.env.PGLITE_DIR ??= mkdtempSync(join(tmpdir(), 'flytogether-e2e-'));
 
-/** Browsers Playwright downloaded (CI installs Chromium; locally Firefox and WebKit may exist). */
+/** Browsers Playwright downloaded (CI installs Chromium, Firefox and WebKit; locally some may be missing). */
 function installed(browser: { executablePath(): string }): boolean {
   try {
     return existsSync(browser.executablePath());
