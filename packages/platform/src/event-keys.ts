@@ -53,7 +53,8 @@ function decodeKey(text: string, kind: 'public' | 'private'): Decoded {
       // consumer must never be handed a key that can sign.
       const label = kind === 'public' ? 'PUBLIC KEY' : 'PRIVATE KEY';
       if (!value.startsWith(`-----BEGIN ${label}-----`)) {
-        return { error: kind === 'public' ? `${expected}, not a private key` : expected };
+        const isPrivate = kind === 'public' && /^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value);
+        return { error: isPrivate ? `${expected}, not a private key` : expected };
       }
       key =
         kind === 'public'
