@@ -1,0 +1,78 @@
+import { z } from 'zod';
+import { baseConfigSchema, csv, loadConfig, secret } from '@ft/platform';
+
+const int = (min: number, max: number, def: number) =>
+  z.coerce.number().int().min(min).max(max).default(def);
+
+export const groupsConfigSchema = baseConfigSchema
+  .extend({
+    SERVICE_NAME: z.string().min(1).default('groups'),
+    PORT: z.coerce.number().int().min(0).max(65535).default(4002),
+    /** Identity service JWKS endpoint used to verify access tokens. */
+    JWKS_URL: z.url(),
+    /** Comma-separated /internal/events URLs that receive our domain events. */
+    EVENT_SUBSCRIBERS: csv,
+    EVENT_SIGNING_SECRET: secret(32),
+    PLATFORM_FEE_PER_SEAT_PAISE: int(0, 10_000_000, 19_900),
+    /** Tax on the platform fee in basis points (1800 = 18%). */
+    FEE_TAX_BPS: int(0, 10_000, 0),
+    DEFAULT_MIN_GROUP_SIZE: int(2, 500, 10),
+    DEFAULT_TARGET_SIZE: int(2, 500, 40),
+    /** Booking deadline = travel date minus N days at 23:59 IST (never sooner than now + 24h). */
+    BOOKING_DEADLINE_DAYS_BEFORE: int(1, 120, 21),
+    /** Airlines open sales roughly 11 months ahead. */
+    MAX_BOOKING_HORIZON_DAYS: int(1, 400, 330),
+    MATCH_TOLERANCE_DAYS: int(0, 3, 0),
+    /** Override for the migrations folder (defaults to ../drizzle next to the code). */
+    MIGRATIONS_DIR: z.string().optional(),
+  })
+  .superRefine((c, ctx) => {
+    if (c.DEFAULT_MIN_GROUP_SIZE > c.DEFAULT_TARGET_SIZE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEFAULT_MIN_GROUP_SIZE'],
+        message: 'must not exceed DEFAULT_TARGET_SIZE',
+      });
+    }
+  });
+
+export type GroupsConfig = z.infer<typeof groupsConfigSchema>;
+
+export function loadGroupsConfig(
+  env: Record<string, string | undefined> = process.env,
+): GroupsConfig {
+  return loadConfig(groupsConfigSchema, env);
+}
+
+/** The subset of configuration the business rules need (kept small so tests can build it by hand). */
+export interface GroupRules {
+  platformFeePerSeatPaise: number;
+  feeTaxBps: number;
+  defaultMinGroupSize: number;
+  defaultTargetSize: number;
+  bookingDeadlineDaysBefore: number;
+  maxBookingHorizonDays: number;
+  matchToleranceDays: number;
+}
+
+export function rulesFromConfig(c: GroupsConfig): GroupRules {
+  return {
+    platformFeePerSeatPaise: c.PLATFORM_FEE_PER_SEAT_PAISE,
+    feeTaxBps: c.FEE_TAX_BPS,
+    defaultMinGroupSize: c.DEFAULT_MIN_GROUP_SIZE,
+    defaultTargetSize: c.DEFAULT_TARGET_SIZE,
+    bookingDeadlineDaysBefore: c.BOOKING_DEADLINE_DAYS_BEFORE,
+    maxBookingHorizonDays: c.MAX_BOOKING_HORIZON_DAYS,
+    matchToleranceDays: c.MATCH_TOLERANCE_DAYS,
+  };
+}
+
+export const DEFAULT_RULES: GroupRules = {
+  platformFeePerSeatPaise: 19_900,
+  feeTaxBps: 0,
+  defaultMinGroupSize: 10,
+  defaultTargetSize: 40,
+  bookingDeadlineDaysBefore: 21,
+  maxBookingHorizonDays: 330,
+  matchToleranceDays: 0,
+};
