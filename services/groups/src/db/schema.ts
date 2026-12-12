@@ -56,6 +56,8 @@ export const travelGroups = pgTable(
     bookingDeadline: timestamp('booking_deadline', { withTimezone: true }).notNull(),
     status: text('status').notNull().default('GATHERING'),
     isDemo: boolean('is_demo').notNull().default(false),
+    /** First time the group reached its minimum; later automatic flips are silent (F7). */
+    minReachedAt: timestamp('min_reached_at', { withTimezone: true }),
     createdBy: uuid('created_by').notNull(),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
@@ -71,7 +73,7 @@ export const travelGroups = pgTable(
     check('travel_groups_member_count_check', sql`${t.memberCount} >= 0`),
     check(
       'travel_groups_sizes_check',
-      sql`${t.minGroupSize} >= 1 AND ${t.minGroupSize} <= ${t.targetSize}`,
+      sql`${t.minGroupSize} >= 2 AND ${t.minGroupSize} <= ${t.targetSize}`,
     ),
     check('travel_groups_status_check', sql`${t.status} IN (${inList(ALL_STATUSES)})`),
     check(
@@ -245,6 +247,16 @@ export const idempotencyKeys = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );
+
+/**
+ * Users erased in identity (fed by user.erased). Any request carrying one of these ids is
+ * refused with 401, so a still-valid access token cannot write personal data again (F8c).
+ * The primary key is the lookup index.
+ */
+export const erasedUsers = pgTable('erased_users', {
+  userId: uuid('user_id').primaryKey(),
+  erasedAt: timestamp('erased_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type GroupRow = typeof travelGroups.$inferSelect;
 export type MemberRow = typeof groupMembers.$inferSelect;

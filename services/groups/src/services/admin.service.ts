@@ -11,8 +11,8 @@ import type { GroupPatch, Repositories } from '../repositories/types';
 import type { GroupRow } from '../db/schema';
 import type { Actor, ServiceContext } from './context';
 import { addDays, istEndOfDay } from './dates';
-import { toGroupDto, toPassengerDto } from './mappers';
-import { releaseAll, retireActiveQuote } from './quote.service';
+import { activeQuotesFor, toGroupDto, toPassengerDto } from './mappers';
+import { releaseAll, requireActiveQuote, retireActiveQuote } from './quote.service';
 import { applyHeadcountRule, changeStatus, recipients } from './workflow';
 
 interface Cursor {
@@ -66,8 +66,9 @@ export class AdminService {
     });
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
+    const quoteOf = await activeQuotesFor(this.ctx.uow.read, page);
     return {
-      groups: page.map((grp) => toGroupDto(grp, this.ctx.rules)),
+      groups: page.map((grp) => toGroupDto(grp, this.ctx.rules, { activeQuote: quoteOf(grp) })),
       nextCursor: rows.length > q.limit && last ? encodeCursor(last) : null,
     };
   }
@@ -77,6 +78,12 @@ export class AdminService {
     return this.ctx.uow.transaction(async (r) => {
       const grp = await r.groups.findByIdForUpdate(id);
       if (!grp) throw new NotFoundError('Group not found');
+      if (grp.status === 'BOOKING_CONFIRMED' || grp.status === 'CANCELLED') {
+        throw new BusinessRuleError(
+          'GROUP_CLOSED',
+          'This group is booked or cancelled; its details can no longer be changed',
+        );
+      }
       const targetSize = input.targetSize ?? grp.targetSize;
       const minGroupSize = input.minGroupSize ?? grp.minGroupSize;
       if (targetSize < grp.seatsTaken) {
@@ -99,6 +106,12 @@ export class AdminService {
       if (input.isDemo !== undefined) patch.isDemo = input.isDemo;
       if (input.bookingDeadline !== undefined) {
         const deadline = new Date(input.bookingDeadline);
+        if (deadline.getTime() <= now.getTime()) {
+          throw new BusinessRuleError(
+            'DEADLINE_IN_PAST',
+            'The booking deadline must be in the future',
+          );
+        }
         if (deadline.getTime() > istEndOfDay(addDays(grp.travelDate, -1)).getTime()) {
           throw new BusinessRuleError(
             'DEADLINE_AFTER_TRAVEL',
@@ -153,10 +166,11 @@ export class AdminService {
         );
       }
       const notify = await recipients(r, id);
-      const activeQuote = await r.quotes.findActive(id);
-      if ((to === 'QUOTE_RECEIVED' || to === 'PASSENGER_CONFIRMATION') && !activeQuote) {
-        throw new BusinessRuleError('NO_ACTIVE_QUOTE', 'Add an airline quote first');
-      }
+      const needsQuote =
+        to === 'QUOTE_RECEIVED' || to === 'PASSENGER_CONFIRMATION' || to === 'BOOKING_CONFIRMED';
+      const activeQuote = needsQuote
+        ? await requireActiveQuote(r, id, 'Add an airline quote first')
+        : await r.quotes.findActive(id);
       if (to === 'REQUESTING_QUOTES' && activeQuote) {
         await retireActiveQuote(r, this.ctx, id, now);
       }
@@ -178,14 +192,17 @@ export class AdminService {
     });
   }
 
-  /** Confirmed requests become BOOKED; everyone else (rejected or undecided) is dropped and their seats released. */
+  /**
+   * Confirmed requests become BOOKED (requests an operator already BOOKED stay so); everyone else
+   * (rejected or undecided) is dropped and their seats released.
+   */
   private async confirmBooking(
     r: Repositories,
     grp: GroupRow,
     quoteId: string | undefined,
     now: Date,
   ): Promise<GroupRow> {
-    const confirmed = quoteId ? await r.bookings.listConfirmedForQuote(quoteId) : [];
+    const confirmed = quoteId ? await r.bookings.listConfirmedOrBookedForQuote(quoteId) : [];
     const members = await r.members.listActive(grp.id);
     const keep = new Set(confirmed.map((b) => b.memberId));
     const kept = members.filter((m) => keep.has(m.id));
@@ -196,7 +213,9 @@ export class AdminService {
       );
     }
     await r.bookings.markBooked(
-      confirmed.filter((b) => kept.some((m) => m.id === b.memberId)).map((b) => b.id),
+      confirmed
+        .filter((b) => b.status === 'CONFIRMED' && kept.some((m) => m.id === b.memberId))
+        .map((b) => b.id),
       now,
     );
     const dropped = await r.members.markDropped(

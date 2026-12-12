@@ -9,9 +9,12 @@ import {
 import type { GroupDto, JoinGroupInput } from '@ft/contracts';
 import { isUniqueViolation } from '../db/pg-errors';
 import type { GroupRow } from '../db/schema';
+import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { routeCode, toGroupDto } from './mappers';
-import { applyHeadcountRule, recipients } from './workflow';
+import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
+import { lockActor } from './actor-lock';
+import { applyHeadcountRule, recipients, releaseMembership } from './workflow';
 
 const JOIN_MESSAGES: Record<JoinRefusal, string> = {
   ALREADY_MEMBER: 'You are already a member of this group',
@@ -24,6 +27,7 @@ const JOIN_MESSAGES: Record<JoinRefusal, string> = {
 const LEAVE_MESSAGES: Record<LeaveRefusal, string> = {
   NOT_A_MEMBER: 'You are not a member of this group',
   BOOKING_LOCKED: 'The booking is confirmed; seats can no longer be released here',
+  GROUP_CLOSED: 'This group was cancelled; there is nothing to leave',
 };
 
 function joinRefusal(reason: JoinRefusal): Error {
@@ -45,6 +49,8 @@ export class MembershipService {
   async join(groupId: string, input: JoinGroupInput, actor: Actor): Promise<GroupDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
+      // Lock order: user (advisory), then group. Refuses an erased user inside the transaction.
+      await lockActor(r, actor.userId);
       const current = await r.groups.findById(groupId);
       if (!current) throw new NotFoundError('Group not found');
       const existing = await r.members.findActive(groupId, actor.userId);
@@ -55,6 +61,10 @@ export class MembershipService {
         now,
       });
       if (!verdict.ok) throw joinRefusal(verdict.reason);
+      await this.assertCooldownOver(r, groupId, actor.userId, now);
+      assertSeatsAllowed(input.seats, current.targetSize, this.ctx.rules);
+      // The group row is locked later by takeSeats.
+      await assertCanTakeAnotherGroup(r, actor.userId, this.ctx.rules);
 
       // Capacity guard: one conditional UPDATE, so concurrent joins can never overbook.
       let grp = await r.groups.takeSeats(groupId, input.seats, now);
@@ -104,6 +114,24 @@ export class MembershipService {
     });
   }
 
+  /** Anti-flapping (F7): no rejoining the same group for REJOIN_COOLDOWN_HOURS after leaving. */
+  private async assertCooldownOver(
+    r: Repositories,
+    groupId: string,
+    userId: string,
+    now: Date,
+  ): Promise<void> {
+    const hours = this.ctx.rules.rejoinCooldownHours;
+    if (hours <= 0) return;
+    const leftAt = await r.members.lastLeftAt(groupId, userId);
+    if (leftAt && now.getTime() - leftAt.getTime() < hours * 3_600_000) {
+      throw new BusinessRuleError(
+        'REJOIN_COOLDOWN',
+        `You left this group recently; you can join it again ${hours} hours after leaving`,
+      );
+    }
+  }
+
   async leave(groupId: string, actor: Actor): Promise<GroupDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
@@ -113,30 +141,11 @@ export class MembershipService {
       const verdict = checkLeaveEligibility({
         status: locked.status as GroupStatus,
         isMember: member !== undefined,
+        hasBookedRequest: member ? await r.bookings.hasBookedForMember(member.id) : false,
       });
       if (!verdict.ok) throw new BusinessRuleError(verdict.reason, LEAVE_MESSAGES[verdict.reason]);
-      const left = await r.members.markLeft(member!.id, now);
-      if (!left) throw new BusinessRuleError('NOT_A_MEMBER', LEAVE_MESSAGES.NOT_A_MEMBER);
-
-      let grp = await r.groups.releaseSeats(groupId, left.seats, 1, now);
-      const cancelled = await r.bookings.cancelConfirmedForMember(left.id, now);
-      for (const bk of cancelled) {
-        if (bk.paymentReference) await this.ctx.payments.releaseCommitment(bk.paymentReference);
-      }
-      await r.events.publish('group.member_left', {
-        groupId,
-        route: routeCode(grp),
-        recipientUserIds: await recipients(r, groupId, actor.userId),
-        userId: actor.userId,
-        seats: left.seats,
-        seatsTaken: grp.seatsTaken,
-        targetSize: grp.targetSize,
-      });
-      grp = await applyHeadcountRule(r, grp, {
-        changedBy: null,
-        now,
-        extraRecipients: [actor.userId],
-      });
+      const grp = await releaseMembership(r, this.ctx.payments, member!, { now, announce: true });
+      if (!grp) throw new BusinessRuleError('NOT_A_MEMBER', LEAVE_MESSAGES.NOT_A_MEMBER);
       return toGroupDto(grp, this.ctx.rules, {
         membership: null,
         activeQuote: (await r.quotes.findActive(groupId)) ?? null,

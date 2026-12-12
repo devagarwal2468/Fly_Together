@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadGroupsConfig } from '../../src/config';
+import { DEFAULT_RULES, loadGroupsConfig, rulesFromConfig } from '../../src/config';
 
 const base = {
   JWKS_URL: 'http://localhost:4001/.well-known/jwks.json',
@@ -20,7 +20,48 @@ describe('groups config', () => {
       BOOKING_DEADLINE_DAYS_BEFORE: 21,
       MAX_BOOKING_HORIZON_DAYS: 330,
       MATCH_TOLERANCE_DAYS: 0,
+      MAX_ACTIVE_GROUPS_PER_USER: 3,
+      MAX_SEATS_PER_MEMBER: 6,
+      MAX_MEMBER_SHARE_BPS: 2500,
+      REJOIN_COOLDOWN_HOURS: 24,
     });
+  });
+
+  it('maps REJOIN_COOLDOWN_HOURS into the rules (0 allowed, at most 30 days)', () => {
+    expect(
+      rulesFromConfig(loadGroupsConfig({ ...base, REJOIN_COOLDOWN_HOURS: '0' })),
+    ).toMatchObject({ rejoinCooldownHours: 0 });
+    expect(DEFAULT_RULES.rejoinCooldownHours).toBe(24);
+    expect(() => loadGroupsConfig({ ...base, REJOIN_COOLDOWN_HOURS: '721' })).toThrow(
+      /REJOIN_COOLDOWN_HOURS/,
+    );
+  });
+
+  it('maps the anti-squatting limits into the rules and bounds them', () => {
+    const rules = rulesFromConfig(
+      loadGroupsConfig({
+        ...base,
+        MAX_ACTIVE_GROUPS_PER_USER: '5',
+        MAX_SEATS_PER_MEMBER: '4',
+        MAX_MEMBER_SHARE_BPS: '5000',
+      }),
+    );
+    expect(rules).toMatchObject({
+      maxActiveGroupsPerUser: 5,
+      maxSeatsPerMember: 4,
+      maxMemberShareBps: 5000,
+    });
+    expect(DEFAULT_RULES).toMatchObject({
+      maxActiveGroupsPerUser: 3,
+      maxSeatsPerMember: 6,
+      maxMemberShareBps: 2500,
+    });
+    expect(() => loadGroupsConfig({ ...base, MAX_SEATS_PER_MEMBER: '10' })).toThrow(
+      /MAX_SEATS_PER_MEMBER/,
+    );
+    expect(() => loadGroupsConfig({ ...base, MAX_MEMBER_SHARE_BPS: '0' })).toThrow(
+      /MAX_MEMBER_SHARE_BPS/,
+    );
   });
 
   it('parses subscribers as a comma-separated list', () => {

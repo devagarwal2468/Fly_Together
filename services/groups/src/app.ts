@@ -7,7 +7,8 @@ import {
   type Logger,
   type TokenVerifier,
 } from '@ft/platform';
-import { handleIncomingEvent } from './services/event-handlers';
+import { createEventHandler } from './services/event-handlers';
+import { refuseErasedActors } from './routes/http';
 import type { GroupRules } from './config';
 import { createDrizzleUnitOfWork } from './repositories/unit-of-work';
 import { drizzleIdempotencyStore } from './repositories/idempotency-store';
@@ -35,12 +36,10 @@ export interface AppDeps {
 /** Composes the HTTP app from its dependencies. No I/O happens here beyond what deps provide. */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const clock = deps.clock ?? (() => new Date());
-  const services = createServices({
-    uow: createDrizzleUnitOfWork(deps.db, clock),
-    rules: deps.rules,
-    clock,
-    payments: deps.payments ?? new SimulatedCommitmentProvider(),
-  });
+  const uow = createDrizzleUnitOfWork(deps.db, clock);
+  const payments = deps.payments ?? new SimulatedCommitmentProvider();
+  const services = createServices({ uow, rules: deps.rules, clock, payments });
+  const refuseErased = refuseErasedActors(uow.read.erasedUsers);
   const idem = new IdempotencyService(drizzleIdempotencyStore(deps.db, clock));
 
   const app = await createHttpServer({
@@ -54,14 +53,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }),
   });
 
-  await app.register(publicRoutes(services, deps.verifier));
-  await app.register(memberRoutes(services, deps.verifier, idem));
-  await app.register(adminRoutes(services, deps.verifier));
+  await app.register(publicRoutes(services, deps.verifier, refuseErased));
+  await app.register(memberRoutes(services, deps.verifier, idem, refuseErased));
+  await app.register(adminRoutes(services, deps.verifier, idem, refuseErased));
   if (deps.eventSigningSecret) {
     registerEventConsumer(app, {
       db: deps.db,
       secret: deps.eventSigningSecret,
-      handle: handleIncomingEvent,
+      handle: createEventHandler({ clock, payments }),
     });
   }
   return app;

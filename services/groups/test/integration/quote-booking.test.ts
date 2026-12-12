@@ -3,12 +3,23 @@ import { eq } from 'drizzle-orm';
 import { AppError } from '@ft/platform';
 import { RespondToQuoteInput } from '@ft/contracts';
 import * as schema from '../../src/db/schema';
-import { admin, createInput, joinInput, names, quoteInput, setupServices, user } from '../helpers';
+import {
+  admin,
+  createInput,
+  joinInput,
+  names,
+  quoteInput,
+  setupServices,
+  user,
+  WITHOUT_SEAT_CAPS,
+} from '../helpers';
 
 type Ctx = Awaited<ReturnType<typeof setupServices>>;
 let t: Ctx;
 beforeEach(async () => {
-  t = await setupServices({ rules: { defaultMinGroupSize: 3, defaultTargetSize: 8 } });
+  t = await setupServices({
+    rules: { defaultMinGroupSize: 3, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS },
+  });
 });
 afterEach(async () => t.close());
 
@@ -260,7 +271,7 @@ describe('respond to quote', () => {
     await t.services.admin.changeStatus(g.id, { status: 'BOOKING_CONFIRMED' }, ops);
     expect(await errorOf(t.services.quotes.respond(g.id, confirm(2), asha))).toMatchObject({
       statusCode: 422,
-      reason: 'NAMES_LOCKED',
+      reason: 'BOOKING_LOCKED',
     });
   });
 });
@@ -296,7 +307,7 @@ describe('bookings', () => {
     await t.services.admin.changeStatus(g.id, { status: 'PASSENGER_CONFIRMATION' }, ops);
     await t.services.admin.changeStatus(g.id, { status: 'BOOKING_CONFIRMED' }, ops);
     const e = await errorOf(t.services.bookings.cancel(b.id, asha));
-    expect(e).toMatchObject({ statusCode: 422, reason: 'REFUND_POLICY_OFFLINE' });
+    expect(e).toMatchObject({ statusCode: 422, reason: 'BOOKING_LOCKED' });
     expect(e.message).toMatch(/airline group-fare rules/);
     expect(e.message).toMatch(/support/);
   });

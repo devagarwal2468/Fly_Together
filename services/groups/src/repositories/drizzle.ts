@@ -1,9 +1,23 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lte,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { enqueueEvent, rowsOf, type Executor } from '@ft/platform';
 import { ALL_STATUSES, isOpenForJoining } from '@ft/domain';
 import {
   airlineQuotes,
   bookingRequests,
+  erasedUsers,
   groupMembers,
   groupStatusHistory,
   travelGroups,
@@ -12,6 +26,7 @@ import {
 import type {
   BookingRepository,
   BookingWithGroup,
+  ErasedUserRepository,
   EventPublisher,
   GroupRepository,
   HistoryRepository,
@@ -45,6 +60,11 @@ export function groupRepository(db: Executor): GroupRepository {
     },
     async findByIdForUpdate(id) {
       return (await db.select().from(g).where(eq(g.id, id)).limit(1).for('update'))[0];
+    },
+    async findByBookingIdForUpdate(bookingId) {
+      // group_id never changes, so reading it from the request is not a lock-order inversion.
+      const owner = sql`(select ${b.groupId} from ${b} where ${b.id} = ${bookingId})`;
+      return (await db.select().from(g).where(eq(g.id, owner)).limit(1).for('update'))[0];
     },
     async findByIds(ids) {
       if (ids.length === 0) return [];
@@ -182,6 +202,34 @@ export function memberRepository(db: Executor): MemberRepository {
         .where(and(eq(m.userId, userId), eq(m.status, 'ACTIVE')))
         .orderBy(desc(m.joinedAt));
     },
+    async anonymiseUser(userId) {
+      await db
+        .update(m)
+        .set({
+          displayName: 'Deleted user',
+          contactPhone: null,
+          shareNameWithGroup: false,
+          maxAcceptableFare: null,
+        })
+        .where(eq(m.userId, userId));
+    },
+    async countOpenGroupsForUser(userId) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(m)
+        .innerJoin(g, eq(g.id, m.groupId))
+        .where(
+          and(
+            eq(m.userId, userId),
+            eq(m.status, 'ACTIVE'),
+            notInArray(g.status, ['BOOKING_CONFIRMED', 'CANCELLED']),
+          ),
+        );
+      return Number(row?.n ?? 0);
+    },
+    async lockUser(userId) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`user:${userId}`}))`);
+    },
     async activeUserIds(groupId) {
       const rows = await db
         .select({ userId: m.userId })
@@ -197,6 +245,15 @@ export function memberRepository(db: Executor): MemberRepository {
         .where(and(eq(m.id, id), eq(m.status, 'ACTIVE')))
         .returning();
       return rows[0];
+    },
+    async lastLeftAt(groupId, userId) {
+      const [row] = await db
+        .select({ leftAt: m.leftAt })
+        .from(m)
+        .where(and(eq(m.groupId, groupId), eq(m.userId, userId), eq(m.status, 'LEFT')))
+        .orderBy(desc(m.leftAt))
+        .limit(1);
+      return row?.leftAt ?? undefined;
     },
     async markDropped(ids, now) {
       if (ids.length === 0) return [];
@@ -218,12 +275,32 @@ export function memberRepository(db: Executor): MemberRepository {
   };
 }
 
-export function quoteRepository(db: Executor): QuoteRepository {
+export function quoteRepository(db: Executor, clock: () => Date): QuoteRepository {
+  /** Lazy expiry: ACTIVE quotes past valid_until become EXPIRED when they are read. */
+  const expireStale = async (groupIds: readonly string[]) => {
+    await db
+      .update(q)
+      .set({ status: 'EXPIRED' })
+      .where(
+        and(inArray(q.groupId, [...groupIds]), eq(q.status, 'ACTIVE'), lte(q.validUntil, clock())),
+      );
+  };
   return {
     async insert(values) {
       return first(await db.insert(q).values(values).returning(), 'insert quote');
     },
+    async findLatest(groupId) {
+      return (
+        await db
+          .select()
+          .from(q)
+          .where(eq(q.groupId, groupId))
+          .orderBy(desc(q.createdAt), desc(q.id))
+          .limit(1)
+      )[0];
+    },
     async findActive(groupId) {
+      await expireStale([groupId]);
       return (
         await db
           .select()
@@ -234,6 +311,7 @@ export function quoteRepository(db: Executor): QuoteRepository {
     },
     async findActiveForGroups(groupIds) {
       if (groupIds.length === 0) return [];
+      await expireStale(groupIds);
       return db
         .select()
         .from(q)
@@ -288,6 +366,14 @@ export function bookingRepository(db: Executor): BookingRepository {
           .limit(1)
       )[0];
     },
+    async hasBookedForMember(memberId) {
+      const rows = await db
+        .select({ id: b.id })
+        .from(b)
+        .where(and(eq(b.memberId, memberId), eq(b.status, 'BOOKED')))
+        .limit(1);
+      return rows.length > 0;
+    },
     async insert({ now, ...values }) {
       return first(
         await db
@@ -298,36 +384,36 @@ export function bookingRepository(db: Executor): BookingRepository {
       );
     },
     async replace({ now, id, ...values }) {
-      return first(
-        await db
-          .update(b)
-          .set({ ...values, updatedAt: now })
-          .where(eq(b.id, id))
-          .returning(),
-        'replace booking',
-      );
+      const rows = await db
+        .update(b)
+        .set({ ...values, updatedAt: now })
+        .where(and(eq(b.id, id), ne(b.status, 'BOOKED')))
+        .returning();
+      return rows[0];
     },
-    async setStatus(id, status, now) {
-      return first(
-        await db.update(b).set({ status, updatedAt: now }).where(eq(b.id, id)).returning(),
-        'booking status',
-      );
+    async setStatus(id, from, to, now) {
+      const rows = await db
+        .update(b)
+        .set({ status: to, updatedAt: now })
+        .where(and(eq(b.id, id), eq(b.status, from)))
+        .returning();
+      return rows[0];
     },
     cancelConfirmedForMember: (memberId, now) => cancelWhere(eq(b.memberId, memberId), now),
     cancelConfirmedForQuote: (quoteId, now) => cancelWhere(eq(b.quoteId, quoteId), now),
     cancelConfirmedForGroup: (groupId, now) => cancelWhere(eq(b.groupId, groupId), now),
-    async listConfirmedForQuote(quoteId) {
+    async listConfirmedOrBookedForQuote(quoteId) {
       return db
         .select()
         .from(b)
-        .where(and(eq(b.quoteId, quoteId), eq(b.status, 'CONFIRMED')));
+        .where(and(eq(b.quoteId, quoteId), inArray(b.status, ['CONFIRMED', 'BOOKED'])));
     },
     async markBooked(ids, now) {
       if (ids.length === 0) return;
       await db
         .update(b)
         .set({ status: 'BOOKED', updatedAt: now })
-        .where(inArray(b.id, [...ids]));
+        .where(and(inArray(b.id, [...ids]), eq(b.status, 'CONFIRMED')));
     },
     async listForQuote(quoteId) {
       return db.select().from(b).where(eq(b.quoteId, quoteId));
@@ -341,6 +427,12 @@ export function bookingRepository(db: Executor): BookingRepository {
         ),
         limit,
       ),
+    async dropUnbookedNamesForUser(userId) {
+      await db
+        .update(b)
+        .set({ passengerNames: null })
+        .where(and(eq(b.userId, userId), ne(b.status, 'BOOKED')));
+    },
     async withGroup(row: BookingRow) {
       const [grp] = await db.select(groupSummary).from(g).where(eq(g.id, row.groupId)).limit(1);
       if (!grp) throw new Error('booking without group');
@@ -364,6 +456,22 @@ export function historyRepository(db: Executor): HistoryRepository {
   };
 }
 
+export function erasedUserRepository(db: Executor): ErasedUserRepository {
+  return {
+    async add(userId, now) {
+      await db.insert(erasedUsers).values({ userId, erasedAt: now }).onConflictDoNothing();
+    },
+    async isErased(userId) {
+      const rows = await db
+        .select({ userId: erasedUsers.userId })
+        .from(erasedUsers)
+        .where(eq(erasedUsers.userId, userId))
+        .limit(1);
+      return rows.length > 0;
+    },
+  };
+}
+
 export function eventPublisher(db: Executor, clock: () => Date): EventPublisher {
   return {
     async publish(type, payload) {
@@ -376,9 +484,10 @@ export function repositories(db: Executor, clock: () => Date): Repositories {
   return {
     groups: groupRepository(db),
     members: memberRepository(db),
-    quotes: quoteRepository(db),
+    quotes: quoteRepository(db, clock),
     bookings: bookingRepository(db),
     history: historyRepository(db),
+    erasedUsers: erasedUserRepository(db),
     events: eventPublisher(db, clock),
   };
 }

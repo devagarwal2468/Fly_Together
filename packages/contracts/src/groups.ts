@@ -53,7 +53,8 @@ export const SearchGroupsQuery = z.object({
   date: IsoDate,
   returnDate: IsoDate.optional(),
   seats: Seats.optional(),
-  toleranceDays: z.coerce.number().int().min(0).max(3).default(0),
+  /** Omitted → the server's MATCH_TOLERANCE_DAYS; sent → honoured (0–3, larger values are rejected). */
+  toleranceDays: z.coerce.number().int().min(0).max(3).optional(),
 });
 export type SearchGroupsQuery = z.infer<typeof SearchGroupsQuery>;
 

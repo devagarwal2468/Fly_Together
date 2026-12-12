@@ -4,7 +4,7 @@ import type { BookingRow, GroupRow, HistoryRow, MemberRow, QuoteRow } from '../d
 
 export type NewGroup = Omit<
   GroupRow,
-  'id' | 'version' | 'updatedAt' | 'seatsTaken' | 'memberCount' | 'isDemo'
+  'id' | 'version' | 'updatedAt' | 'seatsTaken' | 'memberCount' | 'isDemo' | 'minReachedAt'
 > & { seatsTaken: number; memberCount: number; isDemo?: boolean };
 
 export type GroupPatch = Partial<
@@ -20,6 +20,7 @@ export type GroupPatch = Partial<
     | 'bookingDeadline'
     | 'isDemo'
     | 'status'
+    | 'minReachedAt'
   >
 >;
 
@@ -36,6 +37,11 @@ export interface GroupRepository {
   findById(id: string): Promise<GroupRow | undefined>;
   /** SELECT ... FOR UPDATE: serialises admin/workflow changes on one group. */
   findByIdForUpdate(id: string): Promise<GroupRow | undefined>;
+  /**
+   * SELECT ... FOR UPDATE on the group that owns the booking request, without reading the
+   * request's status first (lock order: group, then member, then booking).
+   */
+  findByBookingIdForUpdate(bookingId: string): Promise<GroupRow | undefined>;
   findByIds(ids: readonly string[]): Promise<GroupRow[]>;
   /** Joinable status, booking deadline in the future, travel date inside the window. */
   findOpenInWindow(w: RouteDateWindow): Promise<GroupRow[]>;
@@ -75,8 +81,19 @@ export interface MemberRepository {
   listActive(groupId: string): Promise<MemberRow[]>;
   listAll(groupId: string): Promise<MemberRow[]>;
   listActiveForUser(userId: string): Promise<MemberRow[]>;
+  /** Anonymises every membership row of the user (name, phone, price preference). */
+  anonymiseUser(userId: string): Promise<void>;
+  /** ACTIVE memberships of the user in groups that are not BOOKING_CONFIRMED or CANCELLED. */
+  countOpenGroupsForUser(userId: string): Promise<number>;
+  /**
+   * Transaction-scoped advisory lock on one user's memberships. Serialises a user's joins and
+   * creations (the active-groups cap) and erasure. Always taken before any group lock.
+   */
+  lockUser(userId: string): Promise<void>;
   activeUserIds(groupId: string): Promise<string[]>;
   markLeft(id: string, now: Date): Promise<MemberRow | undefined>;
+  /** When the user last LEFT this group (undefined if never). */
+  lastLeftAt(groupId: string, userId: string): Promise<Date | undefined>;
   markDropped(ids: readonly string[], now: Date): Promise<MemberRow[]>;
   setDecision(id: string, decision: 'CONFIRM' | 'REJECT' | null, now: Date | null): Promise<void>;
   resetDecisions(groupId: string): Promise<void>;
@@ -86,8 +103,14 @@ export type NewQuote = Omit<QuoteRow, 'id' | 'status' | 'createdAt'> & { created
 
 export interface QuoteRepository {
   insert(values: NewQuote): Promise<QuoteRow>;
+  /**
+   * The group's ACTIVE quote. Reading is also when expiry happens: an ACTIVE quote past
+   * valid_until is marked EXPIRED first (lazy expiry) and is not returned.
+   */
   findActive(groupId: string): Promise<QuoteRow | undefined>;
   findActiveForGroups(groupIds: readonly string[]): Promise<QuoteRow[]>;
+  /** The most recent quote of the group in any status. */
+  findLatest(groupId: string): Promise<QuoteRow | undefined>;
   /** Marks the current ACTIVE quote SUPERSEDED and returns it. */
   supersedeActive(groupId: string): Promise<QuoteRow | undefined>;
 }
@@ -100,19 +123,32 @@ export type BookingWithGroup = BookingRow & {
 export interface BookingRepository {
   findById(id: string): Promise<BookingRow | undefined>;
   findForMemberAndQuote(memberId: string, quoteId: string): Promise<BookingRow | undefined>;
+  /** True when the member holds a BOOKED request (for any quote). */
+  hasBookedForMember(memberId: string): Promise<boolean>;
   insert(values: BookingWrite): Promise<BookingRow>;
-  replace(values: BookingWrite): Promise<BookingRow>;
-  setStatus(id: string, status: BookingRow['status'], now: Date): Promise<BookingRow>;
+  /** Overwrites a response; never touches a BOOKED row (undefined then). */
+  replace(values: BookingWrite): Promise<BookingRow | undefined>;
+  /** Conditional status write: only applies while the row is still in `from` (undefined otherwise). */
+  setStatus(
+    id: string,
+    from: BookingRow['status'],
+    to: BookingRow['status'],
+    now: Date,
+  ): Promise<BookingRow | undefined>;
   /** CONFIRMED → CANCELLED for one member (all quotes). */
   cancelConfirmedForMember(memberId: string, now: Date): Promise<BookingRow[]>;
   cancelConfirmedForQuote(quoteId: string, now: Date): Promise<BookingRow[]>;
   cancelConfirmedForGroup(groupId: string, now: Date): Promise<BookingRow[]>;
-  listConfirmedForQuote(quoteId: string): Promise<BookingRow[]>;
+  /** CONFIRMED and BOOKED requests for the quote: the passengers kept at booking confirmation. */
+  listConfirmedOrBookedForQuote(quoteId: string): Promise<BookingRow[]>;
+  /** CONFIRMED → BOOKED for the given ids (rows in any other status are left alone). */
   markBooked(ids: readonly string[], now: Date): Promise<void>;
   listForQuote(quoteId: string): Promise<BookingRow[]>;
   listForUser(userId: string): Promise<BookingWithGroup[]>;
   listAdmin(q: { status?: string; groupId?: string; limit: number }): Promise<BookingWithGroup[]>;
   withGroup(row: BookingRow): Promise<BookingWithGroup>;
+  /** Drops passenger names from every request of the user that is not BOOKED. */
+  dropUnbookedNamesForUser(userId: string): Promise<void>;
 }
 
 export interface HistoryRepository {
@@ -127,6 +163,12 @@ export interface HistoryRepository {
   listForGroup(groupId: string): Promise<HistoryRow[]>;
 }
 
+export interface ErasedUserRepository {
+  /** Records the erasure (idempotent). */
+  add(userId: string, now: Date): Promise<void>;
+  isErased(userId: string): Promise<boolean>;
+}
+
 /** Writes domain events to the transactional outbox of the current transaction. */
 export interface EventPublisher {
   publish<T extends EventType>(type: T, payload: PayloadOf<T>): Promise<void>;
@@ -138,6 +180,7 @@ export interface Repositories {
   quotes: QuoteRepository;
   bookings: BookingRepository;
   history: HistoryRepository;
+  erasedUsers: ErasedUserRepository;
   events: EventPublisher;
 }
 

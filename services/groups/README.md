@@ -19,6 +19,15 @@ Honesty rules enforced here:
   `PaymentProvider` port (`SimulatedCommitmentProvider`, `payment_status = SIMULATED`). No card
   data is ever handled.
 
+## Seat squatting: limits now, verification before launch
+
+Registration needs no verified phone or email, so throwaway accounts could hold every seat of a
+group for free (security review F6). The limits above (`TOO_MANY_SEATS`,
+`TOO_MANY_ACTIVE_GROUPS`) make that slower and more visible, but they do not stop someone with
+many accounts. **Before launch, the real fix is required:** phone/OTP verification before
+create and join, plus a refundable deposit per held seat (released on leave before the deadline,
+applied to the fare on booking). Until then, operators should treat held seats as provisional.
+
 ## Run
 
 ```bash
@@ -52,6 +61,10 @@ Docker (build context = repository root):
 | `BOOKING_DEADLINE_DAYS_BEFORE` | `21`               | Deadline = travel date − N days at 23:59 IST, never sooner than now + 24h.              |
 | `MAX_BOOKING_HORIZON_DAYS`     | `330`              |                                                                                         |
 | `MATCH_TOLERANCE_DAYS`         | `0`                | Used by search when `toleranceDays` is not given.                                       |
+| `MAX_ACTIVE_GROUPS_PER_USER`   | `3`                | Open groups (not booked/cancelled) one user may be in, creating included. 1–100.        |
+| `MAX_SEATS_PER_MEMBER`         | `6`                | Seats one member may hold in one group, creator included. 1–9.                          |
+| `REJOIN_COOLDOWN_HOURS`        | `24`               | After leaving, the same group cannot be joined again for this long (0 disables). 0–720. |
+| `MAX_MEMBER_SHARE_BPS`         | `2500`             | Share of `targetSize` one member may hold (25%), never capped below 2 seats.            |
 | `MIGRATIONS_DIR`               | `./drizzle`        | Override only if migrations live elsewhere.                                             |
 
 ## API
@@ -70,17 +83,18 @@ Public (token optional):
 
 Signed in:
 
-| Method & path                     | Notes                                                                                                                                                                                                                                         |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /groups`                    | 201. 409 `MATCHING_GROUP_EXISTS` `{ details: { groupIds } }` if a joinable group with the same route + dates exists (no force option). 422 `TRAVEL_DATE_IN_PAST`, `TRAVEL_DATE_BEYOND_HORIZON`, `TRAVEL_TOO_SOON`.                            |
-| `POST /groups/:id/join`           | 409 `ALREADY_MEMBER`; 422 `GROUP_FULL`, `DEADLINE_PASSED`, `GROUP_CLOSED`.                                                                                                                                                                    |
-| `POST /groups/:id/leave`          | 422 `NOT_A_MEMBER`, `BOOKING_LOCKED`. Cancels my confirmed request.                                                                                                                                                                           |
-| `GET /me/groups`                  | My active memberships, fare breakdown for my seats.                                                                                                                                                                                           |
-| `POST /groups/:id/quote-response` | `{ decision: "REJECT" }` or `{ decision: "CONFIRM", passengers: [{ fullName }], namesMatchGovernmentId: true }` with one name per seat. 403 for non-members; 422 `QUOTE_RESPONSE_CLOSED`, `NO_ACTIVE_QUOTE`, `QUOTE_EXPIRED`, `NAMES_LOCKED`. |
-| `GET /me/bookings`                | My booking requests (without passenger names).                                                                                                                                                                                                |
-| `POST /bookings/:id/cancel`       | Owner only (404 otherwise). 422 `REFUND_POLICY_OFFLINE` once booked.                                                                                                                                                                          |
+| Method & path                     | Notes                                                                                                                                                                                                                                           |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /groups`                    | 201. 409 `MATCHING_GROUP_EXISTS` `{ details: { groupIds } }` if a joinable group with the same route + dates exists (no force option). 422 `TRAVEL_DATE_IN_PAST`, `TRAVEL_DATE_BEYOND_HORIZON`, `TRAVEL_TOO_SOON`.                              |
+| `POST /groups/:id/join`           | 409 `ALREADY_MEMBER`; 422 `GROUP_FULL`, `DEADLINE_PASSED`, `GROUP_CLOSED`, `TOO_MANY_SEATS`, `TOO_MANY_ACTIVE_GROUPS`.                                                                                                                          |
+| `POST /groups/:id/leave`          | 422 `NOT_A_MEMBER`, `BOOKING_LOCKED` (booked request or booked group), `GROUP_CLOSED` (cancelled). Cancels my confirmed request.                                                                                                                |
+| `GET /me/groups`                  | My active memberships, fare breakdown for my seats.                                                                                                                                                                                             |
+| `POST /groups/:id/quote-response` | `{ decision: "REJECT" }` or `{ decision: "CONFIRM", passengers: [{ fullName }], namesMatchGovernmentId: true }` with one name per seat. 403 for non-members; 422 `QUOTE_RESPONSE_CLOSED`, `NO_ACTIVE_QUOTE`, `QUOTE_EXPIRED`, `BOOKING_LOCKED`. |
+| `GET /me/bookings`                | My booking requests (without passenger names).                                                                                                                                                                                                  |
+| `POST /bookings/:id/cancel`       | Owner only (404 otherwise). 422 `BOOKING_LOCKED` once booked (refunds are offline).                                                                                                                                                             |
 
-`POST /groups`, `/join` and `/quote-response` accept `Idempotency-Key`: same key + same body
+`POST /groups`, `/join`, `/quote-response`, `/leave`, `/bookings/:id/cancel` and
+`/admin/groups/:id/quotes` accept `Idempotency-Key`: same key + same body
 replays the stored response (`idempotent-replayed: true`); a different body gets 422
 `IDEMPOTENCY_KEY_REUSED`; a still-running duplicate gets 409 `IDEMPOTENCY_IN_PROGRESS`. Only
 successful responses are stored.
@@ -90,21 +104,30 @@ Admin (role permissions from `@ft/domain`):
 | Method & path                                                            | Notes                                                                                                                                                                         |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /admin/groups?status&cursor&limit`                                  | Keyset pagination (`nextCursor`).                                                                                                                                             |
-| `PATCH /admin/groups/:id`                                                | 422 `TARGET_BELOW_SEATS_TAKEN`, `MIN_ABOVE_TARGET`, `DEADLINE_AFTER_TRAVEL`; re-applies the automatic status.                                                                 |
+| `PATCH /admin/groups/:id`                                                | 422 `GROUP_CLOSED` (booked/cancelled), `TARGET_BELOW_SEATS_TAKEN`, `MIN_ABOVE_TARGET`, `DEADLINE_IN_PAST`, `DEADLINE_AFTER_TRAVEL`; re-applies the automatic status.          |
 | `POST /admin/groups/:id/status`                                          | Domain workflow (422 `INVALID_TRANSITION`, `MIN_NOT_REACHED`, `NO_ACTIVE_QUOTE`, `NO_CONFIRMED_PASSENGERS`). `BOOKING_CONFIRMED` books confirmations and drops everyone else. |
 | `POST /admin/groups/:id/quotes`                                          | 201. Replaces the active quote (superseded, decisions reset, open confirmations cancelled). 422 `QUOTE_NOT_ALLOWED`, `QUOTE_ALREADY_EXPIRED`.                                 |
 | `GET /admin/groups/:id/passengers`                                       | Full names, phones, seats, decision, joinedAt, names as on government ID.                                                                                                     |
 | `GET /admin/bookings?status&groupId&limit` / `PATCH /admin/bookings/:id` | CONFIRMED → BOOKED/CANCELLED, BOOKED → CANCELLED.                                                                                                                             |
 | `GET /admin/stats?includeDemo`                                           | Totals, groups by status, top-5 routes by seats, conversion funnel, groups created per week (8 weeks, Monday IST).                                                            |
 
+## Erasure (`user.erased`)
+
+The handler records the id in `erased_users`, marks every active membership `LEFT` through the
+leave path (seats released, unbooked requests cancelled, automatic status rule) without emitting
+events, anonymises member rows and drops passenger names except on `BOOKED` requests. Any request
+whose token belongs to an erased user gets 401.
+
 ## Events (transactional outbox)
 
 `group.created`, `group.member_joined`, `group.member_left`, `group.status_changed`,
 `group.quote_added`, `group.quote_responded`, written in the same transaction as the change.
 `recipientUserIds` = active members (plus the leaver, or members dropped at booking).
+Automatic `GATHERING ⇄ MIN_REACHED` changes emit `group.status_changed` only the first time the
+group reaches its minimum (`min_reached_at`); later automatic flips are recorded in history only.
 
 ## Tests
 
 ```bash
-npx vitest run services/groups            # unit (service layer on PGlite) + integration (app.inject)
+npx vitest run services/groups            # unit (pure helpers, no database) + integration (PGlite: services + app.inject)
 ```

@@ -70,4 +70,15 @@ describe('checkLeaveEligibility', () => {
       reason: 'NOT_A_MEMBER',
     });
   });
+  it('refuses leaving a cancelled group with GROUP_CLOSED, not BOOKING_LOCKED', () => {
+    expect(checkLeaveEligibility({ status: 'CANCELLED', isMember: true })).toEqual({
+      ok: false,
+      reason: 'GROUP_CLOSED',
+    });
+  });
+  it('refuses a member whose request is already BOOKED, whatever the group status', () => {
+    expect(
+      checkLeaveEligibility({ status: 'QUOTE_RECEIVED', isMember: true, hasBookedRequest: true }),
+    ).toEqual({ ok: false, reason: 'BOOKING_LOCKED' });
+  });
 });

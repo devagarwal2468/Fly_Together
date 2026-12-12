@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { AppError } from '@ft/platform';
 import * as schema from '../../src/db/schema';
-import { createInput, joinInput, setupServices, user } from '../helpers';
+import { createInput, joinInput, setupServices, user, WITHOUT_SEAT_CAPS } from '../helpers';
 
 type Ctx = Awaited<ReturnType<typeof setupServices>>;
 let t: Ctx;
 beforeEach(async () => {
-  t = await setupServices({ rules: { defaultMinGroupSize: 4, defaultTargetSize: 6 } });
+  t = await setupServices({
+    rules: { defaultMinGroupSize: 4, defaultTargetSize: 6, ...WITHOUT_SEAT_CAPS },
+  });
 });
 afterEach(async () => t.close());
 
@@ -144,11 +146,14 @@ describe('leave', () => {
       seatsTaken: 2,
       recipientUserIds: [asha.userId, ravi.userId],
     });
+    // Only the first arrival at MIN_REACHED is announced; the drop back is recorded silently (F7).
     const changed = await eventsOf('group.status_changed');
-    expect(changed.map((e) => (e.payload as { to: string }).to)).toEqual([
-      'MIN_REACHED',
-      'GATHERING',
-    ]);
+    expect(changed.map((e) => (e.payload as { to: string }).to)).toEqual(['MIN_REACHED']);
+    const history = await t.db
+      .select()
+      .from(schema.groupStatusHistory)
+      .where(eq(schema.groupStatusHistory.groupId, g.id));
+    expect(history.map((h) => h.toStatus)).toContain('GATHERING');
     const [m] = await t.db
       .select()
       .from(schema.groupMembers)
@@ -157,11 +162,12 @@ describe('leave', () => {
     expect(m!.leftAt).toBeInstanceOf(Date);
   });
 
-  it('lets a traveller re-join after leaving', async () => {
+  it('lets a traveller re-join after leaving, once the cooldown is over', async () => {
     const g = await t.services.groups.createGroup(createInput({ seats: 1 }), user());
     const ravi = user();
     await t.services.membership.join(g.id, joinInput(), ravi);
     await t.services.membership.leave(g.id, ravi);
+    t.clock.advance(t.rules.rejoinCooldownHours * 3_600_000);
     const again = await t.services.membership.join(g.id, joinInput({ seats: 3 }), ravi);
     expect(again.myMembership?.seats).toBe(3);
   });
@@ -181,6 +187,21 @@ describe('leave', () => {
       statusCode: 422,
       reason: 'BOOKING_LOCKED',
     });
+  });
+});
+
+describe('leave a cancelled group', () => {
+  it('answers 422 GROUP_CLOSED with a message about the cancellation', async () => {
+    const asha = user();
+    const g = await t.services.groups.createGroup(createInput({ seats: 1 }), asha);
+    await t.db
+      .update(schema.travelGroups)
+      .set({ status: 'CANCELLED' })
+      .where(eq(schema.travelGroups.id, g.id));
+    const e = await errorOf(t.services.membership.leave(g.id, asha));
+    expect(e).toMatchObject({ statusCode: 422, reason: 'GROUP_CLOSED' });
+    expect(e.message).toMatch(/cancelled/i);
+    expect(e.message).not.toMatch(/booking is confirmed/i);
   });
 });
 

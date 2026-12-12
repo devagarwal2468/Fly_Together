@@ -1,3 +1,4 @@
+import { WITHOUT_SEAT_CAPS } from '../helpers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as schema from '../../src/db/schema';
 import {
@@ -11,7 +12,7 @@ import {
 
 let h: Harness;
 beforeEach(async () => {
-  h = await startHarness({ defaultMinGroupSize: 3, defaultTargetSize: 8 });
+  h = await startHarness({ defaultMinGroupSize: 3, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS });
 });
 afterEach(async () => h.close());
 
@@ -191,7 +192,7 @@ describe('bookings and BOLA', () => {
     const late = await h.call(s.asha, 'POST', `/bookings/${booking.id}/cancel`);
     expect(late.statusCode).toBe(422);
     expect(late.json().error).toMatchObject({
-      reason: 'REFUND_POLICY_OFFLINE',
+      reason: 'BOOKING_LOCKED',
       message: expect.stringMatching(/airline group-fare rules.*support/),
     });
     const names = await h.call(
@@ -200,7 +201,36 @@ describe('bookings and BOLA', () => {
       `/groups/${s.groupId}/quote-response`,
       confirmBody(2),
     );
-    expect(names.json().error.reason).toBe('NAMES_LOCKED');
+    expect(names.json().error.reason).toBe('BOOKING_LOCKED');
+  });
+
+  it('F5: after an admin marks a request BOOKED the member cannot REJECT, re-CONFIRM, leave or cancel it', async () => {
+    const s = await quotedGroup();
+    const booking = (
+      await h.call(s.asha, 'POST', `/groups/${s.groupId}/quote-response`, confirmBody(2))
+    ).json();
+    const booked = await h.call(s.ops, 'PATCH', `/admin/bookings/${booking.id}`, {
+      status: 'BOOKED',
+    });
+    expect(booked.json().status).toBe('BOOKED');
+    const attempts: Array<[string, unknown?]> = [
+      [`/groups/${s.groupId}/quote-response`, { decision: 'REJECT' }],
+      [`/groups/${s.groupId}/quote-response`, confirmBody(2, 'Someone Else')],
+      [`/groups/${s.groupId}/leave`],
+      [`/bookings/${booking.id}/cancel`],
+    ];
+    for (const [url, body] of attempts) {
+      const res = await h.call(s.asha, 'POST', url, body);
+      expect(res.statusCode, url).toBe(422);
+      expect(res.json().error.reason, url).toBe('BOOKING_LOCKED');
+    }
+    const after = (await h.call(s.ops, 'GET', `/admin/bookings?groupId=${s.groupId}`)).json();
+    expect(after.bookings[0]).toMatchObject({
+      id: booking.id,
+      status: 'BOOKED',
+      passengerNames: ['Asha Rawat', 'Asha Rawat B'],
+    });
+    expect((await h.call(s.asha, 'GET', `/groups/${s.groupId}`)).json().seatsTaken).toBe(3);
   });
 
   it('passenger contact data and ID names are admin-only', async () => {

@@ -149,6 +149,9 @@ Implemented in `services/groups/src/services/idempotency.ts` and `repositories/i
 - `POST /api/groups` (create)
 - `POST /api/groups/{id}/join`
 - `POST /api/groups/{id}/quote-response`
+- `POST /api/groups/{id}/leave` (no body; the hash covers the route only)
+- `POST /api/bookings/{id}/cancel` (no body)
+- `POST /api/admin/groups/{id}/quotes` (a retried quote is replayed, not created a second time)
 
 Rules:
 
@@ -163,18 +166,17 @@ Rules:
 | A reservation with no stored result older than 5 min                                                        | Treated as abandoned (crashed request). An identical request takes it over and runs again.                                                                |
 
 - Keys are scoped **per user** (`user_id` from the token), so two users can use the same key.
-- "Same request" = SHA-256 over `"<METHOD> <upstream path>\n" + canonical JSON of the raw body` (object keys sorted,
-  `undefined` dropped). Defaults applied by zod are **not** part of the hash: `{"seats":2}` and
-  `{"seats":2,"shareNameWithGroup":false}` count as different requests.
-- Stored keys are never purged (no expiry job exists).
+- "Same request" = SHA-256 over `"<METHOD> <upstream path>\n" + canonical JSON of the validated input` (object keys
+  sorted, `undefined` dropped). The hash is taken after zod parsing, so defaults are applied, unknown keys are dropped and
+  strings are normalised (e.g. whitespace in passenger names): `{"seats":2}` and `{"seats":2,"shareNameWithGroup":false}`
+  are the same request.
+- Stored keys are purged 48 hours after they were created (an hourly job in the groups process). A retry with the same
+  key after that runs as a new request.
 
 > **Note:** the key reservation, the business transaction and the "complete" write are three separate database steps. If
 > the process dies after the business commit and before "complete", an identical retry after 5 minutes runs the handler
 > again. Business rules then usually refuse it (`ALREADY_MEMBER`, `MATCHING_GROUP_EXISTS`), so the client gets an error
 > instead of the original success.
-
-> **Note:** `POST /api/admin/groups/{id}/quotes` (201, creates a quote and supersedes the active one), `leave` and
-> `bookings/{id}/cancel` ignore `Idempotency-Key`. A retried admin quote creates a second quote.
 
 ### 1.7 Pagination
 
@@ -309,8 +311,12 @@ one transaction, then emits `user.erased` (groups and notifications erase their 
 
 Errors: `401` "Incorrect password" (counts towards sign-in throttling), `429 TOO_MANY_ATTEMPTS`, `401` if already erased.
 
-> **Note:** an access token issued before erasure keeps working on groups and notifications until it expires (up to
-> `ACCESS_TOKEN_TTL_SECONDS`), because those services check only the token signature.
+Once groups has processed `user.erased`, every request to groups that carries a token for the erased user id gets
+`401 UNAUTHENTICATED` ("This account has been deleted"), on public routes too; groups keeps the id in `erased_users`.
+Joins and group creation also re-check inside their transaction, under the same per-user lock the erasure takes.
+
+> **Note:** notifications still checks only the token signature, so an access token issued before erasure keeps working
+> there until it expires (up to `ACCESS_TOKEN_TTL_SECONDS`).
 
 ### 3.8 `GET /api/me/consents`: signed-in
 
@@ -371,15 +377,16 @@ Query `AdminUserListQuery`: `cursor?` (≤ 200 chars), `limit` (1–100, default
 `FareBreakdownDto`: `{ seats, individualFareTotal, groupFareTotal, platformFeeTotal, feeTax, totalPayable,
 estimatedSaving, isSaving }` (paise).
 
-> **Note:** `activeQuote` is loaded (and therefore used for `fareEstimate`) only by `GET /groups/{id}`, `GET /me/groups`,
-> create, join, leave and the admin `PATCH`/`status` responses. In **search, featured and the admin list** the active quote
-> is not loaded, so `fareEstimate`/`fareBasis` there use `targetGroupFare` (`ESTIMATE`) even when an airline quote exists.
-> The same group can therefore show different fares in a list and on its detail page.
+Every groups endpoint that returns `GroupDto` loads the active quote, including search, featured and the admin list, so
+`fareEstimate`/`fareBasis` are the same for a group in a list and on its detail page (`QUOTE` when an airline quote is
+active, else `ESTIMATE` from `targetGroupFare`). List items therefore also carry `activeQuote`. (Search and featured only
+return joinable groups, which normally have no active quote.)
 
 **`QuoteDto`**: `{ id, groupId, airline, flightDetails, farePerSeat, seatsOffered, validUntil, conditions,
 baseFarePerSeat, taxesAndFeesPerSeat, depositPercentBps, balanceDueAt, nameSubmissionDeadline, cancellationTerms,
 flightNumber, bestIndividualFareAtQuote, bestIndividualFareObservedAt, status: 'ACTIVE'|'SUPERSEDED'|'EXPIRED', createdAt }`
-(optional terms are `null` when not given).
+(optional terms are `null` when not given). A quote becomes `EXPIRED` the first time it is read after `validUntil`
+(lazy expiry); from then on it is no longer the group's `activeQuote`.
 
 **`BookingRequestDto`**: `{ id, groupId, quoteId, userId, seats, status: 'CONFIRMED'|'DECLINED'|'BOOKED'|'CANCELLED',
 paymentStatus: 'NONE'|'SIMULATED', farePerSeat, groupFareTotal, platformFeeTotal, feeTax, totalPayable,
@@ -391,13 +398,13 @@ money moves** (`SimulatedCommitmentProvider`). `AdminBookingDto` adds `passenger
 
 Query `SearchGroupsQuery`:
 
-| Field           | Type    | Constraints                                                        |
-| --------------- | ------- | ------------------------------------------------------------------ |
-| `from`, `to`    | string  | `CityCode`                                                         |
-| `date`          | string  | `IsoDate`                                                          |
-| `returnDate`    | string? | `IsoDate`                                                          |
-| `seats`         | int?    | 1–9; default 1 (groups must have at least this many free seats)    |
-| `toleranceDays` | int?    | 0–3; if omitted the server uses `MATCH_TOLERANCE_DAYS` (default 0) |
+| Field           | Type    | Constraints                                                                                                                                                                                  |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`, `to`    | string  | `CityCode`                                                                                                                                                                                   |
+| `date`          | string  | `IsoDate`                                                                                                                                                                                    |
+| `returnDate`    | string? | `IsoDate`                                                                                                                                                                                    |
+| `seats`         | int?    | 1–9; default 1 (groups must have at least this many free seats)                                                                                                                              |
+| `toleranceDays` | int?    | 0–3 (`400` above 3); if omitted the server uses `MATCH_TOLERANCE_DAYS` (default 0); an explicit value, including 0, is honoured. The contract has no default, so the two cases stay distinct |
 
 Returns open groups (status `GATHERING`, `MIN_REACHED` or `REQUESTING_QUOTES`, booking deadline in the future) on that
 route whose travel date (and return date, if asked) is within the tolerance. A one-way search matches only one-way groups
@@ -405,9 +412,6 @@ and a return search only return groups. Sorted by closest travel date, then full
 (check `isDemo`).
 
 **200** `{ groups: GroupDto[] }`.
-
-> **Note:** the zod contract gives `toleranceDays` a default of 0, but the route ignores that default and passes
-> `undefined` so the server config applies. The contract default is misleading for clients.
 
 ### 4.3 `GET /api/groups/featured`: public (optional auth)
 
@@ -452,6 +456,8 @@ Errors:
 | 422     | `TRAVEL_DATE_IN_PAST`        | travel date before today (IST)                                                                                                          |
 | 422     | `TRAVEL_DATE_BEYOND_HORIZON` | travel or return date after today + `MAX_BOOKING_HORIZON_DAYS` (330)                                                                    |
 | 422     | `GROUP_FULL`                 | `seats` > default target size                                                                                                           |
+| 422     | `TOO_MANY_SEATS`             | `seats` above the per-member cap (see §4.7)                                                                                             |
+| 422     | `TOO_MANY_ACTIVE_GROUPS`     | the creator is already an active member of `MAX_ACTIVE_GROUPS_PER_USER` (3) open groups                                                 |
 | 422     | `TRAVEL_TOO_SOON`            | no valid booking deadline (see §1.8)                                                                                                    |
 | 409     | `MATCHING_GROUP_EXISTS`      | a non-demo open group with the same route, exact date, same return date and enough free seats exists; `details: { groupIds: string[] }` |
 | 409/422 | `IDEMPOTENCY_*`              | see §1.6                                                                                                                                |
@@ -463,22 +469,40 @@ Body `JoinGroupInput`: `seats` (1–9, required), `shareNameWithGroup` (boolean,
 
 **200** (not 201) `GroupDto` with `myMembership` and `activeQuote`. Seats are taken with one conditional `UPDATE`, so
 concurrent joins cannot overbook. May move the group `GATHERING → MIN_REACHED` automatically. Emits
-`group.member_joined` (and `group.status_changed` if the status moved).
+`group.member_joined`. `group.status_changed` is emitted only for the group's **first** arrival at `MIN_REACHED`
+(stamped in `travel_groups.min_reached_at`); later automatic `GATHERING ⇄ MIN_REACHED` flips are written to the status
+history without an event, so join/leave loops cannot notify every member (security review F7). Admin-made transitions
+always emit. A user who left this group cannot join it again for `REJOIN_COOLDOWN_HOURS` (default 24).
 
 Errors: `404`; `409 ALREADY_MEMBER`; `422 GROUP_CLOSED` (status not joinable), `422 DEADLINE_PASSED`, `422 GROUP_FULL`;
-idempotency errors.
+`422 TOO_MANY_SEATS`; `422 TOO_MANY_ACTIVE_GROUPS`; `422 REJOIN_COOLDOWN` (left this group less than
+`REJOIN_COOLDOWN_HOURS` ago); idempotency errors.
+
+Anti-squatting limits (security review F6; they apply to the creator at `POST /groups` too):
+
+| Limit                                                                                          | Default | Refusal                      |
+| ---------------------------------------------------------------------------------------------- | ------- | ---------------------------- |
+| `MAX_SEATS_PER_MEMBER`: seats one member may hold in one group                                 | 6       | `422 TOO_MANY_SEATS`         |
+| `MAX_MEMBER_SHARE_BPS`: share of `targetSize` one member may hold (never capped below 2)       | 2500    | `422 TOO_MANY_SEATS`         |
+| `MAX_ACTIVE_GROUPS_PER_USER`: active memberships in groups not `BOOKING_CONFIRMED`/`CANCELLED` | 3       | `422 TOO_MANY_ACTIVE_GROUPS` |
+
+The effective seat cap is `min(MAX_SEATS_PER_MEMBER, max(2, floor(targetSize × MAX_MEMBER_SHARE_BPS / 10000)))`: 6 seats
+in a 40-seat group, 2 in an 8-seat group. A user's joins and creations take a per-user advisory lock, so parallel
+requests cannot pass the active-groups cap. These limits only slow abuse down: phone/OTP verification and a refundable
+deposit are needed before launch.
 
 > **Note:** the domain also defines `INVALID_SEATS`, but zod rejects bad `seats` with `400` first, so that reason is
 > unreachable through the API.
 
-### 4.8 `POST /api/groups/{id}/leave`: signed-in (`group:leave`)
+### 4.8 `POST /api/groups/{id}/leave`: signed-in (`group:leave`), Idempotency-Key supported
 
 No body. **200** `GroupDto` with `myMembership: null`. Releases the seats, cancels the member's `CONFIRMED` booking
-requests (simulated commitments released), may move `MIN_REACHED → GATHERING`. Emits `group.member_left`.
+requests (simulated commitments released), may move `MIN_REACHED → GATHERING` (silently: history only, no
+`group.status_changed`). Emits `group.member_left`. The member may rejoin this group after `REJOIN_COOLDOWN_HOURS`.
 
-Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED` or `CANCELLED`).
-
-> **Note:** for a `CANCELLED` group the message still says "The booking is confirmed…", which is wrong for that case.
+Errors: `404`; `422 NOT_A_MEMBER`; `422 BOOKING_LOCKED` (status `BOOKING_CONFIRMED`, or the member holds a request an
+admin already marked `BOOKED`; nothing changes); `422 GROUP_CLOSED` (the group was cancelled: "This group was cancelled;
+there is nothing to leave").
 
 ### 4.9 `POST /api/groups/{id}/quote-response`: signed-in (`quote:respond`), Idempotency-Key supported
 
@@ -492,11 +516,13 @@ Body `RespondToQuoteInput` (discriminated on `decision`):
 `passengers.length` must equal the member's seats (else `400`, path `passengers`).
 
 **200** `BookingRequestDto`. A fare snapshot from the active quote is stored; `CONFIRM` records a simulated commitment
-for `totalPayable`. Responding again to the same quote replaces the earlier response. Emits `group.quote_responded`.
+for `totalPayable`. Responding again to the same quote replaces the earlier response, unless the request is already
+`BOOKED`. Emits `group.quote_responded`.
 
-Errors: `404`; `403` not an active member; `422 NAMES_LOCKED` (group `BOOKING_CONFIRMED`); `422 QUOTE_RESPONSE_CLOSED`
+Errors: `404`; `403` not an active member; `422 BOOKING_LOCKED` (group `BOOKING_CONFIRMED`, or the member holds a `BOOKED`
+request; applies to both `CONFIRM` and `REJECT`, and the request and its names stay unchanged); `422 QUOTE_RESPONSE_CLOSED`
 (status not `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION`); `422 NO_ACTIVE_QUOTE`; `422 QUOTE_EXPIRED` (`validUntil` passed);
-idempotency errors.
+idempotency errors. `QUOTE_EXPIRED` is also returned after a read has already marked the quote `EXPIRED`.
 
 ### 4.10 `GET /api/me/groups`: signed-in
 
@@ -507,40 +533,40 @@ idempotency errors.
 
 **200** `{ bookings: BookingRequestDto[] }`, newest first, at most 200.
 
-### 4.12 `POST /api/bookings/{id}/cancel`: signed-in (owner only)
+### 4.12 `POST /api/bookings/{id}/cancel`: signed-in (owner only), Idempotency-Key supported
 
 No body. **200** `BookingRequestDto`. Cancels a `CONFIRMED` request, releases the commitment and resets the member's
 decision if it was for the active quote. Already `CANCELLED` → returns it unchanged (200).
 
-Errors: `404` (not found or not the caller's, so ids cannot be probed); `422 REFUND_POLICY_OFFLINE` (request `BOOKED` or
-group `BOOKING_CONFIRMED`); `422 BOOKING_NOT_ACTIVE` (e.g. `DECLINED`).
+Errors: `404` (not found or not the caller's, so ids cannot be probed); `422 BOOKING_LOCKED` (request `BOOKED` or group
+`BOOKING_CONFIRMED`; the message says refunds follow airline group-fare rules and are handled by support. This reason
+was `REFUND_POLICY_OFFLINE` before 2026-12-12); `422 BOOKING_NOT_ACTIVE` (e.g. `DECLINED`).
 
 ### 4.13 `GET /api/admin/groups`: ADMIN (`group:update`)
 
 Query `ListGroupsQuery`: `status?` (one of the seven statuses), `cursor?`, `limit` (1–100, default 20).
-**200** `AdminGroupsPage`: `{ groups: GroupDto[], nextCursor: string|null }` (no `myMembership`/`activeQuote`).
+**200** `AdminGroupsPage`: `{ groups: GroupDto[], nextCursor: string|null }` (with `activeQuote`, no `myMembership`).
 
 ### 4.14 `PATCH /api/admin/groups/{id}`: ADMIN (`group:update`)
 
 Body `UpdateGroupInput` (at least one field):
 
-| Field                                        | Type            | Constraints                                                 |
-| -------------------------------------------- | --------------- | ----------------------------------------------------------- |
-| `title`                                      | string?         | 3–80                                                        |
-| `minGroupSize`, `targetSize`                 | int?            | 2–500                                                       |
-| `estimatedIndividualFare`, `targetGroupFare` | int \| null?    | `Paise`                                                     |
-| `bookingDeadline`                            | string?         | `IsoDateTime`; must be ≤ 23:59 IST on the day before travel |
-| `isDemo`                                     | boolean?        |                                                             |
-| `individualFareBasis`                        | string \| null? | 1–200                                                       |
-| `individualFareObservedAt`                   | string \| null? | `IsoDate`                                                   |
+| Field                                        | Type            | Constraints                                                           |
+| -------------------------------------------- | --------------- | --------------------------------------------------------------------- |
+| `title`                                      | string?         | 3–80                                                                  |
+| `minGroupSize`, `targetSize`                 | int?            | 2–500                                                                 |
+| `estimatedIndividualFare`, `targetGroupFare` | int \| null?    | `Paise`                                                               |
+| `bookingDeadline`                            | string?         | `IsoDateTime`; in the future and ≤ 23:59 IST on the day before travel |
+| `isDemo`                                     | boolean?        |                                                                       |
+| `individualFareBasis`                        | string \| null? | 1–200                                                                 |
+| `individualFareObservedAt`                   | string \| null? | `IsoDate`                                                             |
 
 Changing `estimatedIndividualFare` without sending `individualFareBasis` clears the basis and observed date.
 **200** `GroupDto` (with `activeQuote`). May apply the automatic `GATHERING ⇄ MIN_REACHED` rule.
 
-Errors: `404`; `422 TARGET_BELOW_SEATS_TAKEN`; `422 MIN_ABOVE_TARGET`; `422 DEADLINE_AFTER_TRAVEL`.
-
-> **Note:** there is no check that a new `bookingDeadline` is in the future, and no restriction by status (a `CANCELLED` or
-> `BOOKING_CONFIRMED` group can still be edited).
+Errors: `404`; `422 GROUP_CLOSED` (the group is `BOOKING_CONFIRMED` or `CANCELLED`: no field can be edited);
+`422 TARGET_BELOW_SEATS_TAKEN`; `422 MIN_ABOVE_TARGET`; `422 DEADLINE_IN_PAST` (`bookingDeadline` not in the future);
+`422 DEADLINE_AFTER_TRAVEL`. `minGroupSize ≥ 2` is also enforced by the database (`travel_groups_sizes_check`).
 
 ### 4.15 `POST /api/admin/groups/{id}/status`: ADMIN (`group:update-status`)
 
@@ -558,14 +584,16 @@ Allowed manual transitions (`packages/domain/src/group-status.ts`):
 | `BOOKING_CONFIRMED`, `CANCELLED` | none (final)                                               |
 
 Side effects: → `REQUESTING_QUOTES` supersedes the active quote, resets decisions and cancels its confirmations;
-→ `CANCELLED` cancels all confirmed requests; → `BOOKING_CONFIRMED` marks confirmed requests `BOOKED` and marks every
-other active member `DROPPED` (seats released). Emits `group.status_changed`.
+→ `CANCELLED` cancels all confirmed requests; → `BOOKING_CONFIRMED` marks confirmed requests `BOOKED` (requests an admin
+already booked stay `BOOKED` and their members are kept) and marks every other active member `DROPPED` (seats
+released). Emits `group.status_changed`.
 
 **200** `GroupDto` (with `activeQuote`). Errors: `404`; `422 INVALID_TRANSITION`; `422 MIN_NOT_REACHED`;
-`422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION` without a quote); `422 NO_CONFIRMED_PASSENGERS`
+`422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION`/`BOOKING_CONFIRMED` without a quote); `422 QUOTE_EXPIRED`
+(the same moves when the latest quote has expired: add a new quote); `422 NO_CONFIRMED_PASSENGERS`
 (→ `BOOKING_CONFIRMED` with nobody confirmed).
 
-### 4.16 `POST /api/admin/groups/{id}/quotes`: ADMIN (`quote:create`)
+### 4.16 `POST /api/admin/groups/{id}/quotes`: ADMIN (`quote:create`), Idempotency-Key supported
 
 Body `CreateQuoteInput`:
 
@@ -607,8 +635,10 @@ Query `AdminBookingsQuery`: `status?` (booking status), `groupId?` (UUID), `limi
 ### 4.19 `PATCH /api/admin/bookings/{id}`: ADMIN (`bookings:manage`)
 
 Body `UpdateBookingStatusInput`: `status` (`CONFIRMED`, `DECLINED`, `BOOKED`, `CANCELLED`). Allowed: `CONFIRMED →
-BOOKED|CANCELLED`, `BOOKED → CANCELLED`. Same status → no-op 200. **200** `AdminBookingDto`.
-Errors: `404`; `422 INVALID_TRANSITION`.
+BOOKED|CANCELLED`, `BOOKED → CANCELLED`. Same status → no-op 200. **200** `AdminBookingDto`. Status writes are conditional
+on the status read (`UPDATE … WHERE status = <from>`). Once a request is `BOOKED` the member can no longer respond, leave
+or cancel (`422 BOOKING_LOCKED`).
+Errors: `404`; `422 INVALID_TRANSITION`; `409 BOOKING_CHANGED` (the row changed under the lock, which should not happen).
 
 ### 4.20 `GET /api/admin/group-stats`: ADMIN (`analytics:view`)
 
@@ -668,16 +698,16 @@ consumer endpoint. In groups the endpoint is mounted only when `eventSigningSecr
 
 Common group payload fields: `groupId`, `route` (e.g. `"BLR → DEL"`), `recipientUserIds: string[]`.
 
-| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                             |
-| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                             |
-| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: anonymise members, drop unbooked passenger names; notifications: delete the user's inbox |
-| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                    |
-| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                  |
-| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                    |
-| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`                                |
-| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                   |
-| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                |
+| Type                    | Producer                             | Payload (besides common fields)                                 | Consumers and effect                                                                                                                                                                                                           |
+| ----------------------- | ------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `user.registered`       | identity (register, bootstrap admin) | `userId`, `name`, `recipientUserIds` (no `groupId`/`route`)     | notifications: `WELCOME` to `userId`                                                                                                                                                                                           |
+| `user.erased`           | identity (`DELETE /me`)              | `userId`, `recipientUserIds` (always `[]`)                      | groups: record the id in `erased_users`, mark active memberships `LEFT` (seats released, unbooked requests cancelled), anonymise members, drop unbooked passenger names, emit no event; notifications: delete the user's inbox |
+| `group.created`         | groups                               | `createdBy`, `travelDate`                                       | notifications: `GROUP_CREATED` to `createdBy`                                                                                                                                                                                  |
+| `group.member_joined`   | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_JOINED` to `userId` only                                                                                                                                                                                |
+| `group.member_left`     | groups                               | `userId`, `seats`, `seatsTaken`, `targetSize`                   | notifications: `MEMBER_LEFT` to `userId` only                                                                                                                                                                                  |
+| `group.status_changed`  | groups                               | `from`, `to`, `note: string\|null`                              | notifications: `STATUS_CHANGED` to every id in `recipientUserIds`. Emitted for admin transitions and for the first automatic `MIN_REACHED` only                                                                                |
+| `group.quote_added`     | groups                               | `quoteId`, `airline`, `farePerSeat` (paise), `validUntil` (ISO) | notifications: `QUOTE_ADDED` to every id in `recipientUserIds`                                                                                                                                                                 |
+| `group.quote_responded` | groups                               | `quoteId`, `userId`, `decision: 'CONFIRM'\|'REJECT'`            | notifications: `QUOTE_RESPONDED` to `userId` only                                                                                                                                                                              |
 
 > **Note:** for `member_joined`, `member_left` and `quote_responded` the producer fills `recipientUserIds` with all active
 > members, but notifications ignores it and notifies only `userId`. Either the field or the consumer is out of step.

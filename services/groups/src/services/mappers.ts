@@ -2,7 +2,7 @@ import { calculateFareBreakdown, resolveCity, type FareBreakdown } from '@ft/dom
 import type { BookingRequestDto, GroupDto, PassengerDto, QuoteDto } from '@ft/contracts';
 import type { GroupRules } from '../config';
 import type { GroupRow, MemberRow, QuoteRow } from '../db/schema';
-import type { BookingWithGroup } from '../repositories/types';
+import type { BookingWithGroup, Repositories } from '../repositories/types';
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
@@ -51,6 +51,16 @@ export function fareFor(
     }),
     fareBasis,
   };
+}
+
+/** Loads the active quotes of many groups in one query; returns a lookup (null = no quote). */
+export async function activeQuotesFor(
+  r: Repositories,
+  groups: readonly Pick<GroupRow, 'id'>[],
+): Promise<(grp: Pick<GroupRow, 'id'>) => QuoteRow | null> {
+  const quotes = await r.quotes.findActiveForGroups(groups.map((grp) => grp.id));
+  const byGroup = new Map(quotes.map((qt) => [qt.groupId, qt]));
+  return (grp) => byGroup.get(grp.id) ?? null;
 }
 
 export function toActiveQuote(qt: QuoteRow): NonNullable<GroupDto['activeQuote']> {

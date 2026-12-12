@@ -73,6 +73,12 @@ describe('groups schema (real migrations)', () => {
     expect(sqlState(err)).toBe('23514');
   });
 
+  it('refuses a minimum group size below 2 (CHECK, same as the API)', async () => {
+    const err = await insertGroup({ minGroupSize: 1 }).catch((e: unknown) => e);
+    expect(sqlState(err)).toBe('23514');
+    await expect(insertGroup({ minGroupSize: 2 })).resolves.toBeDefined();
+  });
+
   it('refuses unknown statuses', async () => {
     const err = await insertGroup({ status: 'PARTY' }).catch((e: unknown) => e);
     expect(sqlState(err)).toBe('23514');

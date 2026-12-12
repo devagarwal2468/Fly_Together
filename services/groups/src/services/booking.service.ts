@@ -1,4 +1,4 @@
-import { BusinessRuleError, NotFoundError } from '@ft/platform';
+import { BusinessRuleError, ConflictError, NotFoundError } from '@ft/platform';
 import type {
   AdminBookingDto,
   AdminBookingsQuery,
@@ -22,6 +22,9 @@ export const REFUND_POLICY_MESSAGE =
   'This booking is already confirmed with the airline. Refunds follow airline group-fare rules ' +
   'and are handled by support, please contact our support team.';
 
+/** Seats already bought from the airline: the member cannot undo them here. */
+const bookingLocked = () => new BusinessRuleError('BOOKING_LOCKED', REFUND_POLICY_MESSAGE);
+
 const toAdminDto = (row: BookingWithGroup): AdminBookingDto => ({
   ...toBookingDto(row),
   passengerNames: row.passengerNames ?? null,
@@ -36,13 +39,15 @@ export class BookingService {
 
   /** Cancelling withdraws my confirmation: the member is undecided again and the commitment released. */
   private async cancelRow(r: Repositories, row: BookingRow, now: Date): Promise<BookingRow> {
-    const updated = await r.bookings.setStatus(row.id, 'CANCELLED', now);
-    if (row.paymentReference) await this.ctx.payments.releaseCommitment(row.paymentReference);
+    // Lock order inside the group lock: member, then booking.
     const member = await r.members.findById(row.memberId);
     const active = await r.quotes.findActive(row.groupId);
     if (member?.status === 'ACTIVE' && active?.id === row.quoteId) {
       await r.members.setDecision(member.id, null, null);
     }
+    const updated = await r.bookings.setStatus(row.id, 'CONFIRMED', 'CANCELLED', now);
+    if (!updated) throw bookingLocked();
+    if (row.paymentReference) await this.ctx.payments.releaseCommitment(row.paymentReference);
     return updated;
   }
 
@@ -50,12 +55,11 @@ export class BookingService {
   async cancel(id: string, actor: Actor): Promise<BookingRequestDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
-      const row = await r.bookings.findById(id);
-      if (!row || row.userId !== actor.userId) throw new NotFoundError('Booking not found');
-      const grp = await r.groups.findByIdForUpdate(row.groupId);
-      if (row.status === 'BOOKED' || grp?.status === 'BOOKING_CONFIRMED') {
-        throw new BusinessRuleError('REFUND_POLICY_OFFLINE', REFUND_POLICY_MESSAGE);
-      }
+      // F11: lock the group first, then read the booking inside the lock.
+      const grp = await r.groups.findByBookingIdForUpdate(id);
+      const row = grp ? await r.bookings.findById(id) : undefined;
+      if (!grp || !row || row.userId !== actor.userId) throw new NotFoundError('Booking not found');
+      if (row.status === 'BOOKED' || grp.status === 'BOOKING_CONFIRMED') throw bookingLocked();
       if (row.status === 'CANCELLED') return toBookingDto(await r.bookings.withGroup(row));
       if (row.status !== 'CONFIRMED') {
         throw new BusinessRuleError(
@@ -74,9 +78,9 @@ export class BookingService {
   async adminUpdate(id: string, status: BookingStatus, _actor: Actor): Promise<AdminBookingDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
-      const row = await r.bookings.findById(id);
+      const grp = await r.groups.findByBookingIdForUpdate(id);
+      const row = grp ? await r.bookings.findById(id) : undefined;
       if (!row) throw new NotFoundError('Booking not found');
-      await r.groups.findByIdForUpdate(row.groupId);
       const from = row.status as BookingStatus;
       if (from === status) return toAdminDto(await r.bookings.withGroup(row));
       if (!BOOKING_TRANSITIONS[from].includes(status)) {
@@ -88,7 +92,8 @@ export class BookingService {
       const updated =
         status === 'CANCELLED' && from === 'CONFIRMED'
           ? await this.cancelRow(r, row, now)
-          : await r.bookings.setStatus(id, status, now);
+          : await r.bookings.setStatus(id, from, status, now);
+      if (!updated) throw new ConflictError('BOOKING_CHANGED', 'The booking changed, reload it');
       return toAdminDto(await r.bookings.withGroup(updated));
     });
   }

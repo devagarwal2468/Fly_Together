@@ -23,6 +23,14 @@ export const groupsConfigSchema = baseConfigSchema
     /** Airlines open sales roughly 11 months ahead. */
     MAX_BOOKING_HORIZON_DAYS: int(1, 400, 330),
     MATCH_TOLERANCE_DAYS: int(0, 3, 0),
+    /** Anti-squatting (F6): open groups one user may be an active member of. */
+    MAX_ACTIVE_GROUPS_PER_USER: int(1, 100, 3),
+    /** Anti-squatting (F6): absolute seat cap per member per group. */
+    MAX_SEATS_PER_MEMBER: int(1, 9, 6),
+    /** Anti-squatting (F6): share of targetSize one member may hold, bps (never below 2 seats). */
+    MAX_MEMBER_SHARE_BPS: int(1, 10_000, 2500),
+    /** Anti-flapping (F7): hours before a user who left a group may join that group again. */
+    REJOIN_COOLDOWN_HOURS: int(0, 720, 24),
     /** Override for the migrations folder (defaults to ../drizzle next to the code). */
     MIGRATIONS_DIR: z.string().optional(),
   })
@@ -53,6 +61,10 @@ export interface GroupRules {
   bookingDeadlineDaysBefore: number;
   maxBookingHorizonDays: number;
   matchToleranceDays: number;
+  maxActiveGroupsPerUser: number;
+  maxSeatsPerMember: number;
+  maxMemberShareBps: number;
+  rejoinCooldownHours: number;
 }
 
 export function rulesFromConfig(c: GroupsConfig): GroupRules {
@@ -64,6 +76,10 @@ export function rulesFromConfig(c: GroupsConfig): GroupRules {
     bookingDeadlineDaysBefore: c.BOOKING_DEADLINE_DAYS_BEFORE,
     maxBookingHorizonDays: c.MAX_BOOKING_HORIZON_DAYS,
     matchToleranceDays: c.MATCH_TOLERANCE_DAYS,
+    maxActiveGroupsPerUser: c.MAX_ACTIVE_GROUPS_PER_USER,
+    maxSeatsPerMember: c.MAX_SEATS_PER_MEMBER,
+    maxMemberShareBps: c.MAX_MEMBER_SHARE_BPS,
+    rejoinCooldownHours: c.REJOIN_COOLDOWN_HOURS,
   };
 }
 
@@ -75,4 +91,8 @@ export const DEFAULT_RULES: GroupRules = {
   bookingDeadlineDaysBefore: 21,
   maxBookingHorizonDays: 330,
   matchToleranceDays: 0,
+  maxActiveGroupsPerUser: 3,
+  maxSeatsPerMember: 6,
+  maxMemberShareBps: 2500,
+  rejoinCooldownHours: 24,
 };

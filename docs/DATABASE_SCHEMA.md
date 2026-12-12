@@ -207,28 +207,29 @@ erDiagram
 
 ### 3.1 `travel_groups`
 
-| Column                            | Type         | Null | Default             | Notes                           |
-| --------------------------------- | ------------ | ---- | ------------------- | ------------------------------- |
-| `id`                              | uuid         | no   | `gen_random_uuid()` | PK                              |
-| `title`                           | varchar(80)  | no   |                     |                                 |
-| `origin_code`, `destination_code` | varchar(3)   | no   |                     | IATA                            |
-| `travel_date`                     | date         | no   |                     |                                 |
-| `return_date`                     | date         | yes  |                     |                                 |
-| `preferred_airline`               | varchar(60)  | yes  |                     |                                 |
-| `min_group_size`                  | integer      | no   |                     |                                 |
-| `target_size`                     | integer      | no   |                     |                                 |
-| `seats_taken`                     | integer      | no   | `0`                 | seats held by ACTIVE members    |
-| `member_count`                    | integer      | no   | `0`                 | ACTIVE members                  |
-| `estimated_individual_fare`       | integer      | yes  |                     | paise per seat, estimate        |
-| `individual_fare_basis`           | varchar(200) | yes  |                     | added in `0001`                 |
-| `individual_fare_observed_at`     | date         | yes  |                     | added in `0001`                 |
-| `target_group_fare`               | integer      | yes  |                     | paise per seat, target estimate |
-| `booking_deadline`                | timestamptz  | no   |                     |                                 |
-| `status`                          | text         | no   | `'GATHERING'`       |                                 |
-| `is_demo`                         | boolean      | no   | `false`             |                                 |
-| `created_by`                      | uuid         | no   |                     | identity user id (no FK)        |
-| `version`                         | integer      | no   | `1`                 | incremented on every update     |
-| `created_at`, `updated_at`        | timestamptz  | no   | `now()`             | `updated_at` maintained by code |
+| Column                            | Type         | Null | Default             | Notes                                                                                                 |
+| --------------------------------- | ------------ | ---- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `id`                              | uuid         | no   | `gen_random_uuid()` | PK                                                                                                    |
+| `title`                           | varchar(80)  | no   |                     |                                                                                                       |
+| `origin_code`, `destination_code` | varchar(3)   | no   |                     | IATA                                                                                                  |
+| `travel_date`                     | date         | no   |                     |                                                                                                       |
+| `return_date`                     | date         | yes  |                     |                                                                                                       |
+| `preferred_airline`               | varchar(60)  | yes  |                     |                                                                                                       |
+| `min_group_size`                  | integer      | no   |                     |                                                                                                       |
+| `target_size`                     | integer      | no   |                     |                                                                                                       |
+| `seats_taken`                     | integer      | no   | `0`                 | seats held by ACTIVE members                                                                          |
+| `member_count`                    | integer      | no   | `0`                 | ACTIVE members                                                                                        |
+| `estimated_individual_fare`       | integer      | yes  |                     | paise per seat, estimate                                                                              |
+| `individual_fare_basis`           | varchar(200) | yes  |                     | added in `0001`                                                                                       |
+| `individual_fare_observed_at`     | date         | yes  |                     | added in `0001`                                                                                       |
+| `target_group_fare`               | integer      | yes  |                     | paise per seat, target estimate                                                                       |
+| `booking_deadline`                | timestamptz  | no   |                     |                                                                                                       |
+| `status`                          | text         | no   | `'GATHERING'`       |                                                                                                       |
+| `is_demo`                         | boolean      | no   | `false`             |                                                                                                       |
+| `min_reached_at`                  | timestamptz  | yes  |                     | `0003`; first arrival at `MIN_REACHED` (backfilled from history); later automatic flips emit no event |
+| `created_by`                      | uuid         | no   |                     | identity user id (no FK)                                                                              |
+| `version`                         | integer      | no   | `1`                 | incremented on every update                                                                           |
+| `created_at`, `updated_at`        | timestamptz  | no   | `now()`             | `updated_at` maintained by code                                                                       |
 
 Checks:
 
@@ -236,7 +237,7 @@ Checks:
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `travel_groups_seats_check`        | `seats_taken >= 0 AND seats_taken <= target_size` (the database-level overbooking guard)                                              |
 | `travel_groups_member_count_check` | `member_count >= 0`                                                                                                                   |
-| `travel_groups_sizes_check`        | `min_group_size >= 1 AND min_group_size <= target_size`                                                                               |
+| `travel_groups_sizes_check`        | `min_group_size >= 2 AND min_group_size <= target_size` (was `>= 1` before `0005`, which raised any lower value to 2)                 |
 | `travel_groups_status_check`       | `status IN ('GATHERING','MIN_REACHED','REQUESTING_QUOTES','QUOTE_RECEIVED','PASSENGER_CONFIRMATION','BOOKING_CONFIRMED','CANCELLED')` |
 | `travel_groups_fares_check`        | both fare columns `NULL` or `>= 0`                                                                                                    |
 | `travel_groups_return_check`       | `return_date IS NULL OR return_date >= travel_date`                                                                                   |
@@ -249,8 +250,12 @@ status IN (joinable) AND booking_deadline > now`. Group creation takes `pg_advis
 <travel_date>:<return_date>'))` so two identical creations converge on one group. Other writes lock the row with
 `SELECT … FOR UPDATE`.
 
-> **Note:** `version` is incremented on every write but never read, so there is no optimistic-concurrency check. The API
-> allows `minGroupSize` ≥ 2 while the check allows ≥ 1.
+Lock order (every write transaction): **group, then member, then booking**. Booking cancel and the admin booking update
+lock the owning group first (`SELECT … FROM travel_groups WHERE id = (SELECT group_id FROM booking_requests WHERE id = $1)
+FOR UPDATE`) and only then read the booking row, so a decision made on a stale status is impossible. Booking status
+writes are also conditional (`UPDATE … WHERE id = $1 AND status = <expected>`).
+
+> **Note:** `version` is incremented on every write but never read, so there is no optimistic-concurrency check.
 
 ### 3.2 `group_members`
 
@@ -308,8 +313,8 @@ Checks: `airline_quotes_fare_check` (`fare_per_seat > 0`); `airline_quotes_statu
 Indexes: PK; `airline_quotes_group_idx (group_id, status)`; **partial unique** `airline_quotes_one_active_uq (group_id)
 WHERE status = 'ACTIVE'` (at most one active quote per group).
 
-> **Note:** no code ever sets `status = 'EXPIRED'`. An expired quote stays `ACTIVE`; expiry is checked at response time
-> (`valid_until <= now` → `QUOTE_EXPIRED`).
+Expiry is lazy: whenever the service reads a group's active quote (detail, lists, `/me/groups`, quote-response, admin
+actions), an `ACTIVE` quote with `valid_until <= now` is first set to `EXPIRED` and is then no longer the active quote.
 
 > **Note:** `travel_groups.individual_fare_observed_at` is a `date`, while the similar
 > `airline_quotes.best_individual_fare_observed_at` is a `timestamptz`.
@@ -362,14 +367,29 @@ Index: `group_status_history_group_idx (group_id, changed_at)`. No status CHECK 
 | `user_id`       | uuid         | no   |         | PK part 1                                                         |
 | `key`           | varchar(255) | no   |         | PK part 2                                                         |
 | `route`         | varchar(200) | no   |         | `"<METHOD> <path>"`                                               |
-| `request_hash`  | varchar(64)  | no   |         | SHA-256 hex of route + canonical body                             |
+| `request_hash`  | varchar(64)  | no   |         | SHA-256 hex of route + canonical validated input                  |
 | `status_code`   | integer      | yes  |         | `NULL` while the first request is in progress                     |
 | `response_body` | jsonb        | yes  |         | stored 2xx response                                               |
 | `created_at`    | timestamptz  | no   | `now()` | reservations older than 5 min without a result count as abandoned |
 
-PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index; no expiry job.
+PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index. Rows older than 48 h are deleted every hour by
+`startIdempotencyPurge` (started in `main.ts`; `purgeIdempotencyKeys` in `repositories/idempotency-store.ts`), a
+sequential scan that is cheap at this table's size.
 
-### 3.7 `outbox_events` and `processed_events`
+### 3.7 `erased_users`
+
+Added in `0004`. Fed by the `user.erased` event; read on every authenticated request (primary-key lookup).
+
+| Column      | Type        | Null | Default | Notes                         |
+| ----------- | ----------- | ---- | ------- | ----------------------------- |
+| `user_id`   | uuid        | no   |         | PK; identity user id (no FK)  |
+| `erased_at` | timestamptz | no   | `now()` | when groups handled the event |
+
+A request whose token subject is in this table is refused with `401`. Joins and group creation also check it inside
+their transaction after taking the per-user advisory lock (`pg_advisory_xact_lock(hashtext('user:<id>'))`), which the
+erasure handler takes too.
+
+### 3.8 `outbox_events` and `processed_events`
 
 `outbox_events`: same as identity (§2.4), `source = 'groups'`.
 
@@ -381,7 +401,7 @@ PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index; no expiry j
 | `type`         | varchar(80) | no   |         |                                                                               |
 | `processed_at` | timestamptz | no   | `now()` |                                                                               |
 
-### 3.8 ER diagram
+### 3.9 ER diagram
 
 ```mermaid
 erDiagram
@@ -471,6 +491,10 @@ erDiagram
         varchar type
         timestamptz processed_at
     }
+    erased_users {
+        uuid user_id PK
+        timestamptz erased_at
+    }
 ```
 
 ---
@@ -500,7 +524,7 @@ Indexes: PK; `notifications_user_created_idx (user_id, created_at DESC NULLS LAS
 
 ### 4.2 `processed_events`
 
-Same as groups (§3.7).
+Same as groups (§3.8).
 
 ### 4.3 ER diagram
 
@@ -540,6 +564,7 @@ erDiagram
 | groups.booking_requests     | `passenger_names`, `user_id`                                      | names as on government ID                                                               |
 | groups.travel_groups        | `created_by`                                                      | user id                                                                                 |
 | groups.group_status_history | `changed_by`, `note`                                              | admin id, free text                                                                     |
+| groups.erased_users         | `user_id`                                                         | id of an erased user (no other data)                                                    |
 | groups.idempotency_keys     | `user_id`, `response_body`                                        | user id; response bodies (GroupDto/BookingRequestDto, which contain no names or phones) |
 | groups.outbox_events        | `payload`                                                         | user ids only (no names)                                                                |
 | notifications.notifications | `user_id`, `title`, `body`                                        | `WELCOME` title contains the name                                                       |
@@ -548,11 +573,11 @@ erDiagram
 
 ## 6. Erasure (`DELETE /api/me` → `user.erased`)
 
-| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ---- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox. |
-| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged.                                                                                             |
-| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox.                                                                                                                                                                                                                                                                                                                                                                                 |
+| 2    | groups (`services/event-handlers.ts`), one transaction                                          | The user id is inserted into `erased_users` (later requests with a still-valid token get `401`). Every `ACTIVE` membership the user could leave goes through the same path as leave: `status = 'LEFT'`, seats released, `CONFIRMED` requests cancelled (commitments released), automatic status rule applied. A membership with ticketed seats (a `BOOKED` request, or a `BOOKING_CONFIRMED` group) stays `ACTIVE` so the seats are never resold. No event is emitted, and erased users are excluded from every later event's recipients. Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`, `max_acceptable_fare = NULL`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; confirm the retention period with counsel). |
+| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Erased users are excluded from the admin user list and stats, cannot log in or refresh, and get 401 on `/me`.
 
@@ -560,13 +585,9 @@ Erased users are excluded from the admin user list and stats, cannot log in or r
 >
 > 1. Fixed 2026-12-12 (F8a): identity's outbox kept the user's **name** from `user.registered`; erasure now scrubs it,
 >    and published outbox rows are purged after `OUTBOX_RETENTION_DAYS`.
-> 2. In groups the erased user's memberships stay `ACTIVE` and keep their seats, so later `group.status_changed` and
->    `group.quote_added` events still list the erased user id in `recipientUserIds`, and notifications creates **new**
->    inbox rows for that user after the inbox was deleted.
-> 3. `group_members.max_acceptable_fare` is not cleared.
-> 4. An access token issued before erasure stays valid on groups (up to `ACCESS_TOKEN_TTL_SECONDS`, default 15 min). A
->    join in that window writes the original name from the token into `group_members.display_name` again.
-> 5. Events from identity and from groups travel through separate relays, so notifications can receive `user.erased`
+> 2. Fixed 2026-12-12 (F8b/c): memberships are released (except ticketed seats), `max_acceptable_fare` is cleared,
+>    erased users get 401 even with a still-valid token, and they are never event recipients again.
+> 3. Events from identity and from groups travel through separate relays, so notifications can receive `user.erased`
 >    before older group events that still name the user as recipient.
 
 ---
@@ -600,7 +621,8 @@ What the repository contains today:
 
 - Published `outbox_events` rows are deleted by the running `OutboxRelay` (hourly) once they were published more than
   `retentionDays` ago (default 7; identity reads `OUTBOX_RETENTION_DAYS`, groups uses the default). Pending and
-  dead-lettered rows are kept. No cleanup exists for `processed_events` or `idempotency_keys`; both grow without bound.
+  dead-lettered rows are kept. `groups.idempotency_keys` rows are deleted after 48 h (hourly job). No cleanup exists for
+  `processed_events`; it grows without bound.
 - `docker-compose.yml` stores Postgres data in the `pgdata` volume. It has no backup configuration.
 - No backup, WAL-archiving or PITR configuration exists in the repo. The only guidance is in
   `docs/research/03-architecture-and-security.md`: managed Postgres in an Indian region with continuous WAL archiving and

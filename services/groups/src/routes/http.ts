@@ -1,6 +1,8 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { Uuid } from '@ft/contracts';
+import { UnauthenticatedError } from '@ft/platform';
+import type { ErasedUserRepository } from '../repositories/types';
 import type { Actor } from '../services';
 import { parseIdempotencyKey, type IdempotencyService } from '../services/idempotency';
 
@@ -11,18 +13,35 @@ export function actorOf(req: FastifyRequest): Actor | undefined {
   return req.user ? { userId: req.user.sub, name: req.user.name, role: req.user.role } : undefined;
 }
 
+/**
+ * preHandler, registered after requireAuth/optionalAuth: a token whose subject was erased is
+ * refused with 401, even on public routes (F8c). One primary-key lookup per authenticated request.
+ */
+export function refuseErasedActors(erased: ErasedUserRepository) {
+  return async (req: FastifyRequest): Promise<void> => {
+    if (req.user && (await erased.isErased(req.user.sub))) {
+      throw new UnauthenticatedError('This account has been deleted');
+    }
+  };
+}
+
 export function requireActor(req: FastifyRequest): Actor {
   const a = actorOf(req);
   if (!a) throw new Error('requireAuth must run before this handler');
   return a;
 }
 
-/** Runs a mutating handler under the Idempotency-Key protocol and writes the reply. */
+/**
+ * Runs a mutating handler under the Idempotency-Key protocol and writes the reply. The request
+ * hash covers `input`, the parsed and validated body (defaults applied, unknown keys dropped,
+ * strings normalised), so two bodies that mean the same thing are the same request.
+ */
 export async function idempotent(
   idem: IdempotencyService,
   req: FastifyRequest,
   reply: FastifyReply,
   statusCode: number,
+  input: unknown,
   run: () => Promise<unknown>,
 ): Promise<FastifyReply> {
   const key = parseIdempotencyKey(req.headers['idempotency-key']);
@@ -31,7 +50,7 @@ export async function idempotent(
     requireActor(req).userId,
     key,
     route,
-    req.body ?? null,
+    input ?? null,
     async () => ({
       statusCode,
       // Store exactly what the client receives (dates already ISO strings).

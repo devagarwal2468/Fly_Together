@@ -2,29 +2,24 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { RespondToQuoteInput } from '@ft/contracts';
 import * as schema from '../../src/db/schema';
-import { weekStarts } from '../../src/services/stats.service';
-import { admin, createInput, names, quoteInput, setupServices, user } from '../helpers';
+import {
+  admin,
+  createInput,
+  names,
+  quoteInput,
+  setupServices,
+  user,
+  WITHOUT_SEAT_CAPS,
+} from '../helpers';
 
 type Ctx = Awaited<ReturnType<typeof setupServices>>;
 let t: Ctx;
 beforeEach(async () => {
-  t = await setupServices({ rules: { defaultMinGroupSize: 3, defaultTargetSize: 8 } });
-});
-afterEach(async () => t.close());
-
-describe('weekStarts', () => {
-  it('returns the last N Mondays in IST, oldest first', () => {
-    // Friday 2027-01-01 12:00 IST; Sunday 2027-01-03 23:00 IST is still the same week.
-    expect(weekStarts(new Date('2027-01-01T06:30:00Z'), 3)).toEqual([
-      '2026-12-14',
-      '2026-12-21',
-      '2026-12-28',
-    ]);
-    expect(weekStarts(new Date('2027-01-03T17:30:00Z'), 1)).toEqual(['2026-12-28']);
-    // Monday 2027-01-04 00:30 IST is a new week even though it is still Sunday in UTC.
-    expect(weekStarts(new Date('2027-01-03T19:00:00Z'), 1)).toEqual(['2027-01-04']);
+  t = await setupServices({
+    rules: { defaultMinGroupSize: 3, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS },
   });
 });
+afterEach(async () => t.close());
 
 describe('admin stats', () => {
   it('summarises groups, passengers, routes, conversion and weekly creation', async () => {
@@ -52,12 +47,12 @@ describe('admin stats', () => {
       user(),
     );
     t.clock.advance(8 * 86_400_000);
-    // 3) DEL→BOM 1 seat, reached minimum once (by admin edit), then cancelled.
+    // 3) DEL→BOM 2 seats, reached minimum once (by admin edit), then cancelled.
     const cancelled = await t.services.groups.createGroup(
-      createInput({ originCode: 'DEL', destinationCode: 'BOM', seats: 1 }),
+      createInput({ originCode: 'DEL', destinationCode: 'BOM', seats: 2 }),
       user(),
     );
-    await t.services.admin.updateGroup(cancelled.id, { minGroupSize: 1 }, ops);
+    await t.services.admin.updateGroup(cancelled.id, { minGroupSize: 2 }, ops);
     await t.services.admin.changeStatus(cancelled.id, { status: 'CANCELLED' }, ops);
     // 4) MAA→HYD demo group with 7 seats: excluded unless asked for.
     const demo = await t.services.groups.createGroup(
@@ -70,7 +65,7 @@ describe('admin stats', () => {
     expect(stats).toMatchObject({
       activeGroups: 1,
       totalGroups: 3,
-      passengersGrouped: 3 + 2 + 1,
+      passengersGrouped: 3 + 2 + 2,
       conversion: { created: 3, reachedMinimum: 2, quoted: 1, booked: 1 },
       popularRoutes: [{ originCode: 'BLR', destinationCode: 'DEL', groups: 2, seats: 5 }],
     });

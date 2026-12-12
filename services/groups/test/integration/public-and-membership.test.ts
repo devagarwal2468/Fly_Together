@@ -1,3 +1,4 @@
+import { WITHOUT_SEAT_CAPS } from '../helpers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/db/schema';
@@ -5,7 +6,7 @@ import { createBody, startHarness, type Harness } from './harness';
 
 let h: Harness;
 beforeEach(async () => {
-  h = await startHarness({ defaultMinGroupSize: 4, defaultTargetSize: 8 });
+  h = await startHarness({ defaultMinGroupSize: 4, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS });
 });
 afterEach(async () => h.close());
 

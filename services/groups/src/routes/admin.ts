@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { z } from 'zod';
 import {
   AdminBookingsQuery,
@@ -10,7 +10,8 @@ import {
 } from '@ft/contracts';
 import { requireAuth, requirePermission, type TokenVerifier } from '@ft/platform';
 import type { Services } from '../services';
-import { IdParams, requireActor } from './http';
+import type { IdempotencyService } from '../services/idempotency';
+import { idempotent, IdParams, requireActor } from './http';
 
 const StatsQuery = z.object({
   includeDemo: z
@@ -19,9 +20,15 @@ const StatsQuery = z.object({
     .transform((v) => v === 'true'),
 });
 
-export function adminRoutes(services: Services, verifier: TokenVerifier) {
+export function adminRoutes(
+  services: Services,
+  verifier: TokenVerifier,
+  idem: IdempotencyService,
+  refuseErased: preHandlerAsyncHookHandler,
+) {
   return async (app: FastifyInstance) => {
     app.addHook('preHandler', requireAuth(verifier));
+    app.addHook('preHandler', refuseErased);
     const can = (action: Parameters<typeof requirePermission>[0]) => ({
       preHandler: requirePermission(action),
     });
@@ -42,12 +49,10 @@ export function adminRoutes(services: Services, verifier: TokenVerifier) {
 
     app.post('/admin/groups/:id/quotes', can('quote:create'), async (req, reply) => {
       const { id } = IdParams.parse(req.params);
-      const quote = await services.quotes.addQuote(
-        id,
-        CreateQuoteInput.parse(req.body),
-        requireActor(req),
+      const input = CreateQuoteInput.parse(req.body);
+      return idempotent(idem, req, reply, 201, input, () =>
+        services.quotes.addQuote(id, input, requireActor(req)),
       );
-      return reply.code(201).send(quote);
     });
 
     app.get('/admin/groups/:id/passengers', can('passengers:view'), async (req) => {

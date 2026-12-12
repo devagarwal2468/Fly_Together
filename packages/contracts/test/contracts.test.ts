@@ -103,10 +103,14 @@ describe('CreateGroupInput', () => {
 });
 
 describe('SearchGroupsQuery', () => {
-  it('coerces query-string values and defaults tolerance to 0', () => {
+  it('coerces query-string values and leaves an omitted tolerance undefined (server default applies)', () => {
     const q = SearchGroupsQuery.parse({ from: 'BLR', to: 'DEL', date: '2027-10-27', seats: '2' });
     expect(q.seats).toBe(2);
-    expect(q.toleranceDays).toBe(0);
+    expect(q.toleranceDays).toBeUndefined();
+    expect(
+      SearchGroupsQuery.parse({ from: 'BLR', to: 'DEL', date: '2027-10-27', toleranceDays: '0' })
+        .toleranceDays,
+    ).toBe(0);
   });
   it('caps tolerance at 3 days', () => {
     expect(

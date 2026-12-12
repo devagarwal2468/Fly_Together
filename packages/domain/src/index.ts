@@ -5,3 +5,4 @@ export * from './cities';
 export * from './matching';
 export * from './eligibility';
 export * from './permissions';
+export * from './seat-limits';

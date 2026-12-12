@@ -9,6 +9,12 @@ import { createDrizzleUnitOfWork } from '../src/repositories/unit-of-work';
 import { createServices, type Actor } from '../src/services';
 import { SimulatedCommitmentProvider } from '../src/services/payment';
 
+/**
+ * Turns off the per-member seat caps (F6) for suites whose small test groups need one member to
+ * hold many seats. The caps themselves are tested with production defaults in seat-limits.test.ts.
+ */
+export const WITHOUT_SEAT_CAPS = { maxSeatsPerMember: 9, maxMemberShareBps: 10_000 } as const;
+
 /** 2027-01-01 12:00 IST. */
 export const NOW = new Date('2027-01-01T06:30:00Z');
 
