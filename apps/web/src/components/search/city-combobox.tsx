@@ -28,7 +28,7 @@ const titleCase = (s: string) => s.replace(/\b\p{L}/gu, (ch) => ch.toUpperCase()
  * ↓/↑ move the active option, Enter selects, Esc closes and restores the previous value,
  * Alt+↓ opens. The selected IATA code is submitted through a hidden input named `name`.
  * The listbox is a manual native popover: in the top layer it is never clipped by a card or
- * dialog, and it is placed under the field (or above it when there is more room there).
+ * dialog. It opens under the field and flips above only when there is no room for ~3 rows.
  */
 export function CityCombobox({
   label,
@@ -71,7 +71,8 @@ export function CityCombobox({
     if (!open || !list || !root) return;
     // Browsers without the Popover API still get a fixed-position list from place().
     if (typeof list.showPopover === 'function') list.showPopover();
-    const opts = { side: 'bottom', align: 'start', offset: 8, matchWidth: true } as const;
+    // Like the old in-flow list it opens below the field; it flips only when fewer than ~3 rows fit.
+    const opts = { side: 'bottom', align: 'start', offset: 8, matchWidth: true, minHeight: 180 } as const;
     place(root, list, opts);
     return autoPlace(root, list, opts);
   }, [open]);

@@ -81,4 +81,14 @@ describe('computePlacement', () => {
     });
     expect(p.arrowX).toBe(60 - p.left);
   });
+
+  it('with minHeight, stays on the preferred side while that much room is left, capping the height', () => {
+    const anchor = rect(20, 600, 200, 54); // bottom 654: 226px below, 580px above
+    const box = { width: 288, height: 320 };
+    expect(computePlacement(anchor, box, { width: 1440, height: 900 }, { side: 'bottom', offset: 8, padding: 12 }).side).toBe('top');
+    const p = computePlacement(anchor, box, { width: 1440, height: 900 }, { side: 'bottom', offset: 8, padding: 12, minHeight: 200 });
+    expect(p).toMatchObject({ side: 'bottom', top: 662, available: 226 });
+    const tight = computePlacement(rect(20, 700, 200, 54), box, { width: 1440, height: 900 }, { side: 'bottom', offset: 8, padding: 12, minHeight: 200 });
+    expect(tight.side).toBe('top');
+  });
 });

@@ -16,6 +16,11 @@ export interface PlaceOptions {
   padding?: number;
   /** Give the box the anchor's width (listboxes under an input). */
   matchWidth?: boolean;
+  /**
+   * Stay on the preferred side (capping the height) while at least this much room is left there.
+   * Without it the box flips whenever it does not fit whole.
+   */
+  minHeight?: number;
 }
 
 interface Box {
@@ -44,9 +49,10 @@ export function computePlacement(anchor: Rect, box: Box, viewport: Box, opts: Pl
   const { side = 'bottom', align = 'start', offset = 8, padding = 12 } = opts;
   const above = anchor.top - offset - padding;
   const below = viewport.height - anchor.bottom - offset - padding;
+  const needed = Math.min(box.height, opts.minHeight ?? box.height);
   let chosen = side;
-  if (side === 'bottom' && box.height > below && above > below) chosen = 'top';
-  if (side === 'top' && box.height > above && below > above) chosen = 'bottom';
+  if (side === 'bottom' && below < needed && above > below) chosen = 'top';
+  if (side === 'top' && above < needed && below > above) chosen = 'bottom';
   const available = Math.max(0, chosen === 'bottom' ? below : above);
   const height = Math.min(box.height, available);
   const top = chosen === 'bottom' ? anchor.bottom + offset : anchor.top - offset - height;
