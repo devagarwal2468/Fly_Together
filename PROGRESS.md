@@ -43,9 +43,10 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 | Visual design vs the same sites (first screen, desktop + phone) | `docs/research/05-visual-design-comparison.md`: 0 text below WCAG contrast (theirs 14–20; Google 0); body 16 px; no install/login walls; weak spots: search not first on phones, 12 px min text vs Google 14 px |
 | Paired speed run (phone, Slow 4G, 4× CPU, quieter machine)      | TBT 68–106 ms (theirs 0.7–2.5 s), LCP 0.86–1.14 s from localhost (favours us); `docs/research/04-measured-benchmark.md`                                                                                         |
 
-Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists but has never run), real iOS 16
-Safari and real Android phones, Docker images, field timings from a deployed host. Once Docker works:
-`npm run verify:postgres` runs the whole integration suite on real PostgreSQL 16.
+Real PostgreSQL: the CI job "Integration tests on real PostgreSQL" (whole integration suite, lock races included)
+passed on GitHub on 2026-12-12 (run 48983969198); locally there is no Docker, so `npm run verify:postgres` still
+needs Docker access. Not covered yet: real iOS 16 Safari and real Android phones, Docker images, field timings from
+a deployed host.
 
 ## 3. Bugs found and fixed today (all with a regression test)
 
@@ -62,17 +63,18 @@ Safari and real Android phones, Docker images, field timings from a deployed hos
 
 ## 4. Deployment readiness
 
-| Item                                                 | State                                                                   |
-| ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| Dockerfiles (node:24-alpine, non-root, healthchecks) | Written, **never built** (user is not in the `docker` group)            |
-| `docker-compose.yml` (Postgres, per-service roles)   | Written, **never run**                                                  |
-| GitHub Actions (CI, CodeQL, dev/staging/prod deploy) | Written and SHA-pinned, **never run** (no remote)                       |
-| Secrets                                              | None committed; `.env.example` has placeholders that production refuses |
-| Production checklist                                 | `docs/DEPLOYMENT_GUIDE.md`                                              |
+| Item                                                 | State                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| Dockerfiles (node:24-alpine, non-root, healthchecks) | Written, **never built** (user is not in the `docker` group)             |
+| `docker-compose.yml` (Postgres, per-service roles)   | Written, **never run**                                                   |
+| GitHub Actions (CI, CodeQL, dev/staging/prod deploy) | CI (5 jobs) and CodeQL **pass** on `main` (2026-12-12); deploy never run |
+| Secrets                                              | None committed; `.env.example` has placeholders that production refuses  |
+| Production checklist                                 | `docs/DEPLOYMENT_GUIDE.md`                                               |
 
 ### What the owner needs to provide
 
-1. A GitHub repository URL and `gh auth login` (or an SSH key) to push `main` and `develop`.
+1. Done 2026-12-12: pushed to `github.com/devagarwal2468/Fly_Together` (public). Dependabot opened 9 update PRs;
+   the Node 24 → 25 ones are not LTS and should be closed; review the others after their CI passes.
 2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in. Then
    run `npm run verify:postgres` (integration suite on real PostgreSQL) and `docker compose up --build`.
 3. For any public deployment: a host, a managed Postgres in an Indian region, real secrets in a secret manager, and
