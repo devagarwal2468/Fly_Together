@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 && npm run lint -w @ft/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
@@ -24,10 +24,12 @@
     "build": "npm run build --workspaces --if-present",
     "dev": "node scripts/dev.mjs",
     "seed": "node scripts/seed.mjs",
-    "test:perf": "k6 run tests/performance/search-load.js"
+    "test:perf": "k6 run tests/performance/search-load.js",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "1.64",
     "@types/node": "^20.19.43",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.39.5",

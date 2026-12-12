@@ -13,7 +13,7 @@ export default tseslint.config(
       '**/drizzle/**',
       'playwright-report/**',
       'test-results/**',
-      'apps/web/next-env.d.ts',
+      'apps/web/**',
     ],
   },
   js.configs.recommended,
