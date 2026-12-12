@@ -34,6 +34,8 @@ jobs:
       - run: npm run build
   deploy:
     needs: verify
+    # Opt-in, like development and staging: repository variable DEPLOY_ENABLED=true.
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     uses: ./.github/workflows/_deploy.yml
     with:
       environment: production

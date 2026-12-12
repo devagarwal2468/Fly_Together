@@ -116,19 +116,24 @@ Compose starts one Postgres 16 server with a database per service (`infra/postgr
 
 ## 4. CI/CD (GitHub Actions)
 
-- `ci.yml` — every push/PR: Node 20 + 24 matrix (typecheck, lint, format, unit, integration, build), the
-  integration suite again on a Postgres 16 service container, Playwright E2E, `npm audit --omit=dev`.
+- `ci.yml` — every push/PR: Node 20 + 24 + 26 matrix (typecheck, lint, format, unit, integration, build), the
+  integration suite again on a Postgres 16 service container, Playwright E2E, `npm audit --omit=dev`, and a
+  build of all five Docker images (not pushed).
 - `codeql.yml` — security-extended analysis on push/PR and weekly.
+- Deploys are **off until you turn them on**: set the repository variable `DEPLOY_ENABLED` to `true`
+  (Settings → Secrets and variables → Actions → Variables) once a hosting target exists. Until then nothing is pushed
+  to GHCR; new GHCR packages are private by default and count against the account's package storage.
 - `deploy-development.yml` (branch `develop`) and `deploy-staging.yml` (branch `main`) run **only after CI
   succeeded** for that commit (`workflow_run` + success condition), build all images and push them to GHCR tagged
-  with the commit SHA and the environment name.
-- `deploy-production.yml` runs on a version tag `vX.Y.Z`, re-runs the full quality gate on that commit, then
-  deploys through the `production` GitHub environment — configure **required reviewers** on it.
+  with the commit SHA and the environment name. Image paths are lower-cased (`ghcr.io/devagarwal2468/fly_together/…`)
+  because registry paths must be lowercase.
+- `deploy-production.yml` runs on a version tag `vX.Y.Z`, re-runs the full quality gate on that commit, then (with
+  `DEPLOY_ENABLED`) deploys through the `production` GitHub environment — configure **required reviewers** on it.
 - The final "roll out" step is a placeholder until a hosting target is chosen (see §6).
 
-### First-time GitHub setup (not done yet)
+### First-time GitHub setup
 
-1. Create the repository and push: `git remote add origin <url> && git push -u origin main develop`.
+1. Done 2026-12-12: repository `devagarwal2468/Fly_Together` created and `main`, `develop` pushed.
 2. Settings → Environments: create `development`, `staging`, `production`; add required reviewers to production.
 3. Settings → Branches: protect `main` and `develop` (PR required, CI status checks required).
 4. Enable Dependabot alerts and CodeQL (workflows are already in the repo).
