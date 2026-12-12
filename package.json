@@ -22,7 +22,8 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
