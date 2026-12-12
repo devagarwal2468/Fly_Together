@@ -24,6 +24,7 @@ async function main(): Promise<void> {
     serviceName: config.SERVICE_NAME,
     ...(config.DATABASE_URL ? { databaseUrl: config.DATABASE_URL } : {}),
     pgliteDir: config.PGLITE_DIR,
+    logger,
   });
   // src/main.ts and dist/main.js both sit one level below the service root.
   await database.migrate(fileURLToPath(new URL('../drizzle', import.meta.url)));

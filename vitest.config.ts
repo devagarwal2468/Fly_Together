@@ -5,6 +5,11 @@ const webSrc = fileURLToPath(new URL('./apps/web/src', import.meta.url));
 
 export default defineConfig({
   test: {
+    // On GitHub Actions, our own annotations reporter replaces the built-in one, which drops
+    // errors whose stack has no frame in our code (database driver errors, for example).
+    ...(process.env.GITHUB_ACTIONS === 'true'
+      ? { reporters: ['default', './tests/reporters/github-annotations.ts'] }
+      : {}),
     projects: [
       {
         // `@/` is the web app's source alias (apps/web/tsconfig.json). Web component tests opt into
@@ -16,6 +21,7 @@ export default defineConfig({
             'packages/*/test/*.test.ts',
             'services/*/test/unit/**/*.test.ts',
             'apps/web/test/unit/**/*.test.{ts,tsx}',
+            'tests/reporters/**/*.test.ts',
           ],
           environment: 'node',
         },

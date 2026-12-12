@@ -82,6 +82,12 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- A PostgreSQL connection lost while idle in the pool (database restart or failover, network drop, an administrator
+  ending sessions) raised an `'error'` event with no listener, which ends a Node process: any service could exit on
+  a database blip. The pool now logs it and reconnects on the next query (`survivePoolErrors`); a test on the real
+  PostgreSQL CI job kills a pooled connection with `pg_terminate_backend` and checks the next query works.
+- CI annotations now include every failed test, failed file and unhandled error. Vitest's own GitHub reporter skips
+  errors with no stack frame in our code, so a flaky failure in the real-PostgreSQL job showed only "exit code 1".
 - Deploy workflows failed on every successful CI run since the first push: the image path used the repository name
   as is (`Fly_Together`) and registry paths must be lowercase. Paths are now lower-cased. Deploys are now opt-in
   (repository variable `DEPLOY_ENABLED=true`) because no hosting target exists yet, and CI builds all five Docker
