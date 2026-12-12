@@ -6,6 +6,24 @@ import { Email, Password } from '@ft/contracts';
 /** Development-only default so `npm run dev` works without setup. Refused in production. */
 export const DEV_EVENT_SIGNING_SECRET = 'dev-only-event-signing-secret-do-not-use-in-prod';
 
+/**
+ * Values published in the repository (`.env.example`, current and earlier versions). Anyone can
+ * read them, so production refuses them, as well as anything starting with "change-me".
+ */
+export const PUBLIC_PLACEHOLDERS: ReadonlySet<string> = new Set([
+  DEV_EVENT_SIGNING_SECRET,
+  'change-me-to-a-long-random-string-of-48-chars',
+  'change-me-admin-password',
+  'change-me-before-first-start',
+]);
+
+function isPublicPlaceholder(value: string | undefined): boolean {
+  return (
+    value !== undefined &&
+    (PUBLIC_PLACEHOLDERS.has(value) || value.trim().toLowerCase().startsWith('change-me'))
+  );
+}
+
 function isEd25519Pkcs8(pem: string): boolean {
   try {
     if (!pem.includes('BEGIN PRIVATE KEY')) return false;
@@ -32,6 +50,8 @@ export const identityConfigSchema = baseConfigSchema
     ADMIN_PASSWORD: Password.optional(),
     /** Version of the terms/privacy notice recorded with each consent. */
     POLICY_VERSION: z.string().min(1).max(40).default('2026-12-12'),
+    /** Published outbox events are deleted after this many days (their payloads hold names). */
+    OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
     /** Trust X-Forwarded-For (only when behind the gateway/load balancer). */
     TRUST_PROXY: z
       .enum(['true', 'false'])
@@ -54,11 +74,19 @@ export const identityConfigSchema = baseConfigSchema
           message: 'required in production',
         });
       }
-      if (c.EVENT_SIGNING_SECRET === DEV_EVENT_SIGNING_SECRET) {
+      if (isPublicPlaceholder(c.EVENT_SIGNING_SECRET)) {
         ctx.addIssue({
           code: 'custom',
           path: ['EVENT_SIGNING_SECRET'],
-          message: 'required in production (the development default is not allowed)',
+          message:
+            'required in production (the development default and the .env.example value are not allowed)',
+        });
+      }
+      if (isPublicPlaceholder(c.ADMIN_PASSWORD)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_PASSWORD'],
+          message: 'the .env.example placeholder is not allowed in production',
         });
       }
     }

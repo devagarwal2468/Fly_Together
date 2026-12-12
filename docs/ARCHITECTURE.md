@@ -84,16 +84,27 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
   only identity can mint tokens. Refresh tokens are opaque random strings stored **hashed**, rotated on every use,
   with reuse detection that revokes the whole token family.
 - **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), min 15 / max 128 chars (NIST SP 800-63B-4, no composition rules), common-password blocklist,
-  dummy hash on unknown email to equalise timing, temporary lockout after repeated failures.
+  dummy hash on unknown email to equalise timing. Sign-in throttling counts failures per HMAC(email, client IP)
+  (5 / 15 min) and per HMAC(email) (50 / 15 min) in `login_throttle`, reserving each attempt atomically before
+  argon2 runs; unknown emails are throttled identically and every refusal is `429 TOO_MANY_ATTEMPTS`, so neither the
+  status nor the timing reveals whether an account exists.
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can
   only read/modify their own memberships, bookings and notifications.
-- **Service-to-service:** `/internal/*` routes require the HMAC signature and are blocked at the gateway.
+- **Service-to-service:** `/internal/*` routes require the HMAC signature and are blocked at the gateway. Consumers
+  also check the event's `source` against an allow-list per event type (`DEFAULT_EVENT_SOURCES` in `@ft/contracts`:
+  `user.*` from identity, `group.*` from groups; `registerEventConsumer` applies it unless given its own
+  `allowedSources`) and answer `403 FORBIDDEN` without processing otherwise. This is defence in depth only: every
+  service holds the same `EVENT_SIGNING_SECRET`, so a compromised service can still sign an event and claim another
+  source. **Follow-up:** per-producer keys (consumers hold a source → key map, or Ed25519 signatures so consumers
+  hold only public keys), with the destination bound into the signed string.
 - **Browser:** tokens live in `HttpOnly; Secure; SameSite=Lax` cookies set by the Next.js BFF; mutations go through
   server actions/route handlers with origin checks. Security headers via helmet / Next config.
 - **Privacy (DPDP Act 2023 minded):** co-travellers see only a seat count, plus first name + initial for members
   who opted in (`shareNameWithGroup`, default off). Contact numbers are visible to admins only. Logs redact tokens,
-  passwords and phone numbers.
+  passwords and phone numbers. Errors are logged through `serializeError` (`@ft/platform`), which keeps only name,
+  message, code, constraint and stack, and strips SQL text and bound `params:` values (drizzle puts them in the
+  message), so a failed insert cannot write an email, phone or password hash to the logs.
 - **No payment data stored.** Simulated commitments only.
 
 ## 5. Data and money conventions

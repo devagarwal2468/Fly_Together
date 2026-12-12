@@ -33,7 +33,9 @@ const input = (over: Partial<RegisterInput>): RegisterInput => ({
 });
 
 beforeEach(async () => {
-  await db.execute(sql`truncate users, refresh_tokens, consents, outbox_events cascade`);
+  await db.execute(
+    sql`truncate users, refresh_tokens, consents, outbox_events, login_throttle cascade`,
+  );
   clock = fakeClock();
   const store = createDrizzleStore(db, clock);
   auth = await createAuthService({
@@ -146,7 +148,7 @@ describe('erasure', () => {
     for (let i = 0; i < 4; i++) await appError(account.erase(asha.user.id, 'wrong wrong wrong'));
     const e = await appError(account.erase(asha.user.id, 'wrong wrong wrong'));
     expect(e.statusCode).toBe(429);
-    expect(e.reason).toBe('ACCOUNT_LOCKED');
+    expect(e.reason).toBe('TOO_MANY_ATTEMPTS');
   });
 
   it('anonymises the user, revokes tokens, withdraws consents and emits user.erased', async () => {
@@ -179,6 +181,27 @@ describe('erasure', () => {
     const events = await db.select().from(outboxEvents).where(eq(outboxEvents.type, 'user.erased'));
     expect(events).toHaveLength(1);
     expect(events[0]!.payload).toEqual({ userId: asha.user.id, recipientUserIds: [] });
+  });
+
+  // F8a: user.registered carries the name; it must not survive erasure in the outbox, published
+  // or not. Other users' events are left alone.
+  it("scrubs the user's name from their outbox events, published or pending", async () => {
+    await db
+      .update(outboxEvents)
+      .set({ publishedAt: clock() })
+      .where(sql`${outboxEvents.payload}->>'userId' = ${asha.user.id}`);
+    await account.erase(asha.user.id, PASSWORD);
+    const rows = await db.select().from(outboxEvents);
+    const ashaRows = rows.filter((r) => (r.payload as { userId: string }).userId === asha.user.id);
+    expect(ashaRows.map((r) => r.type).sort()).toEqual(['user.erased', 'user.registered']);
+    expect(JSON.stringify(ashaRows)).not.toContain('Asha');
+    expect(ashaRows.find((r) => r.type === 'user.registered')!.payload).toEqual({
+      userId: asha.user.id,
+      name: 'Deleted user',
+      recipientUserIds: [asha.user.id],
+    });
+    const raviRow = rows.find((r) => (r.payload as { userId: string }).userId === ravi.user.id);
+    expect(raviRow!.payload).toMatchObject({ name: 'Ravi Kumar' });
   });
 
   it('frees the email, blocks old credentials, and leaves other users untouched', async () => {

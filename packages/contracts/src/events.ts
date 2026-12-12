@@ -72,3 +72,19 @@ export const DomainEvent = z.discriminatedUnion('type', [
 export type DomainEvent = z.infer<typeof DomainEvent>;
 export type EventOf<T extends EventType> = Extract<DomainEvent, { type: T }>;
 export type PayloadOf<T extends EventType> = z.infer<(typeof EventPayloads)[T]>;
+
+/**
+ * Which `source` may produce each event type. Consumers refuse an event whose source is not
+ * listed (defence in depth: today every service shares one HMAC secret, so the signature alone
+ * does not prove which service sent an event).
+ */
+export const DEFAULT_EVENT_SOURCES: Readonly<Record<EventType, readonly string[]>> = {
+  'user.registered': ['identity'],
+  'user.erased': ['identity'],
+  'group.created': ['groups'],
+  'group.member_joined': ['groups'],
+  'group.member_left': ['groups'],
+  'group.status_changed': ['groups'],
+  'group.quote_added': ['groups'],
+  'group.quote_responded': ['groups'],
+};

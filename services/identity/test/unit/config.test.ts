@@ -1,7 +1,17 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '@ft/platform';
 import { DEV_EVENT_SIGNING_SECRET, loadIdentityConfig } from '../../src/config';
+import { checkPasswordPolicy } from '../../src/services/password-policy';
+
+/** The committed .env.example, parsed (KEY=value lines). */
+const envExample = Object.fromEntries(
+  readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8')
+    .split('\n')
+    .filter((l) => /^[A-Z_]+=/.test(l))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]),
+) as Record<string, string>;
 
 const pem = generateKeyPairSync('ed25519')
   .privateKey.export({ type: 'pkcs8', format: 'pem' })
@@ -25,6 +35,14 @@ describe('identity config', () => {
     expect(c.EVENT_SIGNING_SECRET).toBe(DEV_EVENT_SIGNING_SECRET);
     expect(c.JWT_PRIVATE_KEY).toBeUndefined();
     expect(c.ADMIN_EMAIL).toBeUndefined();
+    expect(c.OUTBOX_RETENTION_DAYS).toBe(7);
+  });
+
+  it('parses OUTBOX_RETENTION_DAYS and refuses nonsense', () => {
+    expect(loadIdentityConfig({ OUTBOX_RETENTION_DAYS: '30' }).OUTBOX_RETENTION_DAYS).toBe(30);
+    expect(() => loadIdentityConfig({ OUTBOX_RETENTION_DAYS: '0' })).toThrow(
+      /OUTBOX_RETENTION_DAYS/,
+    );
   });
 
   it('parses subscribers as csv and coerces numbers', () => {
@@ -99,5 +117,44 @@ describe('identity config', () => {
     expect(d.POLICY_VERSION).toBe('2027-01-01');
     expect(d.TRUST_PROXY).toBe(true);
     expect(() => loadIdentityConfig({ TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY/);
+  });
+
+  // F9b: `cp .env.example .env && docker compose up` runs with NODE_ENV=production; the public
+  // example values must not be accepted there.
+  describe('placeholders from .env.example', () => {
+    it('refuses the example EVENT_SIGNING_SECRET in production', () => {
+      expect(envExample.EVENT_SIGNING_SECRET).toBeTruthy();
+      expect(() =>
+        loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: envExample.EVENT_SIGNING_SECRET }),
+      ).toThrow(/EVENT_SIGNING_SECRET/);
+    });
+
+    it.each([
+      ['the current example', () => envExample.ADMIN_PASSWORD!],
+      ['the previous example', () => 'change-me-admin-password'],
+    ])('refuses %s ADMIN_PASSWORD in production', (_label, password) => {
+      expect(() =>
+        loadIdentityConfig({
+          ...prodBase,
+          ADMIN_EMAIL: envExample.ADMIN_EMAIL,
+          ADMIN_PASSWORD: password(),
+        }),
+      ).toThrow(/ADMIN_PASSWORD/);
+    });
+
+    it('still accepts them outside production (local development)', () => {
+      const c = loadIdentityConfig({
+        EVENT_SIGNING_SECRET: envExample.EVENT_SIGNING_SECRET,
+        ADMIN_EMAIL: envExample.ADMIN_EMAIL,
+        ADMIN_PASSWORD: envExample.ADMIN_PASSWORD,
+      });
+      expect(c.ADMIN_EMAIL).toBe(envExample.ADMIN_EMAIL);
+    });
+
+    it('ships an admin pair that passes the password policy, so a dev boot does not fail', () => {
+      expect(
+        checkPasswordPolicy(envExample.ADMIN_PASSWORD!, { email: envExample.ADMIN_EMAIL! }),
+      ).toEqual([]);
+    });
   });
 });

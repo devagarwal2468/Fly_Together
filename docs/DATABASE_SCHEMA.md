@@ -12,11 +12,11 @@ Where the code is ambiguous or inconsistent, this document says so in a **Note**
 
 ### 1.1 Database per service
 
-| Service       | Database        | Tables                                                                                                                                                  | Migrations                                                                   |
-| ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| identity      | `identity`      | `users`, `refresh_tokens`, `consents`, `outbox_events`                                                                                                  | `0000_init`, `0001_consents_append_only` (hand-written trigger)              |
-| groups        | `groups`        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events`, `processed_events` | `0000_init`, `0001_quote_terms_and_passenger_names`, `0002_processed_events` |
-| notifications | `notifications` | `notifications`, `processed_events`                                                                                                                     | `0000_init`                                                                  |
+| Service       | Database        | Tables                                                                                                                                                  | Migrations                                                                             |
+| ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| identity      | `identity`      | `users`, `refresh_tokens`, `consents`, `login_throttle`, `outbox_events`                                                                                | `0000_init`, `0001_consents_append_only` (hand-written trigger), `0002_login_throttle` |
+| groups        | `groups`        | `travel_groups`, `group_members`, `airline_quotes`, `booking_requests`, `group_status_history`, `idempotency_keys`, `outbox_events`, `processed_events` | `0000_init`, `0001_quote_terms_and_passenger_names`, `0002_processed_events`           |
+| notifications | `notifications` | `notifications`, `processed_events`                                                                                                                     | `0000_init`                                                                            |
 
 - Each service connects only to its own database (`DATABASE_URL`). `docker-compose.yml` runs one Postgres 16 server, and
   `infra/postgres/init-databases.sh` creates the three databases on first start.
@@ -59,8 +59,8 @@ Where the code is ambiguous or inconsistent, this document says so in a **Note**
 | `home_city_code`     | varchar(3)                         | yes  |                     | IATA code, validated in code only                                                   |
 | `password_hash`      | text                               | no   |                     | argon2 PHC string; `'!erased'` after erasure                                        |
 | `role`               | `user_role` enum (`USER`, `ADMIN`) | no   | `'USER'`            |                                                                                     |
-| `failed_login_count` | integer                            | no   | `0`                 | reset to 0 when the lock is applied                                                 |
-| `locked_until`       | timestamptz                        | yes  |                     | login lockout                                                                       |
+| `failed_login_count` | integer                            | no   | `0`                 | **deprecated** (unused since `login_throttle`, F3); drop in a later release         |
+| `locked_until`       | timestamptz                        | yes  |                     | **deprecated**, as above                                                            |
 | `erased_at`          | timestamptz                        | yes  |                     | set on erasure                                                                      |
 | `created_at`         | timestamptz                        | no   | `now()`             |                                                                                     |
 | `updated_at`         | timestamptz                        | no   | `now()`             | maintained by code (no trigger)                                                     |
@@ -113,6 +113,22 @@ changes an already-set `withdrawn_at`, or sets it back to `NULL`. So the only pe
 
 > **Note:** in `docker-compose.yml` identity runs with the default `TRUST_PROXY=false` behind the gateway, so `req.ip` (and
 > therefore `ip_hash`) is the gateway container's address, not the client's.
+
+### 2.3a `login_throttle`
+
+Failed sign-in counters (fixed 15-minute window). Keys are HMAC-SHA256 hex values (key derived with HKDF from
+`EVENT_SIGNING_SECRET`, label `login-throttle`) of the email, and of the email plus client IP, so the table holds no
+email or IP and unknown emails are counted exactly like registered ones.
+
+| Column              | Type        | Null | Default | Notes                                                          |
+| ------------------- | ----------- | ---- | ------- | -------------------------------------------------------------- |
+| `key`               | varchar(64) | no   |         | PK, HMAC hex                                                   |
+| `failed_count`      | integer     | no   |         | attempts in the window, counted before the password is checked |
+| `window_started_at` | timestamptz | no   |         | a new window starts after 15 min or when a lock expired        |
+| `locked_until`      | timestamptz | yes  |         | set when the limit (5 per client, 50 per email) is exceeded    |
+| `updated_at`        | timestamptz | no   |         | rows untouched for a day and not locked are purged hourly      |
+
+Index: `login_throttle_updated_at_idx (updated_at)`.
 
 ### 2.4 `outbox_events` (identity, same definition in groups)
 
@@ -532,17 +548,18 @@ erDiagram
 
 ## 6. Erasure (`DELETE /api/me` → `user.erased`)
 
-| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). `user.erased` written to the outbox.                     |
-| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged. |
-| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                        |
+| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox. |
+| 2    | groups (`services/event-handlers.ts`)                                                           | Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; the code comment says to confirm the retention period with counsel). Seats, memberships and money columns are unchanged.                                                                                             |
+| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Erased users are excluded from the admin user list and stats, cannot log in or refresh, and get 401 on `/me`.
 
 > **Note (gaps found while reading the code):**
 >
-> 1. `identity.outbox_events.payload` keeps the user's **name** from `user.registered`; nothing purges outbox rows.
+> 1. Fixed 2026-12-12 (F8a): identity's outbox kept the user's **name** from `user.registered`; erasure now scrubs it,
+>    and published outbox rows are purged after `OUTBOX_RETENTION_DAYS`.
 > 2. In groups the erased user's memberships stay `ACTIVE` and keep their seats, so later `group.status_changed` and
 >    `group.quote_added` events still list the erased user id in `recipientUserIds`, and notifications creates **new**
 >    inbox rows for that user after the inbox was deleted.
@@ -581,9 +598,9 @@ Erased users are excluded from the admin user list and stats, cannot log in or r
 
 What the repository contains today:
 
-- No retention or cleanup jobs exist for `outbox_events` (published or dead), `processed_events` or `idempotency_keys`;
-  all three grow without bound. (The research document suggests deleting delivered outbox rows after 7 days; that is not
-  implemented.)
+- Published `outbox_events` rows are deleted by the running `OutboxRelay` (hourly) once they were published more than
+  `retentionDays` ago (default 7; identity reads `OUTBOX_RETENTION_DAYS`, groups uses the default). Pending and
+  dead-lettered rows are kept. No cleanup exists for `processed_events` or `idempotency_keys`; both grow without bound.
 - `docker-compose.yml` stores Postgres data in the `pgdata` volume. It has no backup configuration.
 - No backup, WAL-archiving or PITR configuration exists in the repo. The only guidance is in
   `docs/research/03-architecture-and-security.md`: managed Postgres in an Indian region with continuous WAL archiving and

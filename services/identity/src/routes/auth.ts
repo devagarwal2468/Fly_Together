@@ -12,7 +12,10 @@ export function authRoutes(
     return reply.code(201).send(result);
   });
 
-  app.post('/auth/login', async (req) => deps.auth.login(LoginInput.parse(req.body)));
+  // req.ip is the gateway's x-forwarded-for client only when TRUST_PROXY is on.
+  app.post('/auth/login', async (req) =>
+    deps.auth.login(LoginInput.parse(req.body), { clientIp: req.ip }),
+  );
 
   app.post('/auth/refresh', async (req) => {
     const { refreshToken } = RefreshInput.parse(req.body);

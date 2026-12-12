@@ -29,16 +29,6 @@ export interface UserRepository {
   findByEmail(email: string): Promise<UserRow | undefined>;
   findById(id: string): Promise<UserRow | undefined>;
   updateProfile(id: string, patch: ProfilePatch, now: Date): Promise<UserRow | undefined>;
-  /**
-   * Atomically counts a failed login. When the count reaches maxAttempts the account is locked
-   * until lockUntil and the counter restarts. Returns the resulting lock (null when not locked).
-   */
-  recordFailedLogin(
-    id: string,
-    now: Date,
-    opts: { maxAttempts: number; lockUntil: Date },
-  ): Promise<{ lockedUntil: Date | null }>;
-  resetFailedLogins(id: string, now: Date): Promise<void>;
   /** Replaces personal data with placeholders and marks the account erased. */
   anonymise(id: string, now: Date): Promise<void>;
   /** Active (not erased) users, newest first, strictly after the cursor. */
@@ -86,10 +76,51 @@ export interface EventPublisher {
   publish<T extends EventType>(type: T, payload: PayloadOf<T>): Promise<void>;
 }
 
+export interface ThrottleRuleAt {
+  maxAttempts: number;
+  /** Failures older than this start a new window. */
+  windowStart: Date;
+  /** Lock expiry set when maxAttempts is exceeded. */
+  lockUntil: Date;
+}
+
+/** Fixed-window failure counters keyed by an opaque hash (see login-throttle.ts). */
+export interface LoginThrottleRepository {
+  /**
+   * Reserves one password check before it runs, in one atomic upsert, so concurrent requests
+   * cannot all pass a stale check (F1). The attempt counts as a failure up front. Refused while
+   * the key is locked, or when this attempt would exceed maxAttempts (which sets the lock).
+   */
+  reserve(key: string, now: Date, rule: ThrottleRuleAt): Promise<boolean>;
+  /**
+   * After a reserved check failed: locks the key once its counter reached maxAttempts.
+   * Returns true when the key is now locked.
+   */
+  recordFailure(key: string, now: Date, rule: ThrottleRuleAt): Promise<boolean>;
+  isLocked(key: string, now: Date): Promise<boolean>;
+  /**
+   * After a reserved check succeeded: resets the key unless a lock became active meanwhile.
+   * Returns false (and changes nothing) when it is locked.
+   */
+  resetIfUnlocked(key: string, now: Date): Promise<boolean>;
+  /** Deletes rows untouched since `before` that hold no active lock. Returns how many. */
+  purgeStale(before: Date, now: Date): Promise<number>;
+}
+
+export interface OutboxRepository {
+  /**
+   * Replaces personal data (the name) in every outbox event about the user, published or not.
+   * Returns the number of events changed.
+   */
+  scrubUser(userId: string): Promise<number>;
+}
+
 export interface Repositories {
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
   consents: ConsentRepository;
+  loginThrottle: LoginThrottleRepository;
+  outbox: OutboxRepository;
   /** Writes to the transactional outbox; only meaningful inside a transaction. */
   events: EventPublisher;
 }

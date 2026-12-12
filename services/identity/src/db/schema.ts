@@ -30,7 +30,12 @@ export const users = pgTable(
     homeCityCode: varchar('home_city_code', { length: 3 }),
     passwordHash: text('password_hash').notNull(),
     role: userRole('role').notNull().default('USER'),
+    /**
+     * @deprecated Unused since login throttling moved to `login_throttle` (2026-12-12, F3).
+     * Kept for backwards-compatible rollout; drop in a later release.
+     */
     failedLoginCount: integer('failed_login_count').notNull().default(0),
+    /** @deprecated See failedLoginCount. */
     lockedUntil: ts('locked_until'),
     /** Set when the account was anonymised on the user's erasure request. */
     erasedAt: ts('erased_at'),
@@ -88,7 +93,24 @@ export const consents = pgTable(
   (t) => [index('consents_user_idx').on(t.userId, t.grantedAt)],
 );
 
-export const schema = { users, refreshTokens, consents, outboxEvents, userRole };
+/**
+ * Failed sign-in attempts, keyed by an HMAC of the email (and of the email plus client IP), so
+ * unknown emails are throttled exactly like registered ones and no email or IP is stored.
+ * Fixed window: failed_count attempts since window_started_at; locked_until when exceeded.
+ */
+export const loginThrottle = pgTable(
+  'login_throttle',
+  {
+    key: varchar('key', { length: 64 }).primaryKey(),
+    failedCount: integer('failed_count').notNull(),
+    windowStartedAt: ts('window_started_at').notNull(),
+    lockedUntil: ts('locked_until'),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [index('login_throttle_updated_at_idx').on(t.updatedAt)],
+);
+
+export const schema = { users, refreshTokens, consents, loginThrottle, outboxEvents, userRole };
 
 export type UserRow = typeof users.$inferSelect;
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;

@@ -1,9 +1,11 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { enqueueEvent, type Database, type Executor } from '@ft/platform';
-import { consents, refreshTokens, users } from '../db/schema';
+import { consents, loginThrottle, outboxEvents, refreshTokens, users } from '../db/schema';
 import type {
   ConsentRepository,
   IdentityStore,
+  LoginThrottleRepository,
+  OutboxRepository,
   RefreshTokenRepository,
   Repositories,
   UserRepository,
@@ -12,6 +14,8 @@ import type {
 export const EVENT_SOURCE = 'identity';
 /** Placeholder that no argon2 verify can ever match (not a PHC string). */
 export const UNUSABLE_PASSWORD_HASH = '!erased';
+/** Name shown in place of an erased user's name, in the users row and in old events. */
+export const ERASED_NAME = 'Deleted user';
 
 function userRepository(db: Executor): UserRepository {
   return {
@@ -39,31 +43,11 @@ function userRepository(db: Executor): UserRepository {
         .returning();
       return rows[0];
     },
-    async recordFailedLogin(id, now, { maxAttempts, lockUntil }) {
-      // Single statement: concurrent failures cannot both read the same old count.
-      const rows = await db
-        .update(users)
-        .set({
-          failedLoginCount: sql`case when ${users.failedLoginCount} + 1 >= ${maxAttempts} then 0 else ${users.failedLoginCount} + 1 end`,
-          lockedUntil: sql`case when ${users.failedLoginCount} + 1 >= ${maxAttempts} then ${lockUntil.toISOString()}::timestamptz else ${users.lockedUntil} end`,
-          updatedAt: now,
-        })
-        .where(eq(users.id, id))
-        .returning({ lockedUntil: users.lockedUntil });
-      const lockedUntil = rows[0]?.lockedUntil ?? null;
-      return { lockedUntil: lockedUntil && lockedUntil > now ? lockedUntil : null };
-    },
-    async resetFailedLogins(id, now) {
-      await db
-        .update(users)
-        .set({ failedLoginCount: 0, lockedUntil: null, updatedAt: now })
-        .where(eq(users.id, id));
-    },
     async anonymise(id, now) {
       await db
         .update(users)
         .set({
-          name: 'Deleted user',
+          name: ERASED_NAME,
           email: `deleted+${id}@invalid`,
           phone: null,
           homeCityCode: null,
@@ -188,11 +172,99 @@ function consentRepository(db: Executor): ConsentRepository {
   };
 }
 
+const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+
+function loginThrottleRepository(db: Executor): LoginThrottleRepository {
+  const unlocked = (now: Date) =>
+    or(isNull(loginThrottle.lockedUntil), sql`${loginThrottle.lockedUntil} <= ${ts(now)}`);
+  return {
+    async reserve(key, now, { maxAttempts, windowStart, lockUntil }) {
+      // ON CONFLICT updates only unlocked rows (setWhere); a locked row returns nothing. A row
+      // whose window ended or whose lock expired starts a new window at 1.
+      const fresh = sql`(login_throttle.locked_until is not null or login_throttle.window_started_at <= ${ts(windowStart)})`;
+      const rows = await db
+        .insert(loginThrottle)
+        .values({ key, failedCount: 1, windowStartedAt: now, lockedUntil: null, updatedAt: now })
+        .onConflictDoUpdate({
+          target: loginThrottle.key,
+          set: {
+            failedCount: sql`case when ${fresh} then 1 else login_throttle.failed_count + 1 end`,
+            windowStartedAt: sql`case when ${fresh} then ${ts(now)} else login_throttle.window_started_at end`,
+            lockedUntil: sql`case when not ${fresh} and login_throttle.failed_count + 1 > ${maxAttempts} then ${ts(lockUntil)} else null end`,
+            updatedAt: now,
+          },
+          setWhere: sql`login_throttle.locked_until is null or login_throttle.locked_until <= ${ts(now)}`,
+        })
+        .returning({ lockedUntil: loginThrottle.lockedUntil });
+      return rows.length === 1 && rows[0]!.lockedUntil === null;
+    },
+    async recordFailure(key, now, { maxAttempts, lockUntil }) {
+      // Keeps an active lock; never resets the counter (the window does that).
+      const rows = await db
+        .update(loginThrottle)
+        .set({
+          lockedUntil: sql`case when ${loginThrottle.lockedUntil} > ${ts(now)} then ${loginThrottle.lockedUntil} else ${ts(lockUntil)} end`,
+          updatedAt: now,
+        })
+        .where(and(eq(loginThrottle.key, key), sql`${loginThrottle.failedCount} >= ${maxAttempts}`))
+        .returning({ key: loginThrottle.key });
+      return rows.length === 1;
+    },
+    async isLocked(key, now) {
+      const rows = await db
+        .select({ key: loginThrottle.key })
+        .from(loginThrottle)
+        .where(and(eq(loginThrottle.key, key), gt(loginThrottle.lockedUntil, now)))
+        .limit(1);
+      return rows.length === 1;
+    },
+    async resetIfUnlocked(key, now) {
+      const rows = await db
+        .update(loginThrottle)
+        .set({ failedCount: 0, windowStartedAt: now, lockedUntil: null, updatedAt: now })
+        .where(and(eq(loginThrottle.key, key), unlocked(now)))
+        .returning({ key: loginThrottle.key });
+      return rows.length === 1;
+    },
+    async purgeStale(before, now) {
+      const rows = await db
+        .delete(loginThrottle)
+        .where(and(lt(loginThrottle.updatedAt, before), unlocked(now)))
+        .returning({ key: loginThrottle.key });
+      return rows.length;
+    },
+  };
+}
+
+function outboxRepository(db: Executor): OutboxRepository {
+  return {
+    async scrubUser(userId) {
+      // Identity's payloads are user.registered {userId, name, ...} and user.erased {userId, ...}:
+      // the name is the only personal field.
+      const rows = await db
+        .update(outboxEvents)
+        .set({
+          payload: sql`jsonb_set(${outboxEvents.payload}, '{name}', to_jsonb(${ERASED_NAME}::text))`,
+        })
+        .where(
+          and(
+            sql`${outboxEvents.payload}->>'userId' = ${userId}`,
+            sql`jsonb_exists(${outboxEvents.payload}, 'name')`,
+          ),
+        )
+        .returning({ id: outboxEvents.id });
+      return rows.length;
+    },
+  };
+}
+
 function repositories(db: Executor, clock: () => Date): Repositories {
   return {
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     consents: consentRepository(db),
+    loginThrottle: loginThrottleRepository(db),
+    outbox: outboxRepository(db),
     events: {
       async publish(type, payload) {
         await enqueueEvent(db, EVENT_SOURCE, type, payload, clock());

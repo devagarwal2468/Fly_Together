@@ -8,7 +8,7 @@ import {
 } from '@ft/platform';
 import type { UserRow } from '../db/schema';
 import type { IdentityStore, ProfilePatch } from '../repositories/types';
-import type { AuthService } from './auth-service';
+import type { AuthService, ClientContext } from './auth-service';
 import type { Clock } from './clock';
 import { toConsentDto, toUserDto } from './dto';
 
@@ -17,8 +17,11 @@ export interface AccountService {
   updateProfile(userId: string, input: UpdateProfileInput): Promise<UserDto>;
   listConsents(userId: string): Promise<ConsentDto[]>;
   withdrawConsent(userId: string, purpose: ConsentPurpose): Promise<ConsentDto>;
-  /** DPDP erasure: re-authenticate, anonymise, revoke sessions, withdraw consents, emit event. */
-  erase(userId: string, password: string): Promise<void>;
+  /**
+   * DPDP erasure: re-authenticate, anonymise, revoke sessions, withdraw consents, scrub the name
+   * from old outbox events, emit user.erased.
+   */
+  erase(userId: string, password: string, ctx?: ClientContext): Promise<void>;
 }
 
 /**
@@ -84,14 +87,16 @@ export function createAccountService(deps: {
       return toConsentDto(latest);
     },
 
-    async erase(userId, password) {
+    async erase(userId, password, ctx) {
       const user = await activeUser(userId);
-      await deps.auth.verifyPassword(user, password, 'Incorrect password');
+      await deps.auth.verifyPassword(user, password, 'Incorrect password', ctx);
       await store.transaction(async (repos) => {
         const now = clock();
         await repos.users.anonymise(userId, now);
         await repos.refreshTokens.revokeAllForUser(userId, now);
         await repos.consents.withdrawAllForUser(userId, now);
+        // The name in user.registered must not outlive the account (DPDP erasure).
+        await repos.outbox.scrubUser(userId);
         await repos.events.publish('user.erased', { userId, recipientUserIds: [] });
       });
     },

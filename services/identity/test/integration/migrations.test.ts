@@ -32,7 +32,13 @@ describe('migrations', () => {
     const names = (r as unknown as { rows: { table_name: string }[] }).rows.map(
       (x) => x.table_name,
     );
-    expect(names).toEqual(['consents', 'outbox_events', 'refresh_tokens', 'users']);
+    expect(names).toEqual([
+      'consents',
+      'login_throttle',
+      'outbox_events',
+      'refresh_tokens',
+      'users',
+    ]);
   });
 
   it('enforces lowercase, unique emails', async () => {

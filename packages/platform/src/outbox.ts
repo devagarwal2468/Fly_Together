@@ -9,10 +9,10 @@ import {
   index,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import { DomainEvent, type EventType, type PayloadOf } from '@ft/contracts';
 import type { Database, Executor } from './db';
-import type { Logger } from './logger';
+import { serializeError, type Logger } from './logger';
 import { signPayload } from './signing';
 
 /** Events written in the same transaction as the business change (transactional outbox). */
@@ -67,8 +67,18 @@ export interface OutboxRelayOptions {
   timeoutMs?: number;
   /** How long a claimed batch stays invisible to other relays. Default 30s. */
   leaseMs?: number;
+  /**
+   * Published events older than this are deleted (their payloads may hold personal data).
+   * Default 7 (OUTBOX_RETENTION_DAYS). Pending and dead-lettered events are never purged.
+   */
+  retentionDays?: number;
+  /** How often the running relay purges. Default 1 hour. */
+  purgeIntervalMs?: number;
   clock?: () => Date;
 }
+
+export const DEFAULT_OUTBOX_RETENTION_DAYS = 7;
+const DAY_MS = 86_400_000;
 
 /**
  * Polls unpublished events and POSTs each one, HMAC-signed, to every subscriber.
@@ -79,6 +89,7 @@ export interface OutboxRelayOptions {
 export class OutboxRelay {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  private lastPurgeAt: number | undefined;
   private readonly clock: () => Date;
 
   constructor(private readonly o: OutboxRelayOptions) {
@@ -102,7 +113,19 @@ export class OutboxRelay {
     try {
       await this.tick();
     } catch (err) {
-      this.o.logger.error({ err }, 'outbox relay tick failed');
+      this.o.logger.error({ err: serializeError(err) }, 'outbox relay tick failed');
+    }
+    try {
+      // Scheduled on the wall clock; the cutoff uses the injectable clock.
+      const due =
+        Date.now() - (this.lastPurgeAt ?? -Infinity) >= (this.o.purgeIntervalMs ?? 3_600_000);
+      if (due) {
+        this.lastPurgeAt = Date.now();
+        const purged = await this.purgePublished();
+        if (purged > 0) this.o.logger.info({ purged }, 'purged published outbox events');
+      }
+    } catch (err) {
+      this.o.logger.error({ err: serializeError(err) }, 'outbox purge failed');
     } finally {
       this.running = false;
     }
@@ -200,6 +223,17 @@ export class OutboxRelay {
       signal: AbortSignal.timeout(this.o.timeoutMs ?? 5000),
     });
     if (!res.ok) throw new Error(`${url} responded ${res.status}`);
+  }
+
+  /** Deletes events published more than retentionDays ago; returns how many were deleted. */
+  async purgePublished(): Promise<number> {
+    const days = this.o.retentionDays ?? DEFAULT_OUTBOX_RETENTION_DAYS;
+    const cutoff = new Date(this.clock().getTime() - days * DAY_MS);
+    const rows = await this.o.db
+      .delete(outboxEvents)
+      .where(and(isNotNull(outboxEvents.publishedAt), lt(outboxEvents.publishedAt, cutoff)))
+      .returning({ id: outboxEvents.id });
+    return rows.length;
   }
 
   /** Counts for health/metrics. */

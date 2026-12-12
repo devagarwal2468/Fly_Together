@@ -39,8 +39,13 @@ async function register(over: Record<string, unknown> = {}) {
   expect(res.statusCode).toBe(201);
   return AuthResult.parse(res.json());
 }
-async function login(email: string, password: string) {
-  return t.call({ method: 'POST', url: '/auth/login', payload: { email, password } });
+async function login(email: string, password: string, remoteAddress?: string) {
+  return t.call({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { email, password },
+    ...(remoteAddress ? { remoteAddress } : {}),
+  });
 }
 function expectError(res: { statusCode: number; json(): unknown }, status: number, code: string) {
   expect(res.statusCode).toBe(status);
@@ -144,15 +149,86 @@ describe('POST /auth/login', () => {
     expect({ ...unknown, requestId: '' }).toEqual({ ...wrong, requestId: '' });
   });
 
-  it('locks after 5 consecutive failures with a generic 429 ACCOUNT_LOCKED', async () => {
+  it('locks after 5 consecutive failures with a generic 429 TOO_MANY_ATTEMPTS', async () => {
     const r = await register();
     for (let i = 0; i < 4; i++) {
       expectError(await login(r.user.email, 'wrong wrong wrong'), 401, 'UNAUTHENTICATED');
     }
     const locked = expectError(await login(r.user.email, 'wrong wrong wrong'), 429, 'RATE_LIMITED');
-    expect(locked.reason).toBe('ACCOUNT_LOCKED');
+    expect(locked.reason).toBe('TOO_MANY_ATTEMPTS');
     const stillLocked = expectError(await login(r.user.email, PASSWORD), 429, 'RATE_LIMITED');
     expect(stillLocked.message).toBe(locked.message);
+  });
+
+  it('40 parallel logins with the right password last issue no tokens (F1)', async () => {
+    const r = await register();
+    const passwords = Array.from({ length: 40 }, (_, i) =>
+      i === 39 ? PASSWORD : `wrong guess number ${i}`,
+    );
+    const responses = await Promise.all(passwords.map((p) => login(r.user.email, p)));
+    expect(responses.map((res) => res.statusCode)).not.toContain(200);
+    for (const res of responses) expect(res.body).not.toContain('accessToken');
+    const tokens = await t.db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.userId, r.user.id));
+    expect(tokens).toHaveLength(1); // from registration
+  });
+
+  // F3: lockout must not reveal which emails are registered, and an attacker must not be able to
+  // lock the owner out.
+  it('unknown and known emails get identical status and body after repeated failures', async () => {
+    const r = await register();
+    const unknownEmail = `ghost-${seq}@example.com`;
+    const blank = (res: { statusCode: number; json(): unknown }) => {
+      const body = res.json() as { error: Record<string, unknown> };
+      return { status: res.statusCode, error: { ...body.error, requestId: '' } };
+    };
+    for (let i = 0; i < 7; i++) {
+      const known = blank(await login(r.user.email, 'wrong wrong wrong'));
+      const unknown = blank(await login(unknownEmail, 'wrong wrong wrong'));
+      expect(unknown).toEqual(known);
+      if (i >= 4) expect(known.status).toBe(429); // both throttled from the 5th failure
+    }
+    // Throttled with the right password too: still the same answer as for the unknown email.
+    expect(blank(await login(r.user.email, PASSWORD))).toEqual(
+      blank(await login(unknownEmail, PASSWORD)),
+    );
+  });
+
+  it('the correct password from another IP still succeeds while an attacker IP is soft-locked', async () => {
+    const r = await register();
+    for (let i = 0; i < 5; i++) await login(r.user.email, 'attacker guess', '203.0.113.66');
+    expectError(await login(r.user.email, PASSWORD, '203.0.113.66'), 429, 'RATE_LIMITED');
+    const owner = await login(r.user.email, PASSWORD, '198.51.100.7');
+    expect(owner.statusCode).toBe(200);
+    expect(AuthResult.parse(owner.json()).user.id).toBe(r.user.id);
+  });
+
+  it('keys the soft lock on the gateway x-forwarded-for client when TRUST_PROXY is on', async () => {
+    const proxied = await createTestApp({ trustProxy: true });
+    try {
+      const email = `proxied-${seq}@example.com`;
+      const reg = await proxied.call({
+        method: 'POST',
+        url: '/auth/register',
+        payload: { name: 'Asha Rawat', email, password: PASSWORD, acceptTerms: true },
+      });
+      expect(reg.statusCode).toBe(201);
+      const via = (client: string, password: string) =>
+        proxied.call({
+          method: 'POST',
+          url: '/auth/login',
+          remoteAddress: '10.0.0.2', // the gateway
+          headers: { 'x-forwarded-for': client },
+          payload: { email, password },
+        });
+      for (let i = 0; i < 5; i++) await via('203.0.113.66', 'attacker guess');
+      expect((await via('203.0.113.66', PASSWORD)).statusCode).toBe(429);
+      expect((await via('198.51.100.7', PASSWORD)).statusCode).toBe(200);
+    } finally {
+      await proxied.close();
+    }
   });
 
   it('400 for a missing password', async () => {
@@ -496,6 +572,19 @@ describe('DELETE /me (erasure)', () => {
       userId: r.user.id,
       recipientUserIds: [],
     });
+  });
+
+  it('leaves no trace of the name in the outbox (F8a)', async () => {
+    const r = await register({ name: 'Kavya Unique-Surname' });
+    const res = await t.call({
+      method: 'DELETE',
+      url: '/me',
+      headers: bearer(r.accessToken),
+      payload: { password: PASSWORD },
+    });
+    expect(res.statusCode).toBe(202);
+    const rows = await t.db.select().from(outboxEvents);
+    expect(JSON.stringify(rows)).not.toContain('Unique-Surname');
   });
 
   it('a user cannot erase someone else (the id always comes from the token)', async () => {
