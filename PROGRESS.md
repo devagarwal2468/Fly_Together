@@ -15,6 +15,7 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 | Group discovery and search (route, date, tolerance ±0–3 days, default exact)             | Done                 | `/search`, groups `GET /groups/search`               |
 | Create group (duplicate route+date refused: `MATCHING_GROUP_EXISTS`)                     | Done                 | `/groups/new`                                        |
 | Join / leave (no duplicate membership, seat caps, 24 h rejoin cooldown)                  | Done                 | `/groups/[id]`                                       |
+| Mobile number verification by one-time code, required to create or join (F6)             | Done (no real SMS)   | `/verify-phone`, identity `/me/phone/verification`   |
 | Six-stage workflow + cancelled, automatic MIN_REACHED                                    | Done                 | `@ft/domain` status machine, admin status actions    |
 | Airline quotes entered by admin (itemised), member confirms with names as on ID          | Done                 | `/admin/groups/[id]`, quote response dialog          |
 | User dashboard (my groups, next step, notifications)                                     | Done                 | `/dashboard`                                         |
@@ -73,7 +74,11 @@ Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists 
 
 ## 5. Technical debt and open risks
 
-- **Seat squatting (F6):** caps exist, but phone OTP and a refundable deposit are still needed before launch.
+- **Seat squatting (F6):** caps exist and a verified mobile number (one per active account) is required to create or
+  join; a refundable deposit is still open (needs a real payment gateway, not simulated).
+- **No SMS provider:** the `SmsSender` port has only a log-only adapter; production answers 503 to every code request.
+  A provider registered on a DLT platform (TRAI rules), with a sender ID and an approved OTP template, is needed before
+  launch. Per-IP daily caps (30) can hit users behind carrier CGNAT; tune with real traffic.
 - **Consent withdrawal (F8d)** has no downstream effect yet.
 - **One shared HMAC secret** for all event producers (per-producer keys planned).
 - **`processed_events` and dead-lettered outbox rows** are never purged.

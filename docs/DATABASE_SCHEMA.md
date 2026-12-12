@@ -55,7 +55,8 @@ Where the code is ambiguous or inconsistent, this document says so in a **Note**
 | `id`                 | uuid                               | no   | `gen_random_uuid()` | PK                                                                                  |
 | `email`              | varchar(254)                       | no   |                     | unique `users_email_unique`; check `users_email_lowercase` (`email = lower(email)`) |
 | `name`               | varchar(80)                        | no   |                     |                                                                                     |
-| `phone`              | varchar(16)                        | yes  |                     | `+91XXXXXXXXXX`                                                                     |
+| `phone`              | varchar(16)                        | yes  |                     | `+91XXXXXXXXXX`; verified when `phone_verified_at` is set                           |
+| `phone_verified_at`  | timestamptz                        | yes  |                     | set when the number was confirmed with a one-time code (F6); cleared on erasure     |
 | `home_city_code`     | varchar(3)                         | yes  |                     | IATA code, validated in code only                                                   |
 | `password_hash`      | text                               | no   |                     | argon2 PHC string; `'!erased'` after erasure                                        |
 | `role`               | `user_role` enum (`USER`, `ADMIN`) | no   | `'USER'`            |                                                                                     |
@@ -66,7 +67,8 @@ Where the code is ambiguous or inconsistent, this document says so in a **Note**
 | `updated_at`         | timestamptz                        | no   | `now()`             | maintained by code (no trigger)                                                     |
 
 Indexes: PK; unique `users_email_unique (email)`; `users_created_at_id_idx (created_at, id)` for keyset pagination of the
-admin user list.
+admin user list; partial unique `users_verified_phone_unique (phone) WHERE phone_verified_at IS NOT NULL`, so a verified
+number belongs to one account (erased accounts have no phone; unverified numbers may repeat).
 
 ### 2.2 `refresh_tokens`
 
@@ -130,6 +132,36 @@ email or IP and unknown emails are counted exactly like registered ones.
 
 Index: `login_throttle_updated_at_idx (updated_at)`.
 
+### 2.3b `phone_verifications` (F6)
+
+The pending one-time code of each account (at most one; a new request replaces it). The code itself is never stored.
+
+| Column       | Type        | Null | Default | Notes                                                                                   |
+| ------------ | ----------- | ---- | ------- | --------------------------------------------------------------------------------------- |
+| `user_id`    | uuid        | no   |         | PK, FK `users.id` (cascade)                                                             |
+| `phone`      | varchar(16) | no   |         | the number the code was sent to (`+91XXXXXXXXXX`)                                       |
+| `code_hash`  | varchar(64) | no   |         | HMAC-SHA256 hex of (user id, number, code); key from `PHONE_OTP_SECRET` via HKDF        |
+| `attempts`   | integer     | no   | `0`     | wrong codes so far, counted before each comparison; at 5 the code can never match again |
+| `expires_at` | timestamptz | no   |         | sent + 10 min                                                                           |
+| `sent_at`    | timestamptz | no   |         | the 60 s resend cooldown counts from here                                               |
+
+Index: `phone_verifications_expires_at_idx (expires_at)`. Rows are deleted on success, on erasure, and hourly once
+expired.
+
+### 2.3c `phone_send_counters` (F6)
+
+Daily SMS budgets in a fixed 24 h window: 5 per account, 5 per number, `PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY` (30) per
+client IP. Keys are HMAC-SHA256 hex values (HKDF label `phone-otp-counter`) of the kind and value, so the table holds no
+number or IP.
+
+| Column              | Type        | Null | Default | Notes                                     |
+| ------------------- | ----------- | ---- | ------- | ----------------------------------------- |
+| `key`               | varchar(64) | no   |         | PK, HMAC hex                              |
+| `sent_count`        | integer     | no   |         | codes sent in the window                  |
+| `window_started_at` | timestamptz | no   |         | rows whose window ended are purged hourly |
+
+Index: `phone_send_counters_window_idx (window_started_at)`.
+
 ### 2.4 `outbox_events` (identity, same definition in groups)
 
 | Column            | Type        | Null | Default | Notes                                         |
@@ -153,12 +185,14 @@ Index: `outbox_pending_idx (published_at, next_attempt_at)`.
 erDiagram
     users ||--o{ refresh_tokens : "user_id (cascade)"
     users ||--o{ consents : "user_id (no action)"
+    users ||--o| phone_verifications : "user_id (cascade)"
     refresh_tokens |o--o| refresh_tokens : "replaced_by_id (set null)"
     users {
         uuid id PK
         varchar email UK "lowercase check"
         varchar name
-        varchar phone
+        varchar phone "unique when verified"
+        timestamptz phone_verified_at
         varchar home_city_code
         text password_hash
         user_role role
@@ -177,6 +211,19 @@ erDiagram
         timestamptz revoked_at
         uuid replaced_by_id FK
         timestamptz created_at
+    }
+    phone_verifications {
+        uuid user_id PK
+        varchar phone
+        varchar code_hash
+        int attempts
+        timestamptz expires_at
+        timestamptz sent_at
+    }
+    phone_send_counters {
+        varchar key PK
+        int sent_count
+        timestamptz window_started_at
     }
     consents {
         uuid id PK
@@ -555,30 +602,33 @@ erDiagram
 
 ## 5. Personal data inventory
 
-| Service.table               | Column(s)                                                         | Kind of data                                                                            |
-| --------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| identity.users              | `email`, `name`, `phone`, `home_city_code`, `password_hash`       | direct identifiers, credential                                                          |
-| identity.consents           | `ip_hash`                                                         | pseudonymous (keyed hash of IP)                                                         |
-| identity.refresh_tokens     | `user_id`, `token_hash`                                           | session data (hash only)                                                                |
-| identity.outbox_events      | `payload` of `user.registered`                                    | user **name** and id                                                                    |
-| groups.group_members        | `display_name`, `contact_phone`, `max_acceptable_fare`, `user_id` | name, phone, price preference                                                           |
-| groups.booking_requests     | `passenger_names`, `user_id`                                      | names as on government ID                                                               |
-| groups.travel_groups        | `created_by`                                                      | user id                                                                                 |
-| groups.group_status_history | `changed_by`, `note`                                              | admin id, free text                                                                     |
-| groups.erased_users         | `user_id`                                                         | id of an erased user (no other data)                                                    |
-| groups.idempotency_keys     | `user_id`, `response_body`                                        | user id; response bodies (GroupDto/BookingRequestDto, which contain no names or phones) |
-| groups.outbox_events        | `payload`                                                         | user ids only (no names)                                                                |
-| notifications.notifications | `user_id`, `title`, `body`                                        | `WELCOME` title contains the name                                                       |
+| Service.table                | Column(s)                                                                        | Kind of data                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| identity.users               | `email`, `name`, `phone`, `phone_verified_at`, `home_city_code`, `password_hash` | direct identifiers, credential                                                          |
+| identity.phone_verifications | `phone`, `code_hash`                                                             | number awaiting verification (deleted within about an hour of expiry)                   |
+| identity.phone_send_counters | `key`                                                                            | pseudonymous (keyed hash of account id, number or IP); deleted after the 24 h window    |
+| identity.consents            | `ip_hash`                                                                        | pseudonymous (keyed hash of IP)                                                         |
+| identity.refresh_tokens      | `user_id`, `token_hash`                                                          | session data (hash only)                                                                |
+| identity.outbox_events       | `payload` of `user.registered`                                                   | user **name** and id                                                                    |
+| groups.group_members         | `display_name`, `contact_phone`, `max_acceptable_fare`, `user_id`                | name, phone, price preference                                                           |
+| groups.booking_requests      | `passenger_names`, `user_id`                                                     | names as on government ID                                                               |
+| groups.travel_groups         | `created_by`                                                                     | user id                                                                                 |
+| groups.group_status_history  | `changed_by`, `note`                                                             | admin id, free text                                                                     |
+| groups.erased_users          | `user_id`                                                                        | id of an erased user (no other data)                                                    |
+| groups.idempotency_keys      | `user_id`, `response_body`                                                       | user id; response bodies (GroupDto/BookingRequestDto, which contain no names or phones) |
+| groups.outbox_events         | `payload`                                                                        | user ids only (no names)                                                                |
+| notifications.notifications  | `user_id`, `title`, `body`                                                       | `WELCOME` title contains the name                                                       |
 
 ---
 
 ## 6. Erasure (`DELETE /api/me` → `user.erased`)
 
-| Step | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`. All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox.                                                                                                                                                                                                                                                                                                                                                                                 |
-| 2    | groups (`services/event-handlers.ts`), one transaction                                          | The user id is inserted into `erased_users` (later requests with a still-valid token get `401`). Every `ACTIVE` membership the user could leave goes through the same path as leave: `status = 'LEFT'`, seats released, `CONFIRMED` requests cancelled (commitments released), automatic status rule applied. A membership with ticketed seats (a `BOOKED` request, or a `BOOKING_CONFIRMED` group) stays `ACTIVE` so the seats are never resold. No event is emitted, and erased users are excluded from every later event's recipients. Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`, `max_acceptable_fare = NULL`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; confirm the retention period with counsel). |
-| 3    | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Step                                                                                                                                                                                                                                                                                                                                                                                                                      | Where                                                                                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1                                                                                                                                                                                                                                                                                                                                                                                                                         | identity, one transaction (`account-service.ts` `erase`, `repositories/drizzle.ts` `anonymise`) | `users`: `name = 'Deleted user'`, `email = 'deleted+<id>@invalid'`, `phone`/`phone_verified_at`/`home_city_code = NULL`, `password_hash = '!erased'`, lockout reset, `erased_at = now`; the                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| pending `phone_verifications` row is deleted (the counters hold no personal data and expire within 24 h). All active `refresh_tokens` revoked (rows kept). All open `consents` get `withdrawn_at` (rows and `ip_hash` kept, as the trigger requires). The name in the user's earlier `outbox_events` payloads (`user.registered`, published or not) is replaced by `'Deleted user'`. `user.erased` written to the outbox. |
+| 2                                                                                                                                                                                                                                                                                                                                                                                                                         | groups (`services/event-handlers.ts`), one transaction                                          | The user id is inserted into `erased_users` (later requests with a still-valid token get `401`). Every `ACTIVE` membership the user could leave goes through the same path as leave: `status = 'LEFT'`, seats released, `CONFIRMED` requests cancelled (commitments released), automatic status rule applied. A membership with ticketed seats (a `BOOKED` request, or a `BOOKING_CONFIRMED` group) stays `ACTIVE` so the seats are never resold. No event is emitted, and erased users are excluded from every later event's recipients. Every `group_members` row of the user: `display_name = 'Deleted user'`, `contact_phone = NULL`, `share_name_with_group = false`, `max_acceptable_fare = NULL`. `booking_requests.passenger_names = NULL` unless the request is `BOOKED` (kept as part of an airline contract; confirm the retention period with counsel). |
+| 3                                                                                                                                                                                                                                                                                                                                                                                                                         | notifications (`notification-service.ts`)                                                       | `DELETE FROM notifications WHERE user_id = <id>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Erased users are excluded from the admin user list and stats, cannot log in or refresh, and get 401 on `/me`.
 

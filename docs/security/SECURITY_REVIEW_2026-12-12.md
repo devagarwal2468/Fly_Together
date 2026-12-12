@@ -25,23 +25,23 @@ Run a file with: `npx vitest run --project integration <file> --silent=false --r
 
 Each fix has a regression test; "partly" says what is still open.
 
-| ID  | Status | Where / what remains                                                                                                                                          |
-| --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1  | Fixed  | identity `login_throttle` (per email+IP and per email), counted with one atomic upsert per attempt                                                            |
-| F2  | Fixed  | gateway refuses `TRUST_PROXY=true` in production; web BFF forwards one validated client IP (`WEB_TRUSTED_PROXY_HOPS`)                                         |
-| F3  | Fixed  | generic `429 TOO_MANY_ATTEMPTS`, keyed by email+IP so others cannot lock an account                                                                           |
-| F4  | Fixed  | error serializer strips SQL parameters                                                                                                                        |
-| F5  | Fixed  | `BOOKING_LOCKED` on member changes to BOOKED requests or BOOKING_CONFIRMED groups                                                                             |
-| F6  | Partly | seat caps per member/share/open groups; **phone OTP + refundable deposit still needed before launch**                                                         |
-| F7  | Fixed  | 24 h rejoin cooldown; only the first MIN_REACHED notifies                                                                                                     |
-| F8  | Partly | a–c fixed (outbox scrub, seats released except ticketed ones, erased users 401 and never recipients); **d open**: consent withdrawal has no downstream effect |
-| F9  | Partly | consumers check `source`; production refuses placeholder secrets; **one shared HMAC secret remains** (per-producer keys = tech debt)                          |
-| F10 | Fixed  | deploys build the CI-tested SHA; actions SHA-pinned; production tag must be on `main` (workflows never run yet)                                               |
-| F11 | Fixed  | lock order user → group → member → booking (verified by call-order test; real-Postgres race only in CI)                                                       |
-| F12 | Fixed  | one Postgres role per service database (`infra/postgres/init-databases.sh`, not run locally: no Docker access)                                                |
-| F13 | Fixed  | gateway readiness result cached 2 s and coalesced                                                                                                             |
-| F14 | Fixed  | verifier requires `exp`, `iat`, `sub`, `iss`, `aud`; `role` is schema-checked                                                                                 |
-| F15 | Partly | idempotency keys (48 h) and published outbox rows purged; **`processed_events` and dead letters still grow**                                                  |
+| ID  | Status | Where / what remains                                                                                                                                                                                                                                                         |
+| --- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | Fixed  | identity `login_throttle` (per email+IP and per email), counted with one atomic upsert per attempt                                                                                                                                                                           |
+| F2  | Fixed  | gateway refuses `TRUST_PROXY=true` in production; web BFF forwards one validated client IP (`WEB_TRUSTED_PROXY_HOPS`)                                                                                                                                                        |
+| F3  | Fixed  | generic `429 TOO_MANY_ATTEMPTS`, keyed by email+IP so others cannot lock an account                                                                                                                                                                                          |
+| F4  | Fixed  | error serializer strips SQL parameters                                                                                                                                                                                                                                       |
+| F5  | Fixed  | `BOOKING_LOCKED` on member changes to BOOKED requests or BOOKING_CONFIRMED groups                                                                                                                                                                                            |
+| F6  | Partly | seat caps per member/share/open groups; phone OTP required to create/join (one verified number per active account, `pv` claim); **refundable deposit still open** (needs a real payment gateway); **no real SMS provider yet** (DLT-registered adapter needed before launch) |
+| F7  | Fixed  | 24 h rejoin cooldown; only the first MIN_REACHED notifies                                                                                                                                                                                                                    |
+| F8  | Partly | a–c fixed (outbox scrub, seats released except ticketed ones, erased users 401 and never recipients); **d open**: consent withdrawal has no downstream effect                                                                                                                |
+| F9  | Partly | consumers check `source`; production refuses placeholder secrets; **one shared HMAC secret remains** (per-producer keys = tech debt)                                                                                                                                         |
+| F10 | Fixed  | deploys build the CI-tested SHA; actions SHA-pinned; production tag must be on `main` (workflows never run yet)                                                                                                                                                              |
+| F11 | Fixed  | lock order user → group → member → booking (verified by call-order test; real-Postgres race only in CI)                                                                                                                                                                      |
+| F12 | Fixed  | one Postgres role per service database (`infra/postgres/init-databases.sh`, not run locally: no Docker access)                                                                                                                                                               |
+| F13 | Fixed  | gateway readiness result cached 2 s and coalesced                                                                                                                                                                                                                            |
+| F14 | Fixed  | verifier requires `exp`, `iat`, `sub`, `iss`, `aud`; `role` is schema-checked                                                                                                                                                                                                |
+| F15 | Partly | idempotency keys (48 h) and published outbox rows purged; **`processed_events` and dead letters still grow**                                                                                                                                                                 |
 
 ## Ranked findings
 
