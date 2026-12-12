@@ -73,11 +73,16 @@ a deployed host.
 
 ### What the owner needs to provide
 
-1. Done 2026-12-12: pushed to `github.com/devagarwal2468/Fly_Together` (public). Dependabot opened 10 PRs. The five
-   action bumps (plus CodeQL and docker/login, which hit the PR limit) are applied in `0589b7e`, SHAs checked against
-   the release tags. Not merged: #2 #4 #5 #7 (Node 25, end-of-life) and #10 (TypeScript 7 + ESLint 10 + Vitest 5 in
-   one PR; failed CI). `.github/dependabot.yml` now stops those; the open PRs need closing on GitHub (needs
-   `gh auth login`, or Dependabot closes superseded ones on its next run).
+1. Done 2026-12-12: pushed to `github.com/devagarwal2468/Fly_Together` (public). Dependabot: the first 10 PRs were
+   closed by Dependabot itself after the new `.github/dependabot.yml` (action bumps applied in `0589b7e`, SHAs
+   checked against release tags; Node 25 = end-of-life, never merged). #11 (tailwindcss 4.3.5, Playwright 1.65)
+   merged. Open majors, each checked locally on 2026-12-12 and **blocked**, not forgotten:
+   - #13 ESLint 10, #15 @eslint/js 10: `eslint-config-next` 16.5.1 pulls `eslint-plugin-import` 2.32.0, whose peer
+     range stops at ESLint 9.
+   - #18 TypeScript 7: `@typescript-eslint/parser` 8.75 and `eslint-config-next` 16.5.1 accept TypeScript < 6.1.
+   - #16 jest-dom 8 (needs Vitest 5), #17 jsdom 31, #19 tsup 9, #12 Vitest 5, #14 coverage-v8 5: need Node ≥ 22.
+     Node 20 is end-of-life (April 2026) but CI and this PC still run it. **Owner decision:** drop Node 20 (engines
+     `>=22`, CI matrix 22/24/26, install Node 24 on the dev PC) — then these can be taken one by one.
 2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in. Then
    run `npm run verify:postgres` (integration suite on real PostgreSQL) and `docker compose up --build`.
 3. For any public deployment: a host, a managed Postgres in an Indian region, real secrets in a secret manager, and
