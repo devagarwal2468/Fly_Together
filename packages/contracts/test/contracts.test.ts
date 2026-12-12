@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import {
+  RegisterInput,
+  LoginInput,
+  CreateGroupInput,
+  SearchGroupsQuery,
+  JoinGroupInput,
+  CreateQuoteInput,
+  DomainEvent,
+  UpdateStatusInput,
+} from '../src/index';
+
+describe('RegisterInput', () => {
+  const valid = {
+    name: 'Asha Rawat',
+    email: ' Asha@Example.com ',
+    password: 'long-enough-pass',
+    phone: '9876543210',
+  };
+  it('normalises email and phone', () => {
+    const r = RegisterInput.parse(valid);
+    expect(r.email).toBe('asha@example.com');
+    expect(r.phone).toBe('+919876543210');
+  });
+  it('rejects short passwords and invalid Indian mobiles', () => {
+    expect(RegisterInput.safeParse({ ...valid, password: 'short' }).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, phone: '12345' }).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, phone: '5876543210' }).success).toBe(false);
+  });
+  it('rejects passwords longer than 128 characters (hashing DoS guard)', () => {
+    expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(129) }).success).toBe(false);
+  });
+  it('rejects names with markup', () => {
+    expect(RegisterInput.safeParse({ ...valid, name: '<script>x</script>' }).success).toBe(false);
+  });
+});
+
+describe('LoginInput', () => {
+  it('requires email and password', () => {
+    expect(LoginInput.safeParse({ email: 'a@b.co' }).success).toBe(false);
+  });
+});
+
+describe('CreateGroupInput', () => {
+  const valid = {
+    originCode: 'BLR',
+    destinationCode: 'DEL',
+    travelDate: '2027-10-27',
+    seats: 2,
+    maxAcceptableFare: 1_500_000,
+    contactPhone: '+919876543210',
+  };
+  it('accepts a minimal valid group and resolves city names to codes', () => {
+    const r = CreateGroupInput.parse({
+      ...valid,
+      originCode: 'bangalore',
+      destinationCode: 'New Delhi',
+    });
+    expect(r.originCode).toBe('BLR');
+    expect(r.destinationCode).toBe('DEL');
+    expect(r.returnDate).toBeNull();
+  });
+  it('rejects same origin and destination', () => {
+    expect(CreateGroupInput.safeParse({ ...valid, destinationCode: 'BLR' }).success).toBe(false);
+  });
+  it('rejects return before departure', () => {
+    expect(CreateGroupInput.safeParse({ ...valid, returnDate: '2027-10-20' }).success).toBe(false);
+  });
+  it('rejects unknown cities and malformed dates', () => {
+    expect(CreateGroupInput.safeParse({ ...valid, originCode: 'XXX' }).success).toBe(false);
+    expect(CreateGroupInput.safeParse({ ...valid, travelDate: '27/10/2027' }).success).toBe(false);
+    expect(CreateGroupInput.safeParse({ ...valid, travelDate: '2027-02-30' }).success).toBe(false);
+  });
+  it('requires integer paise amounts', () => {
+    expect(CreateGroupInput.safeParse({ ...valid, maxAcceptableFare: 12.5 }).success).toBe(false);
+  });
+});
+
+describe('SearchGroupsQuery', () => {
+  it('coerces query-string values and defaults tolerance to 0', () => {
+    const q = SearchGroupsQuery.parse({ from: 'BLR', to: 'DEL', date: '2027-10-27', seats: '2' });
+    expect(q.seats).toBe(2);
+    expect(q.toleranceDays).toBe(0);
+  });
+  it('caps tolerance at 3 days', () => {
+    expect(
+      SearchGroupsQuery.safeParse({
+        from: 'BLR',
+        to: 'DEL',
+        date: '2027-10-27',
+        toleranceDays: '9',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('JoinGroupInput', () => {
+  it('defaults to not sharing the name with co-travellers (privacy by default)', () => {
+    expect(JoinGroupInput.parse({ seats: 1 }).shareNameWithGroup).toBe(false);
+  });
+});
+
+describe('CreateQuoteInput', () => {
+  it('requires airline, fare and validity', () => {
+    expect(
+      CreateQuoteInput.safeParse({
+        airline: 'Example Air',
+        farePerSeat: 1_200_000,
+        validUntil: '2027-10-01T00:00:00.000Z',
+      }).success,
+    ).toBe(true);
+    expect(CreateQuoteInput.safeParse({ airline: '', farePerSeat: 1 }).success).toBe(false);
+  });
+});
+
+describe('UpdateStatusInput', () => {
+  it('only accepts known statuses', () => {
+    expect(UpdateStatusInput.safeParse({ status: 'FLYING' }).success).toBe(false);
+    expect(UpdateStatusInput.safeParse({ status: 'REQUESTING_QUOTES' }).success).toBe(true);
+  });
+});
+
+describe('DomainEvent', () => {
+  it('parses a typed event envelope', () => {
+    const e = DomainEvent.parse({
+      id: '7f1c0e1e-2b8a-4c55-9d61-3f0d3b8f2a10',
+      type: 'group.member_joined',
+      occurredAt: '2026-12-12T10:00:00.000Z',
+      source: 'groups',
+      payload: {
+        groupId: 'g1',
+        userId: 'u1',
+        seats: 2,
+        seatsTaken: 12,
+        targetSize: 40,
+        route: 'BLR → DEL',
+        recipientUserIds: ['u1'],
+      },
+    });
+    expect(e.type).toBe('group.member_joined');
+  });
+  it('rejects unknown event types', () => {
+    expect(
+      DomainEvent.safeParse({
+        id: '7f1c0e1e-2b8a-4c55-9d61-3f0d3b8f2a10',
+        type: 'x',
+        occurredAt: '2026-12-12T10:00:00.000Z',
+        source: 'g',
+        payload: {},
+      }).success,
+    ).toBe(false);
+  });
+});
