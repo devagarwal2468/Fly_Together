@@ -78,6 +78,8 @@ services:
       GROUPS_URL: http://groups:4002
       NOTIFICATIONS_URL: http://notifications:4003
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Only the web BFF (fixed address below) may tell the gateway who the visitor is.
+      TRUST_PROXY: 172.28.0.10
     ports: ['4000:4000']
     depends_on: [identity, groups, notifications]
 
@@ -86,8 +88,17 @@ services:
     environment:
       NODE_ENV: production
       GATEWAY_URL: http://gateway:4000
+      # Reverse proxies in front of the web server that append X-Forwarded-For (0 = none).
+      WEB_TRUSTED_PROXY_HOPS: ${WEB_TRUSTED_PROXY_HOPS:-0}
     ports: ['3000:3000']
     depends_on: [gateway]
+    networks:
+      default: { ipv4_address: 172.28.0.10 }
+
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.28.0.0/24 }]
 
 volumes:
   pgdata:

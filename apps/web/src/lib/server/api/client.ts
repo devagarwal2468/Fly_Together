@@ -1,8 +1,9 @@
 import 'server-only';
 import { io } from 'next/cache';
-import { cookies } from 'next/headers';
+import { cookies, headers as requestHeaders } from 'next/headers';
 import type { z } from 'zod';
 import { ErrorResponse } from '@ft/contracts';
+import { forwardedForHeader } from '../client-ip';
 import { refreshSession } from '../refresh';
 import {
   clearedSessionCookieSpecs,
@@ -61,7 +62,11 @@ async function send(
   req: ApiRequest<unknown>,
   token: string | undefined,
 ): Promise<Response | null> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  // The gateway rate-limits per client IP; without this every visitor would share the web server's.
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    ...forwardedForHeader(await requestHeaders()),
+  };
   if (req.body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
   if (req.idempotencyKey) headers['idempotency-key'] = req.idempotencyKey;
@@ -164,7 +169,7 @@ async function refreshFromCookie(): Promise<string | null> {
   const jar = await cookies();
   const rt = jar.get(COOKIE_NAMES.refresh)?.value;
   if (!rt) return null;
-  const outcome = await refreshSession(rt);
+  const outcome = await refreshSession(rt, forwardedForHeader(await requestHeaders()));
   if (outcome.kind === 'ok') {
     for (const c of sessionCookieSpecs(outcome.tokens)) jar.set(c);
     return outcome.tokens.accessToken;

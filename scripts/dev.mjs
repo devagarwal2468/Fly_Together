@@ -43,6 +43,8 @@ const procs = [
       GROUPS_URL: 'http://127.0.0.1:4002',
       NOTIFICATIONS_URL: 'http://127.0.0.1:4003',
       CORS_ORIGINS: 'http://localhost:3000',
+      // The web BFF on this machine forwards each visitor's IP; trust only loopback to send it.
+      TRUST_PROXY: 'loopback',
     },
   ],
   ['web', '34', { GATEWAY_URL: 'http://127.0.0.1:4000' }],
