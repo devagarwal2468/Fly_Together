@@ -5,6 +5,7 @@ import { ArrowLeftRight, CalendarDays, CalendarRange, PlaneLanding, PlaneTakeoff
 import Form from 'next/form';
 import { useId, useState, type FormEvent } from 'react';
 import { useNow } from '@/lib/hooks/use-now';
+import { todayIst } from '@/lib/format';
 import { buttonClasses } from '@/components/ui/button';
 import { Stepper } from '@/components/ui/stepper';
 import { cn } from '@/lib/cn';
@@ -25,10 +26,6 @@ const TOLERANCES = [
   { value: 3, label: '± 3 days' },
 ];
 
-/** Today's date in IST as YYYY-MM-DD, the earliest selectable travel date. */
-export function todayIst(now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
-}
 
 /**
  * Hero / results search (design spec §3.2). Submits a GET to /search via next/form, so it works
@@ -39,11 +36,14 @@ export function SearchCard({
   ctaLabel = 'Find My Travel Group',
   ctaVariant = 'accent',
   compact = false,
+  showTolerance = true,
 }: {
   defaults?: SearchDefaults;
   ctaLabel?: string;
   ctaVariant?: 'accent' | 'primary';
   compact?: boolean;
+  /** Off where the page offers its own tolerance control; the value is still submitted. */
+  showTolerance?: boolean;
 }) {
   const id = useId();
   const [from, setFrom] = useState<string | null>(defaults.from ?? null);
@@ -182,7 +182,8 @@ export function SearchCard({
           </div>
         </div>
       </div>
-      <fieldset className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      {!showTolerance ? <input type="hidden" name="tolerance" value={tolerance} /> : null}
+      <fieldset className={cn('mt-3 flex flex-wrap items-center gap-x-3 gap-y-2', !showTolerance && 'hidden')} disabled={!showTolerance}>
         <legend className="sr-only">Date flexibility</legend>
         <span aria-hidden className="flex items-center gap-1.5 text-sm font-medium text-gray-600">
           <CalendarRange className="size-4 text-navy-400" />

@@ -141,3 +141,8 @@ export function paiseToRupeeInput(paise: number | null | undefined): string {
 export function pluralize(n: number, one: string, many = `${one}s`): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
+
+/** Today's calendar date in IST as YYYY-MM-DD (earliest selectable travel date). */
+export function todayIst(now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
+}
