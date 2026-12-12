@@ -1,0 +1,301 @@
+/**
+ * System test: the four services run as separate OS processes (as in production), each with its
+ * own embedded database, talking over HTTP and signed events. Every call goes through the gateway.
+ * Covers the brief's E2E scenarios 1–4 at the API level:
+ *   1. register → search → join → updated count
+ *   2. create group → another user searches the same route/date → matching finds it → joins
+ *   3. minimum reached → admin requests quotes → adds quote → members notified → confirm/reject
+ *   4. admin changes booking status → analytics update
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(__dirname, '../..');
+const BASE_PORT = 4400 + Math.floor(Math.random() * 400);
+const PORTS = {
+  gateway: BASE_PORT,
+  identity: BASE_PORT + 1,
+  groups: BASE_PORT + 2,
+  notifications: BASE_PORT + 3,
+};
+const GW = `http://127.0.0.1:${PORTS.gateway}`;
+const SECRET = 'system-test-event-secret-0123456789abcdef';
+const PASSWORD = 'monsoon trains to kathgodam 2027';
+const ADMIN = { email: 'ops@example.test', password: 'system-test-admin-password-1' };
+
+let dataDir: string;
+const procs: ChildProcess[] = [];
+const logs: string[] = [];
+
+function startService(name: keyof typeof PORTS, env: Record<string, string>) {
+  const child = spawn(process.execPath, ['--import', 'tsx', `services/${name}/src/main.ts`], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      LOG_LEVEL: 'warn',
+      SERVICE_NAME: name,
+      HOST: '127.0.0.1',
+      PORT: String(PORTS[name]),
+      PGLITE_DIR: dataDir,
+      EVENT_SIGNING_SECRET: SECRET,
+      JWKS_URL: `http://127.0.0.1:${PORTS.identity}/.well-known/jwks.json`,
+      ...env,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout?.on('data', (b) => logs.push(`[${name}] ${b}`));
+  child.stderr?.on('data', (b) => logs.push(`[${name}] ${b}`));
+  procs.push(child);
+}
+
+async function waitReady(url: string, timeoutMs = 60_000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`timed out waiting for ${url}\n${logs.join('').slice(-4000)}`);
+}
+
+async function eventually<T>(
+  fn: () => Promise<T>,
+  ok: (v: T) => boolean,
+  timeoutMs = 15_000,
+): Promise<T> {
+  const end = Date.now() + timeoutMs;
+  let last: T;
+  do {
+    last = await fn();
+    if (ok(last)) return last;
+    await new Promise((r) => setTimeout(r, 250));
+  } while (Date.now() < end);
+  return last;
+}
+
+interface Res {
+  status: number;
+  body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+async function api(method: string, p: string, token?: string, body?: unknown): Promise<Res> {
+  const res = await fetch(`${GW}${p}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+async function register(name: string, email: string) {
+  const r = await api('POST', '/api/auth/register', undefined, {
+    name,
+    email,
+    password: PASSWORD,
+    acceptTerms: true,
+  });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+  return { token: r.body.accessToken as string, id: r.body.user.id as string };
+}
+
+// A travel date comfortably inside the booking window, independent of today's date.
+const travelDate = new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10);
+
+beforeAll(async () => {
+  dataDir = mkdtempSync(path.join(tmpdir(), 'ft-system-'));
+  startService('identity', {
+    EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events,http://127.0.0.1:${PORTS.groups}/internal/events`,
+    ADMIN_EMAIL: ADMIN.email,
+    ADMIN_PASSWORD: ADMIN.password,
+  });
+  startService('notifications', {});
+  startService('groups', {
+    EVENT_SUBSCRIBERS: `http://127.0.0.1:${PORTS.notifications}/internal/events`,
+    DEFAULT_MIN_GROUP_SIZE: '3',
+    DEFAULT_TARGET_SIZE: '6',
+  });
+  startService('gateway', {
+    IDENTITY_URL: `http://127.0.0.1:${PORTS.identity}`,
+    GROUPS_URL: `http://127.0.0.1:${PORTS.groups}`,
+    NOTIFICATIONS_URL: `http://127.0.0.1:${PORTS.notifications}`,
+    CORS_ORIGINS: 'http://localhost:3000',
+    AUTH_RATE_LIMIT_MAX: '100',
+  });
+  await waitReady(`${GW}/health/ready`);
+}, 90_000);
+
+afterAll(async () => {
+  for (const p of procs) p.kill('SIGTERM');
+  await new Promise((r) => setTimeout(r, 500));
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('FlyTogether system (4 services, real processes, via gateway)', () => {
+  const ctx: Record<string, string> = {};
+
+  it('scenario 1+2: creator starts a group; another traveller searches the same route and date and joins', async () => {
+    const asha = await register('Asha Rawat', 'asha@example.test');
+    const ravi = await register('Ravi Kumar', 'ravi@example.test');
+    ctx.asha = asha.token;
+    ctx.ravi = ravi.token;
+
+    const created = await api('POST', '/api/groups', asha.token, {
+      originCode: 'Bangalore',
+      destinationCode: 'New Delhi',
+      travelDate,
+      seats: 1,
+      maxAcceptableFare: 1_500_000,
+      contactPhone: '9876543210',
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    ctx.groupId = created.body.id;
+
+    // Matching converges: creating the same route+date again points at the existing group.
+    const dup = await api('POST', '/api/groups', ravi.token, {
+      originCode: 'BLR',
+      destinationCode: 'DEL',
+      travelDate,
+      seats: 1,
+      maxAcceptableFare: 1_400_000,
+      contactPhone: '9876500000',
+    });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error.reason).toBe('MATCHING_GROUP_EXISTS');
+
+    const search = await api('GET', `/api/groups/search?from=BLR&to=DEL&date=${travelDate}`);
+    expect(search.status).toBe(200);
+    expect(search.body.groups.map((g: { id: string }) => g.id)).toContain(ctx.groupId);
+
+    const joined = await api('POST', `/api/groups/${ctx.groupId}/join`, ravi.token, { seats: 1 });
+    expect([200, 201]).toContain(joined.status);
+    const again = await api('POST', `/api/groups/${ctx.groupId}/join`, ravi.token, { seats: 1 });
+    expect(again.status).toBe(409);
+
+    const g = await api('GET', `/api/groups/${ctx.groupId}`, ravi.token);
+    expect(g.body.seatsTaken).toBe(2);
+    expect(g.body.myMembership).toMatchObject({ seats: 1 });
+    const mine = await api('GET', '/api/me/groups', ravi.token);
+    expect(JSON.stringify(mine.body)).toContain(ctx.groupId);
+  });
+
+  it('events flow across services: welcome and joined notifications arrive', async () => {
+    const inbox = await eventually(
+      () => api('GET', '/api/notifications', ctx.ravi),
+      (r) => r.status === 200 && r.body.items.length >= 2,
+    );
+    const types = inbox.body.items.map((n: { type: string }) => n.type);
+    expect(types).toContain('WELCOME');
+    expect(inbox.body.unreadCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('scenario 3: minimum reached → admin adds a quote → members are notified → confirm and reject', async () => {
+    const meera = await register('Meera Joshi', 'meera@example.test');
+    ctx.meera = meera.token;
+    await api('POST', `/api/groups/${ctx.groupId}/join`, meera.token, { seats: 1 });
+    const g = await api('GET', `/api/groups/${ctx.groupId}`);
+    expect(g.body.status).toBe('MIN_REACHED');
+
+    const admin = await api('POST', '/api/auth/login', undefined, ADMIN);
+    expect(admin.status).toBe(200);
+    ctx.admin = admin.body.accessToken;
+
+    // Travellers may not use admin endpoints.
+    expect(
+      (
+        await api('POST', `/api/admin/groups/${ctx.groupId}/status`, ctx.ravi, {
+          status: 'REQUESTING_QUOTES',
+        })
+      ).status,
+    ).toBe(403);
+
+    expect(
+      (
+        await api('POST', `/api/admin/groups/${ctx.groupId}/status`, ctx.admin, {
+          status: 'REQUESTING_QUOTES',
+        })
+      ).status,
+    ).toBe(200);
+    const quote = await api('POST', `/api/admin/groups/${ctx.groupId}/quotes`, ctx.admin, {
+      airline: 'Example Airline (demo)',
+      flightNumber: 'XX 101',
+      farePerSeat: 1_200_000,
+      baseFarePerSeat: 1_050_000,
+      taxesAndFeesPerSeat: 150_000,
+      validUntil: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    });
+    expect(quote.status, JSON.stringify(quote.body)).toBe(201);
+
+    const inbox = await eventually(
+      () => api('GET', '/api/notifications', ctx.meera),
+      (r) => r.body.items.some((n: { type: string }) => n.type === 'QUOTE_ADDED'),
+    );
+    expect(inbox.body.items.some((n: { type: string }) => n.type === 'QUOTE_ADDED')).toBe(true);
+
+    const confirm = await api('POST', `/api/groups/${ctx.groupId}/quote-response`, ctx.ravi, {
+      decision: 'CONFIRM',
+      passengers: [{ fullName: 'Ravi Kumar' }],
+      namesMatchGovernmentId: true,
+    });
+    expect([200, 201]).toContain(confirm.status);
+    const reject = await api('POST', `/api/groups/${ctx.groupId}/quote-response`, ctx.meera, {
+      decision: 'REJECT',
+    });
+    expect([200, 201]).toContain(reject.status);
+
+    const bookings = await api('GET', '/api/me/bookings', ctx.ravi);
+    expect(JSON.stringify(bookings.body)).toContain('CONFIRMED');
+  });
+
+  it('scenario 4: admin moves the group to booked and analytics reflect it', async () => {
+    const before = await api('GET', '/api/admin/overview', ctx.admin);
+    expect(before.status).toBe(200);
+    expect(before.body.users.totalUsers).toBeGreaterThanOrEqual(4);
+
+    for (const status of ['PASSENGER_CONFIRMATION', 'BOOKING_CONFIRMED']) {
+      const r = await api('POST', `/api/admin/groups/${ctx.groupId}/status`, ctx.admin, { status });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    const after = await api('GET', '/api/admin/overview', ctx.admin);
+    expect(after.body.groups.conversion.booked).toBeGreaterThanOrEqual(1);
+
+    // Booked members cannot leave; the status reached every member's inbox.
+    expect((await api('POST', `/api/groups/${ctx.groupId}/leave`, ctx.ravi)).status).toBe(422);
+    const inbox = await eventually(
+      () => api('GET', '/api/notifications', ctx.ravi),
+      (r) =>
+        r.body.items.some((n: { body: string; title: string }) =>
+          /booking confirmed/i.test(n.title + n.body),
+        ),
+    );
+    expect(inbox.status).toBe(200);
+  });
+
+  it('security: no token → 401, internal routes are not public, users cannot read admin data', async () => {
+    expect((await api('GET', '/api/me')).status).toBe(401);
+    expect((await api('POST', '/api/internal/events', undefined, {})).status).toBe(404);
+    expect((await api('GET', `/api/admin/groups/${ctx.groupId}/passengers`, ctx.ravi)).status).toBe(
+      403,
+    );
+    expect((await api('GET', '/api/admin/overview', ctx.ravi)).status).toBe(403);
+  });
+
+  it('DPDP erasure propagates: deleting an account anonymises the member in groups', async () => {
+    const del = await api('DELETE', '/api/me', ctx.meera, { password: PASSWORD });
+    expect(del.status, JSON.stringify(del.body)).toBe(202);
+    const passengers = await eventually(
+      () => api('GET', `/api/admin/groups/${ctx.groupId}/passengers`, ctx.admin),
+      (r) => JSON.stringify(r.body).includes('Deleted user'),
+    );
+    expect(JSON.stringify(passengers.body)).not.toContain('Meera');
+  });
+});

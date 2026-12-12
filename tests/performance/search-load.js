@@ -31,11 +31,16 @@ export const options = {
 
 export default function () {
   const [from, to] = ROUTES[Math.floor(Math.random() * ROUTES.length)];
-  const featured = http.get(`${BASE}/api/groups/featured?limit=6`, { tags: { endpoint: 'featured' } });
-  check(featured, { 'featured 200': (r) => r.status === 200 });
-  const search = http.get(`${BASE}/api/groups/search?from=${from}&to=${to}&date=2027-10-26&toleranceDays=2`, {
-    tags: { endpoint: 'search' },
+  const featured = http.get(`${BASE}/api/groups/featured?limit=6`, {
+    tags: { endpoint: 'featured' },
   });
+  check(featured, { 'featured 200': (r) => r.status === 200 });
+  const search = http.get(
+    `${BASE}/api/groups/search?from=${from}&to=${to}&date=2027-10-26&toleranceDays=2`,
+    {
+      tags: { endpoint: 'search' },
+    },
+  );
   check(search, { 'search 200': (r) => r.status === 200 });
   sleep(1);
 }
