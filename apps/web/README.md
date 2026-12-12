@@ -55,8 +55,12 @@ src/
 - **Mutations** go through Server Actions (Next.js checks `Origin` against `Host`). Join requests
   send a fresh `Idempotency-Key` per submit. The only Route Handler is `GET /api/health`; any future
   unsafe Route Handler needs its own `Origin`/`Sec-Fetch-Site` check.
-- **Headers.** `proxy.ts` sets a per-request nonce CSP (`script-src 'self' 'nonce-…' 'strict-dynamic'`,
-  `frame-ancestors 'none'`, `object-src 'none'`, …). `next.config.ts` adds `Referrer-Policy`,
+- **Headers.** `proxy.ts` sets a per-request nonce CSP (`script-src 'self' 'nonce-…' 'sha256-…'`,
+  `frame-ancestors 'none'`, `object-src 'none'`, …). No `'strict-dynamic'`: with Cache Components
+  the prerendered static shell carries same-origin `<script src>` tags without a nonce. Inline
+  scripts need the nonce, except React's one fixed shell snippet, allowed by hash. Do not render
+  Suspense boundaries that complete during prerender (they emit an un-nonced inline script);
+  request-dependent UI such as the active nav link renders after `connection()`. `next.config.ts` adds `Referrer-Policy`,
   `Permissions-Policy`, `X-Frame-Options`, `X-Content-Type-Options` and HSTS in production.
 
 ## Configuration
@@ -116,8 +120,7 @@ needs network access for Google Fonts. `apps/web/Dockerfile.dockerignore` is the
 
 ## Known gaps
 
-- The backend services are being built in parallel and are not merged; pages that need data render
-  graceful "service unavailable" states without them, and the E2E specs cannot pass yet.
+- Pages that need data render a graceful "service unavailable" state when the gateway is down.
 - The nonce CSP uses `style-src 'self' 'unsafe-inline'` because inline `style` attributes (Radix
   positioning, progress bars) cannot carry a nonce.
 - Refresh-token dedupe is per process. With several web replicas, two concurrent refreshes with the
