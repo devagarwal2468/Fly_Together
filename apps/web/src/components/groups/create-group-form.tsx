@@ -15,6 +15,8 @@ import { cn } from '@/lib/cn';
 import { useNow } from '@/lib/hooks/use-now';
 import { todayIst } from '@/lib/format';
 
+const BOOKING_HORIZON_DAYS = 330;
+
 export interface CreateDefaults {
   from?: string | null;
   to?: string | null;
@@ -76,6 +78,8 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
   const [seats, setSeats] = useState(Number(v.seats ?? defaults.seats ?? 1) || 1);
   const now = useNow(60 * 60_000);
   const minDate = now ? todayIst(now) : undefined;
+  // The groups service's default booking horizon; the service still enforces its own setting.
+  const maxDate = now ? todayIst(new Date(now.getTime() + BOOKING_HORIZON_DAYS * 86_400_000)) : undefined;
   const sameCity = from && to && from === to ? "Choose a different city from 'From'" : undefined;
   const errorList = Object.entries(fe);
 
@@ -114,10 +118,10 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field id="cg-date" label="Travel date" error={fe.travelDate}>
-            <Input {...fieldAria('cg-date', { error: fe.travelDate })} type="date" name="travelDate" min={minDate} required defaultValue={v.travelDate ?? defaults.date ?? ''} />
+            <Input {...fieldAria('cg-date', { error: fe.travelDate })} type="date" name="travelDate" min={minDate} max={maxDate} required defaultValue={v.travelDate ?? defaults.date ?? ''} />
           </Field>
           <Field id="cg-return" label="Return date" optional error={fe.returnDate} hint="Leave empty for one way.">
-            <Input {...fieldAria('cg-return', { hint: true, error: fe.returnDate })} type="date" name="returnDate" min={minDate} defaultValue={v.returnDate ?? ''} />
+            <Input {...fieldAria('cg-return', { hint: true, error: fe.returnDate })} type="date" name="returnDate" min={minDate} max={maxDate} defaultValue={v.returnDate ?? ''} />
           </Field>
         </div>
       </Step>

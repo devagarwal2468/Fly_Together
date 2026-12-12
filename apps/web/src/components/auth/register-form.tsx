@@ -40,7 +40,7 @@ export function RegisterForm({ next }: { next: string }) {
         id="reg-password"
         label="Password"
         error={fe.password}
-        hint={`At least ${PASSWORD_MIN} characters (up to ${PASSWORD_MAX}). No special characters required: a few unrelated words make a strong, memorable password. Paste from a password manager is fine.`}
+        hint={`At least ${PASSWORD_MIN} characters (up to ${PASSWORD_MAX}). No special characters required: a few unrelated words make a strong, memorable password. It must not contain the part of your email before the @. Pasting from a password manager is fine.`}
       >
         <PasswordInput
           {...fieldAria('reg-password', { hint: true, error: fe.password })}
