@@ -110,7 +110,13 @@ describe('F11: lock order group → member → booking', () => {
     const { asha } = await confirmedRequest();
     const [g] = await t.services.groups.myGroups(asha);
     await recorded.quotes.respond(g!.id, RespondToQuoteInput.parse({ decision: 'REJECT' }), asha);
-    expect(calls[0]).toBe('groups.findByIdForUpdate');
+    // F8d: the user lock comes first (user → group), so a consent withdrawal for the same user
+    // cannot interleave with a confirmation.
+    expect(calls.slice(0, 3), calls.join(' > ')).toEqual([
+      'members.lockUser',
+      'erasedUsers.isErased',
+      'groups.findByIdForUpdate',
+    ]);
     expect(calls.indexOf('members.setDecision'), calls.join(' > ')).toBeLessThan(
       calls.indexOf('bookings.replace'),
     );

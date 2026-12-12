@@ -264,6 +264,39 @@ describe('FlyTogether system (4 services, real processes, via gateway)', () => {
     expect(JSON.stringify(bookings.body)).toContain('CONFIRMED');
   });
 
+  // F8d: identity → groups through the outbox. Withdrawing data-sharing consent cancels the
+  // unbooked confirmation and blocks new ones; giving it again allows confirming again.
+  it('consent withdrawal reaches groups: confirmation cancelled and refused until consent is given again', async () => {
+    const consent = '/api/me/consents/group-booking-data-sharing';
+    expect((await api('POST', `${consent}/withdraw`, ctx.ravi)).status).toBe(200);
+    const bookings = await eventually(
+      () => api('GET', '/api/me/bookings', ctx.ravi),
+      (r) => JSON.stringify(r.body).includes('CANCELLED'),
+    );
+    expect(JSON.stringify(bookings.body)).toContain('CANCELLED');
+    const confirmBody = {
+      decision: 'CONFIRM',
+      passengers: [{ fullName: 'Ravi Kumar' }],
+      namesMatchGovernmentId: true,
+    };
+    const refused = await api(
+      'POST',
+      `/api/groups/${ctx.groupId}/quote-response`,
+      ctx.ravi,
+      confirmBody,
+    );
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.reason).toBe('CONSENT_REQUIRED');
+
+    expect((await api('POST', `${consent}/grant`, ctx.ravi)).status).toBe(201);
+    const confirmed = await eventually(
+      () => api('POST', `/api/groups/${ctx.groupId}/quote-response`, ctx.ravi, confirmBody),
+      (r) => r.status === 200 || r.status === 201,
+    );
+    expect([200, 201], JSON.stringify(confirmed.body)).toContain(confirmed.status);
+    expect(confirmed.body.status).toBe('CONFIRMED');
+  });
+
   it('scenario 4: admin moves the group to booked and analytics reflect it', async () => {
     const before = await api('GET', '/api/admin/overview', ctx.admin);
     expect(before.status).toBe(200);

@@ -50,6 +50,13 @@
       "when": 1797060441911,
       "tag": "0006_processed_events_purge_index",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797060825014,
+      "tag": "0007_user_consents",
+      "breakpoints": true
     }
   ]
 }
