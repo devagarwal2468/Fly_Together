@@ -15,8 +15,9 @@ import { jwksRoutes } from './routes/jwks';
 import { meRoutes } from './routes/me';
 import { createAccountService } from './services/account-service';
 import { createAdminService } from './services/admin-service';
-import { createAuthService, type LockoutPolicy } from './services/auth-service';
+import { createAuthService } from './services/auth-service';
 import { systemClock, type Clock } from './services/clock';
+import type { LoginThrottlePolicy } from './services/login-throttle';
 import type { PasswordHasher } from './services/password-hasher';
 
 export const SERVICE_NAME = 'identity';
@@ -33,7 +34,9 @@ export interface AppDeps {
   policyVersion: string;
   readinessCheck: () => Promise<boolean>;
   clock?: Clock;
-  lockout?: LockoutPolicy;
+  throttle?: LoginThrottlePolicy;
+  /** Secret the login-throttle keys are derived from (same on every replica). */
+  throttleSecret?: string;
   /** Keyed hash of the client IP for consent records; null when not configured. */
   hashIp?: (ip: string) => string | null;
   trustProxy?: boolean;
@@ -67,7 +70,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     clock,
     refreshTokenTtlDays: deps.refreshTokenTtlDays,
     policyVersion: deps.policyVersion,
-    ...(deps.lockout ? { lockout: deps.lockout } : {}),
+    ...(deps.throttle ? { throttle: deps.throttle } : {}),
+    ...(deps.throttleSecret ? { throttleSecret: deps.throttleSecret } : {}),
   });
   const account = createAccountService({ store: deps.store, auth, clock });
   const admin = createAdminService({ store: deps.store, clock });

@@ -84,7 +84,10 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
   only identity can mint tokens. Refresh tokens are opaque random strings stored **hashed**, rotated on every use,
   with reuse detection that revokes the whole token family.
 - **Passwords:** argon2id (m=19456 KiB, t=2, p=1 — OWASP Password Storage Cheat Sheet baseline), min 15 / max 128 chars (NIST SP 800-63B-4, no composition rules), common-password blocklist,
-  dummy hash on unknown email to equalise timing, temporary lockout after repeated failures.
+  dummy hash on unknown email to equalise timing. Sign-in throttling counts failures per HMAC(email, client IP)
+  (5 / 15 min) and per HMAC(email) (50 / 15 min) in `login_throttle`, reserving each attempt atomically before
+  argon2 runs; unknown emails are throttled identically and every refusal is `429 TOO_MANY_ATTEMPTS`, so neither the
+  status nor the timing reveals whether an account exists.
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can
   only read/modify their own memberships, bookings and notifications.

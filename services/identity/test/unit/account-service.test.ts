@@ -33,7 +33,9 @@ const input = (over: Partial<RegisterInput>): RegisterInput => ({
 });
 
 beforeEach(async () => {
-  await db.execute(sql`truncate users, refresh_tokens, consents, outbox_events cascade`);
+  await db.execute(
+    sql`truncate users, refresh_tokens, consents, outbox_events, login_throttle cascade`,
+  );
   clock = fakeClock();
   const store = createDrizzleStore(db, clock);
   auth = await createAuthService({
@@ -146,7 +148,7 @@ describe('erasure', () => {
     for (let i = 0; i < 4; i++) await appError(account.erase(asha.user.id, 'wrong wrong wrong'));
     const e = await appError(account.erase(asha.user.id, 'wrong wrong wrong'));
     expect(e.statusCode).toBe(429);
-    expect(e.reason).toBe('ACCOUNT_LOCKED');
+    expect(e.reason).toBe('TOO_MANY_ATTEMPTS');
   });
 
   it('anonymises the user, revokes tokens, withdraws consents and emits user.erased', async () => {

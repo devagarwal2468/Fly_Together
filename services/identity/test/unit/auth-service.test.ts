@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { AuthResult, type RegisterInput } from '@ft/contracts';
-import { AppError, ConflictError, createLocalVerifier, type Database } from '@ft/platform';
+import { AppError, ConflictError, createLocalVerifier, rowsOf, type Database } from '@ft/platform';
 import { consents, outboxEvents, refreshTokens, users } from '../../src/db/schema';
 import { createDrizzleStore } from '../../src/repositories/drizzle';
 import type { IdentityStore } from '../../src/repositories/types';
@@ -35,7 +35,9 @@ async function build(store?: IdentityStore) {
 }
 
 beforeEach(async () => {
-  await db.execute(sql`truncate users, refresh_tokens, consents, outbox_events cascade`);
+  await db.execute(
+    sql`truncate users, refresh_tokens, consents, outbox_events, login_throttle cascade`,
+  );
   clock = fakeClock();
   hasher = fakeHasher();
   auth = await build();
@@ -215,25 +217,25 @@ describe('login', () => {
   it('locks the account for 15 minutes after 5 consecutive failures', async () => {
     const bad = () => auth.login({ email: 'asha@example.com', password: 'wrong wrong wrong' });
     for (let i = 0; i < 4; i++) await expectAppError(bad(), 401, 'UNAUTHENTICATED');
-    const locked = await expectAppError(bad(), 429, 'RATE_LIMITED', 'ACCOUNT_LOCKED');
+    const locked = await expectAppError(bad(), 429, 'RATE_LIMITED', 'TOO_MANY_ATTEMPTS');
     expect(locked.message).not.toMatch(/\d/); // generic: no unlock time or counts
 
-    // While locked even the right password is refused, without touching the hash.
+    // While locked even the right password is refused: the real hash is never checked, but a
+    // dummy hash is, so the refusal costs the same as any other answer (F3, timing).
     const calls = hasher.verifyCalls.length;
     clock.advance(14 * MINUTE);
     await expectAppError(
       auth.login({ email: 'asha@example.com', password: PASSWORD }),
       429,
       'RATE_LIMITED',
-      'ACCOUNT_LOCKED',
+      'TOO_MANY_ATTEMPTS',
     );
-    expect(hasher.verifyCalls).toHaveLength(calls);
+    expect(hasher.verifyCalls).toHaveLength(calls + 1);
+    expect(hasher.verifyCalls.at(-1)).not.toBe(`fake$${PASSWORD}`);
 
     clock.advance(1 * MINUTE + 1);
     const ok = await auth.login({ email: 'asha@example.com', password: PASSWORD });
     expect(ok.user.email).toBe('asha@example.com');
-    const [row] = await db.select().from(users);
-    expect(row).toMatchObject({ failedLoginCount: 0, lockedUntil: null });
   });
 
   // F1: the lock used to be checked on a row read before hashing, so requests already in flight
@@ -256,9 +258,82 @@ describe('login', () => {
     for (let i = 0; i < 4; i++) await expectAppError(bad(), 401, 'UNAUTHENTICATED');
     await auth.login({ email: 'asha@example.com', password: PASSWORD });
     for (let i = 0; i < 4; i++) await expectAppError(bad(), 401, 'UNAUTHENTICATED');
-    const [row] = await db.select().from(users);
-    expect(row!.failedLoginCount).toBe(4);
-    expect(row!.lockedUntil).toBeNull();
+    // 4 failures since the success: the 5th one locks.
+    await expectAppError(bad(), 429, 'RATE_LIMITED', 'TOO_MANY_ATTEMPTS');
+  });
+});
+
+describe('login throttling (F3)', () => {
+  const EMAIL = 'asha@example.com';
+  const from = (clientIp: string, password: string, email = EMAIL) =>
+    auth.login({ email, password }, { clientIp });
+
+  beforeEach(async () => {
+    await auth.register(input(), { ipHash: null });
+    hasher.verifyCalls.length = 0;
+  });
+
+  it('soft-locks one (email, client) pair after 5 failures in 15 minutes; other clients unaffected', async () => {
+    for (let i = 0; i < 4; i++) await expectAppError(from('ip-a', 'wrong'), 401, 'UNAUTHENTICATED');
+    await expectAppError(from('ip-a', 'wrong'), 429, 'RATE_LIMITED', 'TOO_MANY_ATTEMPTS');
+    await expectAppError(from('ip-a', PASSWORD), 429, 'RATE_LIMITED', 'TOO_MANY_ATTEMPTS');
+    expect((await from('ip-b', PASSWORD)).user.email).toBe(EMAIL);
+  });
+
+  it('throttles unknown emails exactly like known ones, with a hash verify on every path', async () => {
+    const outcome = async (p: Promise<unknown>) => {
+      const e = await p.then(
+        () => undefined,
+        (err: unknown) => err as AppError,
+      );
+      return e && { status: e.statusCode, code: e.code, reason: e.reason, message: e.message };
+    };
+    for (let i = 0; i < 7; i++) {
+      const before = hasher.verifyCalls.length;
+      const known = await outcome(from('ip-a', 'wrong'));
+      expect(hasher.verifyCalls.length - before).toBe(1);
+      const unknown = await outcome(from('ip-a', 'wrong', 'nobody@example.com'));
+      expect(hasher.verifyCalls.length - before).toBe(2);
+      expect(unknown).toEqual(known);
+    }
+  });
+
+  it('caps guesses per email across all clients at 50 per 15 minutes (distributed guessing)', async () => {
+    for (let i = 0; i < 50; i++) await from(`bot-${i}`, 'wrong').catch(() => {});
+    await expectAppError(from('owner-ip', PASSWORD), 429, 'RATE_LIMITED', 'TOO_MANY_ATTEMPTS');
+    clock.advance(15 * MINUTE + 1);
+    expect((await from('owner-ip', PASSWORD)).user.email).toBe(EMAIL);
+  });
+
+  it('forgets failures older than the 15-minute window', async () => {
+    for (let i = 0; i < 4; i++) await from('ip-a', 'wrong').catch(() => {});
+    clock.advance(15 * MINUTE + 1);
+    for (let i = 0; i < 4; i++) await expectAppError(from('ip-a', 'wrong'), 401, 'UNAUTHENTICATED');
+  });
+
+  it('purgeStale drops rows untouched for a day unless they hold an active lock', async () => {
+    const store = createDrizzleStore(db, clock);
+    for (let i = 0; i < 5; i++) await from('ip-a', 'wrong').catch(() => {}); // locks ip-a's pair
+    await from('ip-b', 'wrong').catch(() => {});
+    const count = async () =>
+      rowsOf<{ n: number }>(
+        await db.execute(sql`select count(*)::int as n from login_throttle`),
+      )[0]!.n;
+    expect(await count()).toBe(3); // two pairs + the email key
+    const later = new Date(clock().getTime() + 10 * MINUTE);
+    expect(await store.loginThrottle.purgeStale(later, clock())).toBe(2); // the locked pair stays
+    expect(await count()).toBe(1);
+  });
+
+  it('stores only keyed hashes: no email or IP in the throttle table', async () => {
+    await from('203.0.113.66', 'wrong').catch(() => {});
+    await from('203.0.113.66', 'wrong', 'nobody@example.com').catch(() => {});
+    const rows = rowsOf<Record<string, unknown>>(
+      await db.execute(sql`select * from login_throttle`),
+    );
+    expect(rows.length).toBe(4); // (email, ip) and email keys, for each email
+    const dump = JSON.stringify(rows);
+    for (const s of ['asha', 'nobody', '203.0.113.66']) expect(dump).not.toContain(s);
   });
 });
 

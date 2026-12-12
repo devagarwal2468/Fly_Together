@@ -15,6 +15,13 @@
       "when": 1797051425388,
       "tag": "0001_consents_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797055569263,
+      "tag": "0002_login_throttle",
+      "breakpoints": true
     }
   ]
 }

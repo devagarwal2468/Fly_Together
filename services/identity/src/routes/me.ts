@@ -21,7 +21,7 @@ export function meRoutes(
 
   app.delete('/me', { preHandler }, async (req, reply) => {
     const { password } = EraseAccountInput.parse(req.body ?? {});
-    await deps.account.erase(currentUser(req).sub, password);
+    await deps.account.erase(currentUser(req).sub, password, { clientIp: req.ip });
     return reply.code(202).send({ status: 'accepted' });
   });
 

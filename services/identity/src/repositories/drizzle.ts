@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { enqueueEvent, type Database, type Executor } from '@ft/platform';
-import { consents, outboxEvents, refreshTokens, users } from '../db/schema';
+import { consents, loginThrottle, outboxEvents, refreshTokens, users } from '../db/schema';
 import type {
   ConsentRepository,
   IdentityStore,
+  LoginThrottleRepository,
   OutboxRepository,
   RefreshTokenRepository,
   Repositories,
@@ -41,53 +42,6 @@ function userRepository(db: Executor): UserRepository {
         .where(and(eq(users.id, id), isNull(users.erasedAt)))
         .returning();
       return rows[0];
-    },
-    async reserveLoginAttempt(id, now, { maxAttempts, lockUntil }) {
-      const nowTs = sql`${now.toISOString()}::timestamptz`;
-      // The WHERE admits only unlocked rows (no lock, or an expired one). An expired lock starts
-      // a new cycle at 1; going past maxAttempts sets the lock and refuses this attempt.
-      const rows = await db
-        .update(users)
-        .set({
-          failedLoginCount: sql`case when ${users.lockedUntil} is not null then 1 else ${users.failedLoginCount} + 1 end`,
-          lockedUntil: sql`case when ${users.lockedUntil} is null and ${users.failedLoginCount} + 1 > ${maxAttempts} then ${lockUntil.toISOString()}::timestamptz else null end`,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(users.id, id),
-            sql`(${users.lockedUntil} is null or ${users.lockedUntil} <= ${nowTs})`,
-          ),
-        )
-        .returning({ lockedUntil: users.lockedUntil });
-      return { allowed: rows.length === 1 && rows[0]!.lockedUntil === null };
-    },
-    async recordFailedLogin(id, now, { maxAttempts, lockUntil }) {
-      const nowTs = sql`${now.toISOString()}::timestamptz`;
-      // Keeps an active lock as it is; never resets the counter (it restarts when a lock expires).
-      const rows = await db
-        .update(users)
-        .set({
-          lockedUntil: sql`case when ${users.lockedUntil} > ${nowTs} then ${users.lockedUntil} else ${lockUntil.toISOString()}::timestamptz end`,
-          updatedAt: now,
-        })
-        .where(and(eq(users.id, id), sql`${users.failedLoginCount} >= ${maxAttempts}`))
-        .returning({ lockedUntil: users.lockedUntil });
-      const lockedUntil = rows[0]?.lockedUntil ?? null;
-      return { lockedUntil: lockedUntil && lockedUntil > now ? lockedUntil : null };
-    },
-    async resetFailedLoginsIfUnlocked(id, now) {
-      const rows = await db
-        .update(users)
-        .set({ failedLoginCount: 0, lockedUntil: null, updatedAt: now })
-        .where(
-          and(
-            eq(users.id, id),
-            sql`(${users.lockedUntil} is null or ${users.lockedUntil} <= ${now.toISOString()}::timestamptz)`,
-          ),
-        )
-        .returning({ id: users.id });
-      return rows.length === 1;
     },
     async anonymise(id, now) {
       await db
@@ -218,6 +172,70 @@ function consentRepository(db: Executor): ConsentRepository {
   };
 }
 
+const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+
+function loginThrottleRepository(db: Executor): LoginThrottleRepository {
+  const unlocked = (now: Date) =>
+    or(isNull(loginThrottle.lockedUntil), sql`${loginThrottle.lockedUntil} <= ${ts(now)}`);
+  return {
+    async reserve(key, now, { maxAttempts, windowStart, lockUntil }) {
+      // ON CONFLICT updates only unlocked rows (setWhere); a locked row returns nothing. A row
+      // whose window ended or whose lock expired starts a new window at 1.
+      const fresh = sql`(login_throttle.locked_until is not null or login_throttle.window_started_at <= ${ts(windowStart)})`;
+      const rows = await db
+        .insert(loginThrottle)
+        .values({ key, failedCount: 1, windowStartedAt: now, lockedUntil: null, updatedAt: now })
+        .onConflictDoUpdate({
+          target: loginThrottle.key,
+          set: {
+            failedCount: sql`case when ${fresh} then 1 else login_throttle.failed_count + 1 end`,
+            windowStartedAt: sql`case when ${fresh} then ${ts(now)} else login_throttle.window_started_at end`,
+            lockedUntil: sql`case when not ${fresh} and login_throttle.failed_count + 1 > ${maxAttempts} then ${ts(lockUntil)} else null end`,
+            updatedAt: now,
+          },
+          setWhere: sql`login_throttle.locked_until is null or login_throttle.locked_until <= ${ts(now)}`,
+        })
+        .returning({ lockedUntil: loginThrottle.lockedUntil });
+      return rows.length === 1 && rows[0]!.lockedUntil === null;
+    },
+    async recordFailure(key, now, { maxAttempts, lockUntil }) {
+      // Keeps an active lock; never resets the counter (the window does that).
+      const rows = await db
+        .update(loginThrottle)
+        .set({
+          lockedUntil: sql`case when ${loginThrottle.lockedUntil} > ${ts(now)} then ${loginThrottle.lockedUntil} else ${ts(lockUntil)} end`,
+          updatedAt: now,
+        })
+        .where(and(eq(loginThrottle.key, key), sql`${loginThrottle.failedCount} >= ${maxAttempts}`))
+        .returning({ key: loginThrottle.key });
+      return rows.length === 1;
+    },
+    async isLocked(key, now) {
+      const rows = await db
+        .select({ key: loginThrottle.key })
+        .from(loginThrottle)
+        .where(and(eq(loginThrottle.key, key), gt(loginThrottle.lockedUntil, now)))
+        .limit(1);
+      return rows.length === 1;
+    },
+    async resetIfUnlocked(key, now) {
+      const rows = await db
+        .update(loginThrottle)
+        .set({ failedCount: 0, windowStartedAt: now, lockedUntil: null, updatedAt: now })
+        .where(and(eq(loginThrottle.key, key), unlocked(now)))
+        .returning({ key: loginThrottle.key });
+      return rows.length === 1;
+    },
+    async purgeStale(before, now) {
+      const rows = await db
+        .delete(loginThrottle)
+        .where(and(lt(loginThrottle.updatedAt, before), unlocked(now)))
+        .returning({ key: loginThrottle.key });
+      return rows.length;
+    },
+  };
+}
+
 function outboxRepository(db: Executor): OutboxRepository {
   return {
     async scrubUser(userId) {
@@ -245,6 +263,7 @@ function repositories(db: Executor, clock: () => Date): Repositories {
     users: userRepository(db),
     refreshTokens: refreshTokenRepository(db),
     consents: consentRepository(db),
+    loginThrottle: loginThrottleRepository(db),
     outbox: outboxRepository(db),
     events: {
       async publish(type, payload) {

@@ -78,8 +78,12 @@ headers `authorization, content-type, idempotency-key, x-request-id`; exposed he
 - **Refresh token:** opaque, 32 random bytes base64url (43 chars). Lifetime `REFRESH_TOKEN_TTL_DAYS` (default **30**).
   Rotated on every refresh. Presenting an already-rotated or revoked token revokes the **whole token family** (reuse
   detection) and returns 401.
-- **Login lockout:** 5 consecutive failed passwords lock the account for 15 min (`429 RATE_LIMITED`, reason
-  `ACCOUNT_LOCKED`). While locked, even the correct password is refused.
+- **Login throttling:** failed sign-ins are counted per email _and client IP_ (5 per 15 min, then that client is
+  refused for 15 min) and per email across all clients (50 per 15 min, against distributed guessing). A refused attempt
+  gets `429 RATE_LIMITED`, reason `TOO_MANY_ATTEMPTS`, even with the correct password. Unknown emails are throttled
+  exactly like registered ones and get the same status, body and argon2 cost, so the answer never reveals whether an
+  account exists. The client IP is identity's `req.ip`, i.e. the gateway's `x-forwarded-for` only when identity runs
+  with `TRUST_PROXY=true`; otherwise every client behind the gateway shares one per-email bucket.
 
 Auth levels used below:
 
@@ -108,7 +112,7 @@ Every error has this shape (`ErrorResponse` in `packages/contracts/src/errors.ts
 }
 ```
 
-`reason` is present only for errors that carry one (all 409 and 422, and `ACCOUNT_LOCKED`). `details` is present only when
+`reason` is present only for errors that carry one (all 409 and 422, and `TOO_MANY_ATTEMPTS`). `details` is present only when
 set (for example `[{ path, message }]` on validation errors, `{ groupIds }` on `MATCHING_GROUP_EXISTS`). `requestId` is
 set by the services and gateway.
 
@@ -121,7 +125,7 @@ set by the services and gateway.
 | 404             | `NOT_FOUND`            | Unknown route (gateway or service) or missing resource.                                                                                                                                  |
 | 409             | `CONFLICT`             | `ConflictError` / explicit `AppError(409)`; always has `reason`.                                                                                                                         |
 | 422             | `BUSINESS_RULE`        | `BusinessRuleError`; always has `reason`.                                                                                                                                                |
-| 429             | `RATE_LIMITED`         | Gateway rate limiter (no `reason`); account lockout (`reason: ACCOUNT_LOCKED`).                                                                                                          |
+| 429             | `RATE_LIMITED`         | Gateway rate limiter (no `reason`); sign-in throttling (`reason: TOO_MANY_ATTEMPTS`).                                                                                                    |
 | 503             | `UPSTREAM_UNAVAILABLE` | Gateway could not reach a service (connection error or `UPSTREAM_TIMEOUT_MS`, default 10 s), or the overview could not read both stats.                                                  |
 | 500             | `INTERNAL`             | Unhandled error; message is generic, stack never sent.                                                                                                                                   |
 
@@ -262,7 +266,7 @@ Errors: `400` (schema or password policy, `details[].path = "password"`), `409 E
 Body `LoginInput`: `email` (as above), `password` (string 1–128). **200** `AuthResult`.
 
 Errors: `401` "Invalid email or password" (unknown, erased or wrong password; timing is equalised with a dummy hash),
-`429 ACCOUNT_LOCKED`, `429` rate limit.
+`429 TOO_MANY_ATTEMPTS` (sign-in throttling, same answer for registered and unknown emails), `429` rate limit.
 
 ### 3.3 `POST /api/auth/refresh`: public, 10/min
 
@@ -303,7 +307,7 @@ Body `EraseAccountInput`: `password` (string 1–128). Send `Content-Type: appli
 one transaction, then emits `user.erased` (groups and notifications erase their copies asynchronously, see
 `DATABASE_SCHEMA.md` §6).
 
-Errors: `401` "Incorrect password" (counts towards lockout), `429 ACCOUNT_LOCKED`, `401` if already erased.
+Errors: `401` "Incorrect password" (counts towards sign-in throttling), `429 TOO_MANY_ATTEMPTS`, `401` if already erased.
 
 > **Note:** an access token issued before erasure keeps working on groups and notifications until it expires (up to
 > `ACCESS_TOKEN_TTL_SECONDS`), because those services check only the token signature.

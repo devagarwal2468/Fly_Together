@@ -63,6 +63,8 @@ async function main(): Promise<void> {
     refreshTokenTtlDays: config.REFRESH_TOKEN_TTL_DAYS,
     policyVersion: config.POLICY_VERSION,
     hashIp: createIpHasher(config.EVENT_SIGNING_SECRET),
+    // HKDF with its own label inside createThrottleKeys, so this key differs from the IP-hash key.
+    throttleSecret: config.EVENT_SIGNING_SECRET,
     trustProxy: config.TRUST_PROXY,
     readinessCheck: () => database.ping(),
   });
@@ -79,7 +81,16 @@ async function main(): Promise<void> {
   if (config.EVENT_SUBSCRIBERS.length > 0) relay.start();
   else logger.warn('EVENT_SUBSCRIBERS is empty: events stay in the outbox until one is configured');
 
+  // Throttle rows untouched for a day hold no useful state; delete them hourly.
+  const throttlePurge = setInterval(() => {
+    const now = new Date();
+    store.loginThrottle
+      .purgeStale(new Date(now.getTime() - 24 * 3_600_000), now)
+      .catch((err: unknown) => logger.error({ err }, 'login throttle purge failed'));
+  }, 3_600_000).unref();
+
   installGracefulShutdown(app, async () => {
+    clearInterval(throttlePurge);
     relay.stop();
     await database.close();
   });

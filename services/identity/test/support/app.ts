@@ -21,7 +21,7 @@ export interface TestApp {
 }
 
 /** buildApp over in-memory PGlite with the committed migrations and the real argon2 hasher. */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp(opts: { trustProxy?: boolean } = {}): Promise<TestApp> {
   const { db, close } = await migratedTestDb();
   const keys = await loadSigningKeys({ nodeEnv: 'test', dataDir: 'memory://' });
   const hasher = createArgon2Hasher();
@@ -38,6 +38,8 @@ export async function createTestApp(): Promise<TestApp> {
     policyVersion: '2026-12-12',
     hashIp: (ip) => `hash-of-${ip}`.padEnd(64, '0').slice(0, 64),
     readinessCheck: async () => true,
+    trustProxy: opts.trustProxy ?? false,
+    throttleSecret: 'test-login-throttle-secret-0123456789',
   });
   await app.ready();
   const bodies: string[] = [];
