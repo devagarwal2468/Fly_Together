@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
   experimental: {
-    // Only import the icons and Radix parts that are used.
+    // Only import the icons and chart parts that are used.
     optimizePackageImports: ['lucide-react', 'recharts'],
   },
   turbopack: {

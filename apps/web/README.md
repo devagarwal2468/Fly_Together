@@ -7,7 +7,8 @@ quotes, and members confirm with names exactly as on their government ID.
 > MVP demo: no real bookings or payments. A banner saying so is shown on every page, for every role.
 
 Next.js 16.5 (App Router, `cacheComponents` + Partial Prefetching), React 19, Tailwind CSS v4,
-Radix primitives, Recharts (admin only). Design spec: `docs/research/02-design-system.md`.
+native `<dialog>`, popover and `<details>` primitives (no Radix), Recharts (admin only). Design
+spec: `docs/research/02-design-system.md`.
 Security notes: `docs/research/03-architecture-and-security.md`.
 
 ## Architecture
@@ -121,8 +122,9 @@ needs network access for Google Fonts. `apps/web/Dockerfile.dockerignore` is the
 ## Known gaps
 
 - Pages that need data render a graceful "service unavailable" state when the gateway is down.
-- The nonce CSP uses `style-src 'self' 'unsafe-inline'` because inline `style` attributes (Radix
-  positioning, progress bars) cannot carry a nonce.
+- The nonce CSP uses `style-src 'self' 'unsafe-inline'` because inline `style` attributes (progress
+  bars, chart internals) cannot carry a nonce. Popover positioning sets styles through the CSSOM,
+  which CSP does not restrict.
 - Refresh-token dedupe is per process. With several web replicas, two concurrent refreshes with the
   same token could trigger the identity service's reuse detection; a shared lock is needed before
   scaling out.
