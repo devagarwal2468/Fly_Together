@@ -101,7 +101,9 @@ These numbers describe one laptop-class machine, not production capacity.
 
 - **Row-lock races on real Postgres.** PGlite runs one connection at a time, so local concurrency tests show the
   logic never oversells but cannot exercise Postgres locking. CI runs the integration suite again against a real
-  Postgres 16 container (`integration-postgres` job) to cover this.
+  Postgres 16 container (`integration-postgres` job) to cover this. Locally, `npm run verify:postgres` does the same
+  in one command (throwaway `postgres:16-alpine` container on 127.0.0.1, random password, removed at exit); it needs
+  Docker access and has not been run on the development machine yet.
 - **Docker images** have not been built on the development machine (no Docker daemon access); CI builds them.
 - **Real airline, payment, email or SMS integrations** do not exist; their adapters are simulated or log-only.
 

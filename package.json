@@ -20,6 +20,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "verify:postgres": "bash scripts/verify-real-postgres.sh",
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present",
     "dev": "node scripts/dev.mjs",

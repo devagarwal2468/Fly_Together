@@ -43,7 +43,8 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 | Paired speed run (phone, Slow 4G, 4× CPU, quieter machine)      | TBT 68–106 ms (theirs 0.7–2.5 s), LCP 0.86–1.14 s from localhost (favours us); `docs/research/04-measured-benchmark.md`                                                                                         |
 
 Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists but has never run), real iOS 16
-Safari and real Android phones, Docker images, timing metrics on a quiet machine or a deployed host.
+Safari and real Android phones, Docker images, field timings from a deployed host. Once Docker works:
+`npm run verify:postgres` runs the whole integration suite on real PostgreSQL 16.
 
 ## 3. Bugs found and fixed today (all with a regression test)
 
@@ -71,7 +72,8 @@ Safari and real Android phones, Docker images, timing metrics on a quiet machine
 ### What the owner needs to provide
 
 1. A GitHub repository URL and `gh auth login` (or an SSH key) to push `main` and `develop`.
-2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in.
+2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in. Then
+   run `npm run verify:postgres` (integration suite on real PostgreSQL) and `docker compose up --build`.
 3. For any public deployment: a host, a managed Postgres in an Indian region, real secrets in a secret manager, and
    legal review of the privacy, refund and grievance pages.
 4. Before taking real users or money: move off the university Claude account (education and research use only).
