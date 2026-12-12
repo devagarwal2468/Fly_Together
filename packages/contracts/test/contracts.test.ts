@@ -12,6 +12,7 @@ import {
   ConsentDto,
   EraseAccountInput,
   EVENT_TYPES,
+  DEFAULT_EVENT_SOURCES,
   AdminUserListQuery,
   AdminUserListResponse,
   AdminUserStats,
@@ -228,5 +229,15 @@ describe('admin user directory contracts', () => {
       nextCursor: null,
     });
     expect(AdminUserStats.parse({ totalUsers: 3, newUsersLast7Days: 1, admins: 1 }).admins).toBe(1);
+  });
+});
+
+describe('DEFAULT_EVENT_SOURCES', () => {
+  it('names exactly one producer for every event type: user.* identity, group.* groups', () => {
+    for (const type of EVENT_TYPES) {
+      expect(DEFAULT_EVENT_SOURCES[type], type).toEqual([
+        type.startsWith('user.') ? 'identity' : 'groups',
+      ]);
+    }
   });
 });

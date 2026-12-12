@@ -88,7 +88,13 @@ Every payload carries `recipientUserIds`, so consumers never call back into the 
 - **Authorization:** every service verifies the token itself (no trust in forwarded headers). Role checks use
   `can(role, action)` from `@ft/domain`. Object-level checks (BOLA) are enforced in the service layer: a user can
   only read/modify their own memberships, bookings and notifications.
-- **Service-to-service:** `/internal/*` routes require the HMAC signature and are blocked at the gateway.
+- **Service-to-service:** `/internal/*` routes require the HMAC signature and are blocked at the gateway. Consumers
+  also check the event's `source` against an allow-list per event type (`DEFAULT_EVENT_SOURCES` in `@ft/contracts`:
+  `user.*` from identity, `group.*` from groups; `registerEventConsumer` applies it unless given its own
+  `allowedSources`) and answer `403 FORBIDDEN` without processing otherwise. This is defence in depth only: every
+  service holds the same `EVENT_SIGNING_SECRET`, so a compromised service can still sign an event and claim another
+  source. **Follow-up:** per-producer keys (consumers hold a source → key map, or Ed25519 signatures so consumers
+  hold only public keys), with the destination bound into the signed string.
 - **Browser:** tokens live in `HttpOnly; Secure; SameSite=Lax` cookies set by the Next.js BFF; mutations go through
   server actions/route handlers with origin checks. Security headers via helmet / Next config.
 - **Privacy (DPDP Act 2023 minded):** co-travellers see only a seat count, plus first name + initial for members

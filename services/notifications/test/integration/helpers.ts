@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPair } from 'jose';
 import type { FastifyInstance } from 'fastify';
-import type { DomainEvent, EventType, PayloadOf } from '@ft/contracts';
+import {
+  DEFAULT_EVENT_SOURCES,
+  type DomainEvent,
+  type EventType,
+  type PayloadOf,
+} from '@ft/contracts';
 import { createLocalVerifier, createTokenIssuer, signPayload } from '@ft/platform';
 import { createTestDb, silentLogger } from '@ft/platform/testing';
 import * as schema from '../../src/db/schema';
@@ -40,7 +45,8 @@ export function makeEvent<T extends EventType>(type: T, payload: PayloadOf<T>): 
     id: randomUUID(),
     type,
     occurredAt: new Date().toISOString(),
-    source: 'groups',
+    // The real producer of this type (user.* identity, group.* groups): consumers refuse others.
+    source: DEFAULT_EVENT_SOURCES[type][0]!,
     payload,
   } as DomainEvent;
 }
