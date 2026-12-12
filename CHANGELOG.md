@@ -82,6 +82,10 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Deploy workflows failed on every successful CI run since the first push: the image path used the repository name
+  as is (`Fly_Together`) and registry paths must be lowercase. Paths are now lower-cased. Deploys are now opt-in
+  (repository variable `DEPLOY_ENABLED=true`) because no hosting target exists yet, and CI builds all five Docker
+  images without pushing, so a broken Dockerfile fails CI rather than a deploy.
 - "Invite family" did nothing on plain http (e.g. the same-WiFi demo): the Web Share and Clipboard APIs exist only
   in secure contexts and the error was swallowed. It now falls back from share sheet to clipboard to a read-only,
   pre-selected link field; closing the share sheet still does nothing more.

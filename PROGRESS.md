@@ -32,7 +32,7 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 | Level                                                           | Result                                                                                                                                                                                                          |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit + integration (Vitest, PGlite)                             | 114 files, 1,063 tests passed                                                                                                                                                                                   |
+| Unit + integration (Vitest, PGlite)                             | 115 files, 1,068 tests passed                                                                                                                                                                                   |
 | Cross-service system test (4 real processes)                    | 10/10                                                                                                                                                                                                           |
 | E2E (Playwright)                                                | 20/20: 5 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit; 0 hydration errors                                                                                                                        |
 | Load (k6, dev machine under heavy other load)                   | 287 req/s, p95 217 ms, 0 errors in 23,014 requests (916 req/s, p95 52 ms earlier with less load; read path unchanged)                                                                                           |
@@ -63,18 +63,21 @@ a deployed host.
 
 ## 4. Deployment readiness
 
-| Item                                                 | State                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| Dockerfiles (node:24-alpine, non-root, healthchecks) | Written, **never built** (user is not in the `docker` group)             |
-| `docker-compose.yml` (Postgres, per-service roles)   | Written, **never run**                                                   |
-| GitHub Actions (CI, CodeQL, dev/staging/prod deploy) | CI (5 jobs) and CodeQL **pass** on `main` (2026-12-12); deploy never run |
-| Secrets                                              | None committed; `.env.example` has placeholders that production refuses  |
-| Production checklist                                 | `docs/DEPLOYMENT_GUIDE.md`                                               |
+| Item                                                 | State                                                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Dockerfiles (node:24-alpine, non-root, healthchecks) | Written, **never built** (user is not in the `docker` group)                                                          |
+| `docker-compose.yml` (Postgres, per-service roles)   | Written, **never run**                                                                                                |
+| GitHub Actions (CI, CodeQL, dev/staging/prod deploy) | CI (6 jobs: quality on Node 20/24/26, real PostgreSQL, E2E, audit) and CodeQL **pass** (2026-12-12); deploy never run |
+| Secrets                                              | None committed; `.env.example` has placeholders that production refuses                                               |
+| Production checklist                                 | `docs/DEPLOYMENT_GUIDE.md`                                                                                            |
 
 ### What the owner needs to provide
 
-1. Done 2026-12-12: pushed to `github.com/devagarwal2468/Fly_Together` (public). Dependabot opened 9 update PRs;
-   the Node 24 → 25 ones are not LTS and should be closed; review the others after their CI passes.
+1. Done 2026-12-12: pushed to `github.com/devagarwal2468/Fly_Together` (public). Dependabot opened 10 PRs. The five
+   action bumps (plus CodeQL and docker/login, which hit the PR limit) are applied in `0589b7e`, SHAs checked against
+   the release tags. Not merged: #2 #4 #5 #7 (Node 25, end-of-life) and #10 (TypeScript 7 + ESLint 10 + Vitest 5 in
+   one PR; failed CI). `.github/dependabot.yml` now stops those; the open PRs need closing on GitHub (needs
+   `gh auth login`, or Dependabot closes superseded ones on its next run).
 2. Docker access to build and run the stack locally: `sudo usermod -aG docker $USER`, then log out and in. Then
    run `npm run verify:postgres` (integration suite on real PostgreSQL) and `docker compose up --build`.
 3. For any public deployment: a host, a managed Postgres in an Indian region, real secrets in a secret manager, and

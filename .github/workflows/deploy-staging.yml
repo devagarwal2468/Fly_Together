@@ -12,8 +12,10 @@ permissions:
 
 jobs:
   deploy:
-    # Only deploy commits whose CI run passed.
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    # Only deploy commits whose CI run passed, and only once a hosting target exists:
+    # set the repository variable DEPLOY_ENABLED=true (Settings → Variables). Until then
+    # nothing is pushed to GHCR (CI still builds every image, see ci.yml `images`).
+    if: ${{ vars.DEPLOY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
     uses: ./.github/workflows/_deploy.yml
     with:
       environment: staging
