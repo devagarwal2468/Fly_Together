@@ -1,0 +1,89 @@
+# Testing guide
+
+FlyTogether is built test-first: write the failing test, watch it fail for the expected reason, implement,
+rerun, refactor. This guide explains each test level, how to run it, and what it proves (and does not).
+
+## Quick reference
+
+| Command                                                     | What runs                                                                                             | Needs              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------ |
+| `npm run test:unit`                                         | Pure logic, service layers with fakes, HTTP plumbing                                                  | nothing            |
+| `npm run test:integration`                                  | Each service's HTTP API + real SQL migrations on PGlite; platform DB tests; the 4-process system test | nothing            |
+| `TEST_DATABASE_URL=postgres://… npm run test:integration`   | Same, against a real PostgreSQL server (one throwaway database per suite)                             | Postgres 14+       |
+| `npm test`                                                  | unit + integration                                                                                    | nothing            |
+| `npm run test:e2e`                                          | Playwright browser journeys against the full stack                                                    | Playwright browser |
+| `npm run test:perf`                                         | k6 load test of the public read path                                                                  | running stack, k6  |
+| `k6 run tests/performance/join-race.js`                     | k6 concurrency test: many users join one group at once                                                | running stack, k6  |
+| `npm run typecheck && npm run lint && npm run format:check` | Static gates                                                                                          | nothing            |
+
+## Levels
+
+### 1. Unit (`packages/*/test/*.test.ts`, `services/*/test/unit`, `apps/web/test/unit`)
+
+Business rules live in `@ft/domain` and are tested without I/O: fare and fee arithmetic in paise (including the
+brief's ₹18,000 → ₹12,199 example), the six-stage status machine, date-tolerant matching, join/leave
+eligibility and role permissions. Service layers are tested with in-memory repositories and a controllable clock
+(deadlines, lockout windows, quote expiry). Platform tests cover config fail-fast, the error envelope (no stack-trace
+leaks), HMAC signatures (tamper, replay window) and JWT verification (wrong key, expiry, `none`, wrong audience,
+wrong `typ`, invalid role).
+
+### 2. Integration (`services/*/test/integration`, `packages/*/test/integration`)
+
+Each service is built with `buildApp(deps)` against a fresh database with the **real committed migrations**, then
+exercised through HTTP with `app.inject` (gateway tests also use Supertest on a real socket). These suites cover
+every endpoint, validation errors, BOLA/IDOR (user B cannot read or change user A's data → 404/403), admin-only
+routes, idempotency-key replay and reuse, outbox rows for each event, signed event consumption and dedupe.
+
+### 3. System (`tests/integration/full-stack.test.ts`)
+
+Starts identity, groups, notifications and gateway as **separate OS processes**, each with its own embedded
+database, and drives the brief's scenarios through the gateway only:
+
+1. register → search Bengaluru → Delhi → join → updated seat count and dashboard;
+2. create group → second user's create is redirected (`MATCHING_GROUP_EXISTS`) → search finds it → join;
+3. minimum reached → admin requests quotes → adds an itemised quote → members get `QUOTE_ADDED`
+   notifications via signed events → one confirms with names as on ID, one rejects;
+4. admin moves the group to `BOOKING_CONFIRMED` → overview analytics count it; booked members cannot leave;
+   plus security checks (401/403/404 for `/internal`) and DPDP erasure propagating from identity to groups.
+
+### 4. End-to-end (`tests/e2e`, Playwright)
+
+Browser journeys for travellers and admins against the full stack started by `playwright.config.ts`.
+Locally the Firefox project runs (Chromium is used in CI).
+
+### 5. Performance and concurrency (`tests/performance`, k6)
+
+Start the backend with production-like limits raised for a single load-generator IP, seed it, then run k6:
+
+```bash
+RATE_LIMIT_MAX=10000000 AUTH_RATE_LIMIT_MAX=100000 npm run dev -- --api   # terminal 1
+npm run seed && k6 run -e SLEEP=0 tests/performance/search-load.js       # terminal 2
+k6 run -e USERS=60 tests/performance/join-race.js
+```
+
+Results measured on 2026-12-12 on the development machine (single host, Node 20, PGlite, all traffic via the gateway):
+
+| Scenario                                       | Result                                                                |
+| ---------------------------------------------- | --------------------------------------------------------------------- |
+| Search + featured, 50 VUs with 1 s think time  | 0 errors, p95 11.7 ms                                                 |
+| Search + featured, 50 VUs, no think time       | 1,379 req/s, 0 errors in 110,290 requests, p95 33 ms                  |
+| 60 users join one 40-seat group simultaneously | exactly 40 seats taken, 39 joins + creator, 21 clean 409/422 refusals |
+| Same test with the default gateway limits      | 429 `RATE_LIMITED` after 300 req/min from one IP — the limiter works  |
+
+These numbers describe one laptop-class machine, not production capacity.
+
+## What the tests do **not** prove yet
+
+- **Row-lock races on real Postgres.** PGlite runs one connection at a time, so local concurrency tests show the
+  logic never oversells but cannot exercise Postgres locking. CI runs the integration suite again against a real
+  Postgres 16 container (`integration-postgres` job) to cover this.
+- **Docker images** have not been built on the development machine (no Docker daemon access); CI builds them.
+- **Real airline, payment, email or SMS integrations** do not exist; their adapters are simulated or log-only.
+
+## Writing a new test
+
+1. Decide the level: pure rule → `@ft/domain` unit test; service behaviour → service unit test with fakes;
+   HTTP/DB behaviour → integration test with `createTestDb(schema, { migrationsFolder })`.
+2. Run it and check it fails _for the reason you expect_ (not a typo or import error).
+3. Implement, rerun, then run `npm test` before committing.
+4. For anything security-relevant, also write the negative test (wrong user, wrong role, tampered input).
