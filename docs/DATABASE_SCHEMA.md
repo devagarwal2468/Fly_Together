@@ -356,7 +356,9 @@ Index: `group_status_history_group_idx (group_id, changed_at)`. No status CHECK 
 | `response_body` | jsonb        | yes  |         | stored 2xx response                                               |
 | `created_at`    | timestamptz  | no   | `now()` | reservations older than 5 min without a result count as abandoned |
 
-PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index; no expiry job.
+PK `idempotency_keys_user_id_key_pk (user_id, key)`. No other index. Rows older than 48 h are deleted every hour by
+`startIdempotencyPurge` (started in `main.ts`; `purgeIdempotencyKeys` in `repositories/idempotency-store.ts`), a
+sequential scan that is cheap at this table's size.
 
 ### 3.7 `erased_users`
 
@@ -601,8 +603,8 @@ Erased users are excluded from the admin user list and stats, cannot log in or r
 
 What the repository contains today:
 
-- No retention or cleanup jobs exist for `outbox_events` (published or dead), `processed_events` or `idempotency_keys`;
-  all three grow without bound. (The research document suggests deleting delivered outbox rows after 7 days; that is not
+- `groups.idempotency_keys` rows are deleted after 48 h (hourly job). No retention or cleanup jobs exist for
+  `outbox_events` (published or dead) or `processed_events`; both grow without bound. (The research document suggests deleting delivered outbox rows after 7 days; that is not
   implemented.)
 - `docker-compose.yml` stores Postgres data in the `pgdata` volume. It has no backup configuration.
 - No backup, WAL-archiving or PITR configuration exists in the repo. The only guidance is in

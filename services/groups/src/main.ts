@@ -9,6 +9,11 @@ import { buildApp } from './app';
 import { loadGroupsConfig, rulesFromConfig } from './config';
 import { MIGRATIONS_FOLDER } from './db/migrations';
 import { SimulatedCommitmentProvider } from './services/payment';
+import { purgeIdempotencyKeys } from './repositories/idempotency-store';
+import { startIdempotencyPurge } from './services/idempotency-purge';
+
+/** How often expired Idempotency-Key rows (older than 48 h) are deleted. */
+const IDEMPOTENCY_PURGE_INTERVAL_MS = 60 * 60_000;
 
 /** Composition root: config → logger → db → migrate → buildApp → relay → listen. */
 async function main(): Promise<void> {
@@ -48,7 +53,15 @@ async function main(): Promise<void> {
       'EVENT_SUBSCRIBERS is empty: events stay in the outbox until a subscriber is configured',
     );
 
+  const stopPurge = startIdempotencyPurge({
+    purge: (before) => purgeIdempotencyKeys(database.db, before),
+    clock: () => new Date(),
+    intervalMs: IDEMPOTENCY_PURGE_INTERVAL_MS,
+    logger,
+  });
+
   installGracefulShutdown(app, async () => {
+    stopPurge();
     relay.stop();
     await database.close();
   });

@@ -3,6 +3,18 @@ import type { Database } from '@ft/platform';
 import { idempotencyKeys } from '../db/schema';
 import type { IdempotencyStore, ReserveResult } from '../services/idempotency';
 
+/** Stored keys (and their response bodies) are kept this long, then purged (security review F15). */
+export const IDEMPOTENCY_KEY_TTL_MS = 48 * 3_600_000;
+
+/** Deletes every key created before `before` (completed or abandoned). Returns how many. */
+export async function purgeIdempotencyKeys(db: Database, before: Date): Promise<number> {
+  const rows = await db
+    .delete(idempotencyKeys)
+    .where(lt(idempotencyKeys.createdAt, before))
+    .returning({ key: idempotencyKeys.key });
+  return rows.length;
+}
+
 /** A reservation still unanswered after this long is treated as abandoned (crashed request). */
 const STALE_RESERVATION_MS = 5 * 60_000;
 

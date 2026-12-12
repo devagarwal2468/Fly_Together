@@ -166,7 +166,8 @@ Rules:
   sorted, `undefined` dropped). The hash is taken after zod parsing, so defaults are applied, unknown keys are dropped and
   strings are normalised (e.g. whitespace in passenger names): `{"seats":2}` and `{"seats":2,"shareNameWithGroup":false}`
   are the same request.
-- Stored keys are never purged (no expiry job exists).
+- Stored keys are purged 48 hours after they were created (an hourly job in the groups process). A retry with the same
+  key after that runs as a new request.
 
 > **Note:** the key reservation, the business transaction and the "complete" write are three separate database steps. If
 > the process dies after the business commit and before "complete", an identical retry after 5 minutes runs the handler
