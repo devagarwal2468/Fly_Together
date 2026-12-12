@@ -8,6 +8,8 @@ describe('resolveRoute', () => {
     ['/api/auth/register', 'identity', '/auth/register'],
     ['/api/auth/refresh', 'identity', '/auth/refresh'],
     ['/api/me', 'identity', '/me'],
+    ['/api/me/consents', 'identity', '/me/consents'],
+    ['/api/me/consents/account/withdraw', 'identity', '/me/consents/account/withdraw'],
     ['/api/admin/users', 'identity', '/admin/users'],
     ['/api/admin/users/42', 'identity', '/admin/users/42'],
     ['/api/admin/identity-stats', 'identity', '/admin/stats'],
