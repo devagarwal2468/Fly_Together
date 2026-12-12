@@ -82,6 +82,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Service replicas starting at the same time ran database migrations concurrently (no lock). Migrations now run under
+  a PostgreSQL session advisory lock on a single connection; a real-PostgreSQL test starts four replicas at once and
+  checks every migration is recorded exactly once.
 - A PostgreSQL connection lost while idle in the pool (database restart or failover, network drop, an administrator
   ending sessions) raised an `'error'` event with no listener, which ends a Node process: any service could exit on
   a database blip. The pool now logs it and reconnects on the next query (`survivePoolErrors`); a test on the real

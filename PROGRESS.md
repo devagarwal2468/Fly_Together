@@ -110,5 +110,6 @@ a deployed host.
 - **Refresh-token dedupe in the web app** is per process (several web replicas need sticky sessions or a shared lock).
 - **Web behind no proxy** (`WEB_TRUSTED_PROXY_HOPS=0`) trusts the client's `X-Forwarded-For`; production must run the
   web app behind a proxy and set it to 1 or more.
-- **Boot-time migrations** take no lock; run them as a separate deploy step when there are several replicas.
+- **Boot-time migrations** now hold a PostgreSQL advisory lock, so replicas starting together apply each migration
+  once (tested on real PostgreSQL in CI). A separate migrate step before rollout is still the cleaner deploy shape.
 - **Cancellation/refund terms** are placeholders; airline quotes are entered manually (no GDS/NDC integration).
