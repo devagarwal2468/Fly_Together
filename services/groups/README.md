@@ -93,7 +93,8 @@ Signed in:
 | `GET /me/bookings`                | My booking requests (without passenger names).                                                                                                                                                                                                  |
 | `POST /bookings/:id/cancel`       | Owner only (404 otherwise). 422 `BOOKING_LOCKED` once booked (refunds are offline).                                                                                                                                                             |
 
-`POST /groups`, `/join` and `/quote-response` accept `Idempotency-Key`: same key + same body
+`POST /groups`, `/join`, `/quote-response`, `/leave`, `/bookings/:id/cancel` and
+`/admin/groups/:id/quotes` accept `Idempotency-Key`: same key + same body
 replays the stored response (`idempotent-replayed: true`); a different body gets 422
 `IDEMPOTENCY_KEY_REUSED`; a still-running duplicate gets 409 `IDEMPOTENCY_IN_PROGRESS`. Only
 successful responses are stored.

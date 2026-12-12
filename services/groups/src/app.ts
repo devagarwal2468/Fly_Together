@@ -55,7 +55,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   await app.register(publicRoutes(services, deps.verifier, refuseErased));
   await app.register(memberRoutes(services, deps.verifier, idem, refuseErased));
-  await app.register(adminRoutes(services, deps.verifier, refuseErased));
+  await app.register(adminRoutes(services, deps.verifier, idem, refuseErased));
   if (deps.eventSigningSecret) {
     registerEventConsumer(app, {
       db: deps.db,

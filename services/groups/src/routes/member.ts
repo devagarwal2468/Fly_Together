@@ -34,10 +34,16 @@ export function memberRoutes(
       },
     );
 
-    app.post('/groups/:id/leave', { preHandler: requirePermission('group:leave') }, async (req) => {
-      const { id } = IdParams.parse(req.params);
-      return services.membership.leave(id, requireActor(req));
-    });
+    app.post(
+      '/groups/:id/leave',
+      { preHandler: requirePermission('group:leave') },
+      async (req, reply) => {
+        const { id } = IdParams.parse(req.params);
+        return idempotent(idem, req, reply, 200, null, () =>
+          services.membership.leave(id, requireActor(req)),
+        );
+      },
+    );
 
     app.post(
       '/groups/:id/quote-response',
@@ -59,9 +65,11 @@ export function memberRoutes(
       bookings: await services.bookings.mine(requireActor(req)),
     }));
 
-    app.post('/bookings/:id/cancel', async (req) => {
+    app.post('/bookings/:id/cancel', async (req, reply) => {
       const { id } = IdParams.parse(req.params);
-      return services.bookings.cancel(id, requireActor(req));
+      return idempotent(idem, req, reply, 200, null, () =>
+        services.bookings.cancel(id, requireActor(req)),
+      );
     });
   };
 }

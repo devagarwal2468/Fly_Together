@@ -145,6 +145,9 @@ Implemented in `services/groups/src/services/idempotency.ts` and `repositories/i
 - `POST /api/groups` (create)
 - `POST /api/groups/{id}/join`
 - `POST /api/groups/{id}/quote-response`
+- `POST /api/groups/{id}/leave` (no body; the hash covers the route only)
+- `POST /api/bookings/{id}/cancel` (no body)
+- `POST /api/admin/groups/{id}/quotes` (a retried quote is replayed, not created a second time)
 
 Rules:
 
@@ -169,9 +172,6 @@ Rules:
 > the process dies after the business commit and before "complete", an identical retry after 5 minutes runs the handler
 > again. Business rules then usually refuse it (`ALREADY_MEMBER`, `MATCHING_GROUP_EXISTS`), so the client gets an error
 > instead of the original success.
-
-> **Note:** `POST /api/admin/groups/{id}/quotes` (201, creates a quote and supersedes the active one), `leave` and
-> `bookings/{id}/cancel` ignore `Idempotency-Key`. A retried admin quote creates a second quote.
 
 ### 1.7 Pagination
 
@@ -488,7 +488,7 @@ deposit are needed before launch.
 > **Note:** the domain also defines `INVALID_SEATS`, but zod rejects bad `seats` with `400` first, so that reason is
 > unreachable through the API.
 
-### 4.8 `POST /api/groups/{id}/leave`: signed-in (`group:leave`)
+### 4.8 `POST /api/groups/{id}/leave`: signed-in (`group:leave`), Idempotency-Key supported
 
 No body. **200** `GroupDto` with `myMembership: null`. Releases the seats, cancels the member's `CONFIRMED` booking
 requests (simulated commitments released), may move `MIN_REACHED → GATHERING` (silently: history only, no
@@ -528,7 +528,7 @@ idempotency errors.
 
 **200** `{ bookings: BookingRequestDto[] }`, newest first, at most 200.
 
-### 4.12 `POST /api/bookings/{id}/cancel`: signed-in (owner only)
+### 4.12 `POST /api/bookings/{id}/cancel`: signed-in (owner only), Idempotency-Key supported
 
 No body. **200** `BookingRequestDto`. Cancels a `CONFIRMED` request, releases the commitment and resets the member's
 decision if it was for the active quote. Already `CANCELLED` → returns it unchanged (200).
@@ -588,7 +588,7 @@ released). Emits `group.status_changed`.
 `422 NO_ACTIVE_QUOTE` (→ `QUOTE_RECEIVED`/`PASSENGER_CONFIRMATION` without a quote); `422 NO_CONFIRMED_PASSENGERS`
 (→ `BOOKING_CONFIRMED` with nobody confirmed).
 
-### 4.16 `POST /api/admin/groups/{id}/quotes`: ADMIN (`quote:create`)
+### 4.16 `POST /api/admin/groups/{id}/quotes`: ADMIN (`quote:create`), Idempotency-Key supported
 
 Body `CreateQuoteInput`:
 
