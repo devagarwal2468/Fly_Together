@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import {
   deleteAccountAction,
+  grantConsentAction,
   updateProfileAction,
   withdrawConsentAction,
 } from '@/lib/actions/account';
@@ -102,6 +103,34 @@ export function WithdrawConsentButton({ purpose, label }: { purpose: string; lab
         aria-label={`Withdraw consent: ${label}`}
       >
         Withdraw
+      </Button>
+      {state.status === 'error' && state.message ? (
+        <p role="alert" className="mt-1 text-sm text-danger-700">
+          {state.message}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+export function GrantConsentButton({ purpose, label }: { purpose: string; label: string }) {
+  const toast = useToast();
+  const [state, action, pending] = useActionState(async (prev: ActionState) => {
+    const r = await grantConsentAction(purpose, prev);
+    if (r.status === 'success')
+      toast({ tone: 'success', title: 'Consent given', description: label });
+    return r;
+  }, idle);
+  return (
+    <form action={action} className="shrink-0">
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        loading={pending}
+        aria-label={`Give consent again: ${label}`}
+      >
+        Give consent again
       </Button>
       {state.status === 'error' && state.message ? (
         <p role="alert" className="mt-1 text-sm text-danger-700">

@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { respondToQuoteAction } from '@/lib/actions/groups';
 import { idle, type ActionState } from '@/lib/actions/state';
-import { Alert } from '@/components/ui/alert';
+import { QuoteResponseAlert } from '@/components/groups/quote-response-alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, fieldAria, Input } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
@@ -31,11 +31,7 @@ export function QuoteResponseForm({
   const fe = state.fieldErrors ?? {};
   return (
     <form action={action} className="space-y-5" noValidate>
-      {state.status === 'error' && state.message ? (
-        <Alert tone="danger" role="alert">
-          {state.message}
-        </Alert>
-      ) : null}
+      <QuoteResponseAlert state={state} />
       <fieldset className="space-y-4">
         <legend className="text-sm font-semibold text-navy-950">Passenger names</legend>
         <p className="text-sm text-gray-600">
