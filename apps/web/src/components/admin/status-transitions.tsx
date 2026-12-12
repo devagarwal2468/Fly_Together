@@ -101,7 +101,7 @@ export function StatusTransitions({
         >
           <form action={action} onSubmit={() => setConfirmOpen(false)} className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <input type="hidden" name="note" value={note} />
-            <DialogClose asChild>
+            <DialogClose>
               <Button variant="secondary">Keep group</Button>
             </DialogClose>
             <Button type="submit" name="status" value="CANCELLED" variant="danger">
