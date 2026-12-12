@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { UserMenu } from '@/components/layout/user-menu';
+import { AccountMenu } from '@/components/layout/account-menu';
 import { installNativeUiShims, isPopoverOpen, resetNativeUiShims } from './native-ui-shims';
 
 vi.mock('@/lib/actions/auth', () => ({ logoutAction: vi.fn() }));
@@ -30,7 +30,7 @@ afterEach(() => {
 const setup = (isAdmin = false) => {
   render(
     <>
-      <UserMenu name="Priya Sharma" email="priya@example.com" isAdmin={isAdmin} />
+      <AccountMenu name="Priya Sharma" email="priya@example.com" isAdmin={isAdmin} />
       <button>after</button>
     </>,
   );
@@ -39,7 +39,7 @@ const setup = (isAdmin = false) => {
   return { trigger, panel };
 };
 
-describe('<UserMenu>', () => {
+describe('<AccountMenu> / <UserMenu>', () => {
   it('is a disclosure button controlling a native popover', async () => {
     const user = userEvent.setup();
     const { trigger, panel } = setup();
