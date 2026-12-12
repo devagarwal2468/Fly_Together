@@ -19,6 +19,15 @@ Honesty rules enforced here:
   `PaymentProvider` port (`SimulatedCommitmentProvider`, `payment_status = SIMULATED`). No card
   data is ever handled.
 
+## Seat squatting: limits now, verification before launch
+
+Registration needs no verified phone or email, so throwaway accounts could hold every seat of a
+group for free (security review F6). The limits above (`TOO_MANY_SEATS`,
+`TOO_MANY_ACTIVE_GROUPS`) make that slower and more visible, but they do not stop someone with
+many accounts. **Before launch, the real fix is required:** phone/OTP verification before
+create and join, plus a refundable deposit per held seat (released on leave before the deadline,
+applied to the fare on booking). Until then, operators should treat held seats as provisional.
+
 ## Run
 
 ```bash
@@ -52,6 +61,9 @@ Docker (build context = repository root):
 | `BOOKING_DEADLINE_DAYS_BEFORE` | `21`               | Deadline = travel date − N days at 23:59 IST, never sooner than now + 24h.              |
 | `MAX_BOOKING_HORIZON_DAYS`     | `330`              |                                                                                         |
 | `MATCH_TOLERANCE_DAYS`         | `0`                | Used by search when `toleranceDays` is not given.                                       |
+| `MAX_ACTIVE_GROUPS_PER_USER`   | `3`                | Open groups (not booked/cancelled) one user may be in, creating included. 1–100.        |
+| `MAX_SEATS_PER_MEMBER`         | `6`                | Seats one member may hold in one group, creator included. 1–9.                          |
+| `MAX_MEMBER_SHARE_BPS`         | `2500`             | Share of `targetSize` one member may hold (25%), never capped below 2 seats.            |
 | `MIGRATIONS_DIR`               | `./drizzle`        | Override only if migrations live elsewhere.                                             |
 
 ## API
@@ -73,7 +85,7 @@ Signed in:
 | Method & path                     | Notes                                                                                                                                                                                                                                           |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /groups`                    | 201. 409 `MATCHING_GROUP_EXISTS` `{ details: { groupIds } }` if a joinable group with the same route + dates exists (no force option). 422 `TRAVEL_DATE_IN_PAST`, `TRAVEL_DATE_BEYOND_HORIZON`, `TRAVEL_TOO_SOON`.                              |
-| `POST /groups/:id/join`           | 409 `ALREADY_MEMBER`; 422 `GROUP_FULL`, `DEADLINE_PASSED`, `GROUP_CLOSED`.                                                                                                                                                                      |
+| `POST /groups/:id/join`           | 409 `ALREADY_MEMBER`; 422 `GROUP_FULL`, `DEADLINE_PASSED`, `GROUP_CLOSED`, `TOO_MANY_SEATS`, `TOO_MANY_ACTIVE_GROUPS`.                                                                                                                          |
 | `POST /groups/:id/leave`          | 422 `NOT_A_MEMBER`, `BOOKING_LOCKED` (booked request or booked group). Cancels my confirmed request.                                                                                                                                            |
 | `GET /me/groups`                  | My active memberships, fare breakdown for my seats.                                                                                                                                                                                             |
 | `POST /groups/:id/quote-response` | `{ decision: "REJECT" }` or `{ decision: "CONFIRM", passengers: [{ fullName }], namesMatchGovernmentId: true }` with one name per seat. 403 for non-members; 422 `QUOTE_RESPONSE_CLOSED`, `NO_ACTIVE_QUOTE`, `QUOTE_EXPIRED`, `BOOKING_LOCKED`. |

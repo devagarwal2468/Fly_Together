@@ -80,6 +80,13 @@ export interface MemberRepository {
   listActive(groupId: string): Promise<MemberRow[]>;
   listAll(groupId: string): Promise<MemberRow[]>;
   listActiveForUser(userId: string): Promise<MemberRow[]>;
+  /** ACTIVE memberships of the user in groups that are not BOOKING_CONFIRMED or CANCELLED. */
+  countOpenGroupsForUser(userId: string): Promise<number>;
+  /**
+   * Transaction-scoped advisory lock on one user's memberships. Serialises a user's joins and
+   * creations (the active-groups cap) and erasure. Always taken before any group lock.
+   */
+  lockUser(userId: string): Promise<void>;
   activeUserIds(groupId: string): Promise<string[]>;
   markLeft(id: string, now: Date): Promise<MemberRow | undefined>;
   markDropped(ids: readonly string[], now: Date): Promise<MemberRow[]>;

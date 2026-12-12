@@ -448,6 +448,8 @@ Errors:
 | 422     | `TRAVEL_DATE_IN_PAST`        | travel date before today (IST)                                                                                                          |
 | 422     | `TRAVEL_DATE_BEYOND_HORIZON` | travel or return date after today + `MAX_BOOKING_HORIZON_DAYS` (330)                                                                    |
 | 422     | `GROUP_FULL`                 | `seats` > default target size                                                                                                           |
+| 422     | `TOO_MANY_SEATS`             | `seats` above the per-member cap (see §4.7)                                                                                             |
+| 422     | `TOO_MANY_ACTIVE_GROUPS`     | the creator is already an active member of `MAX_ACTIVE_GROUPS_PER_USER` (3) open groups                                                 |
 | 422     | `TRAVEL_TOO_SOON`            | no valid booking deadline (see §1.8)                                                                                                    |
 | 409     | `MATCHING_GROUP_EXISTS`      | a non-demo open group with the same route, exact date, same return date and enough free seats exists; `details: { groupIds: string[] }` |
 | 409/422 | `IDEMPOTENCY_*`              | see §1.6                                                                                                                                |
@@ -462,7 +464,20 @@ concurrent joins cannot overbook. May move the group `GATHERING → MIN_REACHED`
 `group.member_joined` (and `group.status_changed` if the status moved).
 
 Errors: `404`; `409 ALREADY_MEMBER`; `422 GROUP_CLOSED` (status not joinable), `422 DEADLINE_PASSED`, `422 GROUP_FULL`;
-idempotency errors.
+`422 TOO_MANY_SEATS`; `422 TOO_MANY_ACTIVE_GROUPS`; idempotency errors.
+
+Anti-squatting limits (security review F6; they apply to the creator at `POST /groups` too):
+
+| Limit                                                                                          | Default | Refusal                      |
+| ---------------------------------------------------------------------------------------------- | ------- | ---------------------------- |
+| `MAX_SEATS_PER_MEMBER`: seats one member may hold in one group                                 | 6       | `422 TOO_MANY_SEATS`         |
+| `MAX_MEMBER_SHARE_BPS`: share of `targetSize` one member may hold (never capped below 2)       | 2500    | `422 TOO_MANY_SEATS`         |
+| `MAX_ACTIVE_GROUPS_PER_USER`: active memberships in groups not `BOOKING_CONFIRMED`/`CANCELLED` | 3       | `422 TOO_MANY_ACTIVE_GROUPS` |
+
+The effective seat cap is `min(MAX_SEATS_PER_MEMBER, max(2, floor(targetSize × MAX_MEMBER_SHARE_BPS / 10000)))`: 6 seats
+in a 40-seat group, 2 in an 8-seat group. A user's joins and creations take a per-user advisory lock, so parallel
+requests cannot pass the active-groups cap. These limits only slow abuse down: phone/OTP verification and a refundable
+deposit are needed before launch.
 
 > **Note:** the domain also defines `INVALID_SEATS`, but zod rejects bad `seats` with `400` first, so that reason is
 > unreachable through the API.

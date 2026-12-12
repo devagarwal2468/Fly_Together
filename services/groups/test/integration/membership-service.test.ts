@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { AppError } from '@ft/platform';
 import * as schema from '../../src/db/schema';
-import { createInput, joinInput, setupServices, user } from '../helpers';
+import { createInput, joinInput, setupServices, user, WITHOUT_SEAT_CAPS } from '../helpers';
 
 type Ctx = Awaited<ReturnType<typeof setupServices>>;
 let t: Ctx;
 beforeEach(async () => {
-  t = await setupServices({ rules: { defaultMinGroupSize: 4, defaultTargetSize: 6 } });
+  t = await setupServices({
+    rules: { defaultMinGroupSize: 4, defaultTargetSize: 6, ...WITHOUT_SEAT_CAPS },
+  });
 });
 afterEach(async () => t.close());
 

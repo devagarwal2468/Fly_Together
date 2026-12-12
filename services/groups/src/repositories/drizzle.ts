@@ -1,4 +1,17 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lte,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { enqueueEvent, rowsOf, type Executor } from '@ft/platform';
 import { ALL_STATUSES, isOpenForJoining } from '@ft/domain';
 import {
@@ -186,6 +199,23 @@ export function memberRepository(db: Executor): MemberRepository {
         .from(m)
         .where(and(eq(m.userId, userId), eq(m.status, 'ACTIVE')))
         .orderBy(desc(m.joinedAt));
+    },
+    async countOpenGroupsForUser(userId) {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(m)
+        .innerJoin(g, eq(g.id, m.groupId))
+        .where(
+          and(
+            eq(m.userId, userId),
+            eq(m.status, 'ACTIVE'),
+            notInArray(g.status, ['BOOKING_CONFIRMED', 'CANCELLED']),
+          ),
+        );
+      return Number(row?.n ?? 0);
+    },
+    async lockUser(userId) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`user:${userId}`}))`);
     },
     async activeUserIds(groupId) {
       const rows = await db

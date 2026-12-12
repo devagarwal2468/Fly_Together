@@ -124,13 +124,13 @@ describe('createGroup', () => {
 
   it('does not count groups the creator could not join anyway', async () => {
     const g = await t.services.groups.createGroup(createInput(), user());
-    // Full for 9 seats, closed or past deadline: a new group may be formed.
+    // Full for 6 seats (the per-member maximum), closed or past deadline: a new group may be formed.
     await t.db
       .update(schema.travelGroups)
       .set({ seatsTaken: 35 })
       .where(eq(schema.travelGroups.id, g.id));
     await expect(
-      t.services.groups.createGroup(createInput({ seats: 9 }), user()),
+      t.services.groups.createGroup(createInput({ seats: 6 }), user()),
     ).resolves.toBeDefined();
   });
 

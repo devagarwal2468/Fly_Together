@@ -3,12 +3,23 @@ import { eq } from 'drizzle-orm';
 import { AppError } from '@ft/platform';
 import { RespondToQuoteInput, UpdateGroupInput } from '@ft/contracts';
 import * as schema from '../../src/db/schema';
-import { admin, createInput, joinInput, names, quoteInput, setupServices, user } from '../helpers';
+import {
+  admin,
+  createInput,
+  joinInput,
+  names,
+  quoteInput,
+  setupServices,
+  user,
+  WITHOUT_SEAT_CAPS,
+} from '../helpers';
 
 type Ctx = Awaited<ReturnType<typeof setupServices>>;
 let t: Ctx;
 beforeEach(async () => {
-  t = await setupServices({ rules: { defaultMinGroupSize: 3, defaultTargetSize: 8 } });
+  t = await setupServices({
+    rules: { defaultMinGroupSize: 3, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS },
+  });
 });
 afterEach(async () => t.close());
 

@@ -6,6 +6,7 @@ import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { addDays, assertTravelDatesAllowed, computeBookingDeadline, istToday } from './dates';
 import { coTravellerName, defaultTitle, routeCode, toGroupDto } from './mappers';
+import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
 import { applyHeadcountRule } from './workflow';
 
 export const CREATOR_FARE_BASIS = 'Reported by the group creator when creating the group';
@@ -128,6 +129,7 @@ export class GroupService {
         `A group holds at most ${rules.defaultTargetSize} seats`,
       );
     }
+    assertSeatsAllowed(input.seats, rules.defaultTargetSize, rules);
     const bookingDeadline = computeBookingDeadline({
       travelDate: input.travelDate,
       daysBefore: rules.bookingDeadlineDaysBefore,
@@ -135,6 +137,8 @@ export class GroupService {
     });
 
     return this.ctx.uow.transaction(async (r) => {
+      // Lock order: user (advisory), then route (advisory), then group.
+      await assertCanTakeAnotherGroup(r, actor.userId, rules);
       // Two travellers creating the same trip at once must still converge on one group.
       await r.groups.lockRouteForCreation(
         `${input.originCode}:${input.destinationCode}:${input.travelDate}:${input.returnDate ?? ''}`,

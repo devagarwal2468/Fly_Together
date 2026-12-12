@@ -1,3 +1,4 @@
+import { WITHOUT_SEAT_CAPS } from '../helpers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as schema from '../../src/db/schema';
 import {
@@ -11,7 +12,7 @@ import {
 
 let h: Harness;
 beforeEach(async () => {
-  h = await startHarness({ defaultMinGroupSize: 3, defaultTargetSize: 8 });
+  h = await startHarness({ defaultMinGroupSize: 3, defaultTargetSize: 8, ...WITHOUT_SEAT_CAPS });
 });
 afterEach(async () => h.close());
 

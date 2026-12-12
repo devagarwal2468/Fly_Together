@@ -11,6 +11,7 @@ import { isUniqueViolation } from '../db/pg-errors';
 import type { GroupRow } from '../db/schema';
 import type { Actor, ServiceContext } from './context';
 import { routeCode, toGroupDto } from './mappers';
+import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
 import { applyHeadcountRule, recipients } from './workflow';
 
 const JOIN_MESSAGES: Record<JoinRefusal, string> = {
@@ -55,6 +56,9 @@ export class MembershipService {
         now,
       });
       if (!verdict.ok) throw joinRefusal(verdict.reason);
+      assertSeatsAllowed(input.seats, current.targetSize, this.ctx.rules);
+      // Takes the per-user advisory lock; the group row is locked later by takeSeats.
+      await assertCanTakeAnotherGroup(r, actor.userId, this.ctx.rules);
 
       // Capacity guard: one conditional UPDATE, so concurrent joins can never overbook.
       let grp = await r.groups.takeSeats(groupId, input.seats, now);
