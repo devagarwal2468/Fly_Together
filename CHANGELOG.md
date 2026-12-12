@@ -32,6 +32,8 @@ versioning: [SemVer](https://semver.org/).
   60 s resend cooldown, daily caps per number, account and IP. The production SMS adapter is a placeholder that
   answers `503 SMS_UNAVAILABLE` until a DLT-registered provider is configured.
 - Cross-browser E2E: Firefox, system Chrome, mobile Chrome (Pixel 7) and WebKit.
+- Measured visual design comparison (fonts, colours, CTA contrast, text contrast, tap targets) on desktop and
+  phone (`docs/research/05-visual-design-comparison.md`, `scripts/design-compare.mjs`).
 - Measured mobile benchmark against MakeMyTrip, ixigo, Cleartrip and Google Flights
   (`docs/research/04-measured-benchmark.md`, `scripts/audit-mobile.mjs`).
 - Demo seed script, k6 load and concurrency tests, cross-service system test, GitHub Actions CI/CD, Docker
@@ -39,6 +41,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Changed
 
+- Search results on wide screens: one column of group cards next to a sticky "Not your date?" panel (start a
+  group for the route, plus the home page's three promises from a shared `TrustPoints` component) instead of a
+  2-column grid that left half the page empty with one result.
 - Web UI uses native `<dialog>`, Popover API and a small toast stack instead of Radix: 32–40 KB less gzipped JS per
   public page. A popover polyfill loads only on browsers without the API (e.g. Safari < 17 on older iPhones).
 - Quote reads never write: expired quotes are filtered by `valid_until` and an hourly job records `EXPIRED`
@@ -56,6 +61,10 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Gateway rate limits key signed-in requests by user instead of IP, so people sharing one public IP (mobile
+  carrier-grade NAT, college networks) no longer exhaust each other's budget; found when four E2E browsers on one
+  IP hit 429 on `/api/me`. Invalid tokens still count against the IP.
+- Default "service unavailable" text no longer blames the group service when the session check failed.
 - The web BFF forwards the visitor's IP, so gateway rate limits and the identity login throttle are per visitor
   instead of shared by the whole site.
 - Account erasure keeps seats already ticketed with the airline and never makes an erased user an event recipient.

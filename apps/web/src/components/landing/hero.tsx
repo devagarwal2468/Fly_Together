@@ -1,12 +1,6 @@
-import { BadgeCheck, CircleSlash, Wallet } from 'lucide-react';
 import { SearchCard } from '@/components/search/search-card';
 import { RouteArcs } from './route-arcs';
-
-const TRUST = [
-  { icon: Wallet, text: 'No payment to join a group' },
-  { icon: BadgeCheck, text: 'Prices are estimates until an airline quotes' },
-  { icon: CircleSlash, text: 'Leave any time before you confirm' },
-];
+import { TrustPoints } from './trust-points';
 
 export function Hero() {
   return (
@@ -42,14 +36,7 @@ export function Hero() {
         <div className="mt-8 lg:mt-10">
           <SearchCard />
         </div>
-        <ul className="mt-6 flex flex-col gap-2.5 text-sm text-gray-700 sm:flex-row sm:flex-wrap sm:gap-x-6">
-          {TRUST.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-2">
-              <Icon aria-hidden className="size-4 shrink-0 text-navy-600" />
-              {text}
-            </li>
-          ))}
-        </ul>
+        <TrustPoints className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-x-6" />
       </div>
     </section>
   );

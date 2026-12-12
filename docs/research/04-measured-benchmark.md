@@ -98,3 +98,6 @@ node scripts/audit-mobile.mjs flytogether /tmp/ours.json "http://localhost:3000/
 ```
 
 Run it on a quiet machine, or on the deployed site, before quoting timing numbers.
+
+See also [05 — visual design comparison](05-visual-design-comparison.md) for fonts, colours, call-to-action and
+text contrast on the first screen.

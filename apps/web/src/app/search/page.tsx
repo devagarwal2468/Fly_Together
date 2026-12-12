@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { CalendarSearch, Plus } from 'lucide-react';
 import { GroupCard, GroupCardSkeleton } from '@/components/groups/group-card';
 import { FeaturedGroups, FeaturedGroupsSkeleton } from '@/components/landing/featured-groups';
+import { SearchAside } from '@/components/search/search-aside';
 import { SearchCard } from '@/components/search/search-card';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
@@ -109,25 +110,16 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
           nobody pays anything unless they confirm an airline quote.
         </EmptyState>
       ) : (
-        <>
-          <ul className="grid gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <ul className="grid gap-4">
             {groups.map((g) => (
               <li key={g.id}>
                 <GroupCard group={g} headingLevel="h2" className="h-full" />
               </li>
             ))}
           </ul>
-          <p className="text-sm text-gray-600">
-            None of these fit?{' '}
-            <Link
-              href={startHref}
-              className="font-semibold text-navy-600 underline underline-offset-2"
-            >
-              Start a group for this route
-            </Link>
-            .
-          </p>
-        </>
+          <SearchAside route={route} startHref={startHref} />
+        </div>
       )}
     </div>
   );
@@ -190,12 +182,18 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
               key={searchHref(p as ParsedSearch & { from: string; to: string; date: string })}
               fallback={
                 <div
-                  className="grid gap-4 lg:grid-cols-2"
+                  className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
                   aria-busy="true"
                   aria-label="Searching groups"
                 >
-                  <GroupCardSkeleton />
-                  <GroupCardSkeleton />
+                  <div className="grid gap-4">
+                    <GroupCardSkeleton />
+                    <GroupCardSkeleton />
+                  </div>
+                  <div
+                    aria-hidden
+                    className="hidden h-72 rounded-2xl border border-gray-200 bg-navy-50/60 lg:block"
+                  />
                 </div>
               }
             >
