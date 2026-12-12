@@ -282,15 +282,8 @@ export function memberRepository(db: Executor): MemberRepository {
 }
 
 export function quoteRepository(db: Executor, clock: () => Date): QuoteRepository {
-  /** Lazy expiry: ACTIVE quotes past valid_until become EXPIRED when they are read. */
-  const expireStale = async (groupIds: readonly string[]) => {
-    await db
-      .update(q)
-      .set({ status: 'EXPIRED' })
-      .where(
-        and(inArray(q.groupId, [...groupIds]), eq(q.status, 'ACTIVE'), lte(q.validUntil, clock())),
-      );
-  };
+  /** Unexpired ACTIVE quotes. Reads never write: expired ones are just filtered out. */
+  const live = () => and(eq(q.status, 'ACTIVE'), gt(q.validUntil, clock()));
   return {
     async insert(values) {
       return first(await db.insert(q).values(values).returning(), 'insert quote');
@@ -306,22 +299,20 @@ export function quoteRepository(db: Executor, clock: () => Date): QuoteRepositor
       )[0];
     },
     async findActive(groupId) {
-      await expireStale([groupId]);
       return (
         await db
           .select()
           .from(q)
-          .where(and(eq(q.groupId, groupId), eq(q.status, 'ACTIVE')))
+          .where(and(eq(q.groupId, groupId), live()))
           .limit(1)
       )[0];
     },
     async findActiveForGroups(groupIds) {
       if (groupIds.length === 0) return [];
-      await expireStale(groupIds);
       return db
         .select()
         .from(q)
-        .where(and(inArray(q.groupId, [...groupIds]), eq(q.status, 'ACTIVE')));
+        .where(and(inArray(q.groupId, [...groupIds]), live()));
     },
     async supersedeActive(groupId) {
       const rows = await db
@@ -561,4 +552,17 @@ export function statsRepository(db: Executor): StatsRepository {
       return rows.map((r) => r.createdAt);
     },
   };
+}
+
+/**
+ * Records status EXPIRED on ACTIVE quotes past valid_until (hourly job in main.ts). Purely
+ * bookkeeping: reads already hide expired quotes and write paths refuse them.
+ */
+export async function expireStaleQuotes(db: Executor, now: Date): Promise<number> {
+  const rows = await db
+    .update(airlineQuotes)
+    .set({ status: 'EXPIRED' })
+    .where(and(eq(airlineQuotes.status, 'ACTIVE'), lte(airlineQuotes.validUntil, now)))
+    .returning({ id: airlineQuotes.id });
+  return rows.length;
 }

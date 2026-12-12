@@ -385,8 +385,8 @@ return joinable groups, which normally have no active quote.)
 **`QuoteDto`**: `{ id, groupId, airline, flightDetails, farePerSeat, seatsOffered, validUntil, conditions,
 baseFarePerSeat, taxesAndFeesPerSeat, depositPercentBps, balanceDueAt, nameSubmissionDeadline, cancellationTerms,
 flightNumber, bestIndividualFareAtQuote, bestIndividualFareObservedAt, status: 'ACTIVE'|'SUPERSEDED'|'EXPIRED', createdAt }`
-(optional terms are `null` when not given). A quote becomes `EXPIRED` the first time it is read after `validUntil`
-(lazy expiry); from then on it is no longer the group's `activeQuote`.
+(optional terms are `null` when not given). From `validUntil` on a quote is no longer the group's `activeQuote`
+and responses to it get `422 QUOTE_EXPIRED`; an hourly job then records its status as `EXPIRED` (reads never write).
 
 **`BookingRequestDto`**: `{ id, groupId, quoteId, userId, seats, status: 'CONFIRMED'|'DECLINED'|'BOOKED'|'CANCELLED',
 paymentStatus: 'NONE'|'SIMULATED', farePerSeat, groupFareTotal, platformFeeTotal, feeTax, totalPayable,

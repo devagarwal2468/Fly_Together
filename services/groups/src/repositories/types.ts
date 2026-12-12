@@ -104,8 +104,8 @@ export type NewQuote = Omit<QuoteRow, 'id' | 'status' | 'createdAt'> & { created
 export interface QuoteRepository {
   insert(values: NewQuote): Promise<QuoteRow>;
   /**
-   * The group's ACTIVE quote. Reading is also when expiry happens: an ACTIVE quote past
-   * valid_until is marked EXPIRED first (lazy expiry) and is not returned.
+   * The group's ACTIVE quote that is still before valid_until. Never writes: an expired quote is
+   * simply not returned (the hourly expireStaleQuotes job records status EXPIRED).
    */
   findActive(groupId: string): Promise<QuoteRow | undefined>;
   findActiveForGroups(groupIds: readonly string[]): Promise<QuoteRow[]>;

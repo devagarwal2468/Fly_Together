@@ -25,7 +25,8 @@ const date = (s: string | undefined) => (s === undefined ? null : new Date(s));
 
 /**
  * The group's active quote, or 422: QUOTE_EXPIRED when the latest quote ran past valid_until
- * (findActive marks it EXPIRED), NO_ACTIVE_QUOTE otherwise.
+ * (findActive hides it; its status may still read ACTIVE until the hourly job records EXPIRED),
+ * NO_ACTIVE_QUOTE otherwise.
  */
 export async function requireActiveQuote(
   r: Repositories,
@@ -34,7 +35,8 @@ export async function requireActiveQuote(
 ): Promise<QuoteRow> {
   const quote = await r.quotes.findActive(groupId);
   if (quote) return quote;
-  if ((await r.quotes.findLatest(groupId))?.status === 'EXPIRED') {
+  const latest = await r.quotes.findLatest(groupId);
+  if (latest?.status === 'EXPIRED' || latest?.status === 'ACTIVE') {
     throw new BusinessRuleError('QUOTE_EXPIRED', 'The airline quote has expired');
   }
   throw new BusinessRuleError('NO_ACTIVE_QUOTE', noQuoteMessage);
