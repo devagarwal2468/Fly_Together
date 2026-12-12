@@ -4,6 +4,8 @@ import {
   createLogger,
   installGracefulShutdown,
   openDatabase,
+  purgeProcessedEvents,
+  startProcessedEventsPurge,
 } from '@ft/platform';
 import { eventVerifyKeysFor, loadNotificationsConfig } from './config';
 import { buildApp } from './app';
@@ -43,7 +45,18 @@ async function main(): Promise<void> {
     readinessCheck: () => database.ping(),
   });
 
-  installGracefulShutdown(app, () => database.close());
+  // F15: consumer dedupe rows outlive every redelivery window, then go (hourly).
+  const stopProcessedPurge = startProcessedEventsPurge({
+    purge: (before) => purgeProcessedEvents(database.db, before),
+    clock: () => new Date(),
+    retentionDays: config.PROCESSED_EVENTS_RETENTION_DAYS,
+    logger,
+  });
+
+  installGracefulShutdown(app, async () => {
+    stopProcessedPurge();
+    await database.close();
+  });
   await app.listen({ host: config.HOST, port: config.PORT });
 }
 

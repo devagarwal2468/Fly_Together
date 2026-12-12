@@ -4,6 +4,8 @@ import {
   installGracefulShutdown,
   openDatabase,
   OutboxRelay,
+  purgeProcessedEvents,
+  startProcessedEventsPurge,
 } from '@ft/platform';
 import { buildApp } from './app';
 import { eventVerifyKeysFor, loadGroupsConfig, rulesFromConfig } from './config';
@@ -55,6 +57,7 @@ async function main(): Promise<void> {
     subscribers: config.EVENT_SUBSCRIBERS,
     secret: config.EVENT_SIGNING_SECRET,
     logger,
+    deadLetterRetentionDays: config.DEAD_LETTER_RETENTION_DAYS,
   });
   if (config.EVENT_SUBSCRIBERS.length > 0) relay.start();
   else
@@ -76,7 +79,17 @@ async function main(): Promise<void> {
     logger,
   });
 
+  // F15: consumer dedupe rows outlive every redelivery window, then go.
+  const stopProcessedPurge = startProcessedEventsPurge({
+    purge: (before) => purgeProcessedEvents(database.db, before),
+    clock: () => new Date(),
+    retentionDays: config.PROCESSED_EVENTS_RETENTION_DAYS,
+    intervalMs: MAINTENANCE_INTERVAL_MS,
+    logger,
+  });
+
   installGracefulShutdown(app, async () => {
+    stopProcessedPurge();
     stopQuoteExpiry();
     stopPurge();
     relay.stop();

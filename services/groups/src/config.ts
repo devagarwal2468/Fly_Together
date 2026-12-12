@@ -45,6 +45,14 @@ export const groupsConfigSchema = baseConfigSchema
     MAX_MEMBER_SHARE_BPS: int(1, 10_000, 2500),
     /** Anti-flapping (F7): hours before a user who left a group may join that group again. */
     REJOIN_COOLDOWN_HOURS: int(0, 720, 24),
+    /**
+     * Consumer dedupe rows (processed_events) are deleted after this many days. Keep it longer
+     * than every way an event can be redelivered: identity's DEAD_LETTER_RETENTION_DAYS and
+     * OUTBOX_RETENTION_DAYS plus ~69 minutes of automatic retries (see @ft/platform outbox.ts).
+     */
+    PROCESSED_EVENTS_RETENTION_DAYS: int(2, 365, 35),
+    /** groups' dead-lettered outbox events are kept this long as evidence, then deleted. */
+    DEAD_LETTER_RETENTION_DAYS: int(1, 365, 30),
     /** Override for the migrations folder (defaults to ../drizzle next to the code). */
     MIGRATIONS_DIR: z.string().optional(),
   })

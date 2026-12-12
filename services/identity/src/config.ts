@@ -54,6 +54,8 @@ export const identityConfigSchema = baseConfigSchema
     POLICY_VERSION: z.string().min(1).max(40).default('2026-12-12'),
     /** Published outbox events are deleted after this many days (their payloads hold names). */
     OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+    /** Dead-lettered outbox events are kept this long as evidence, then deleted (logged first). */
+    DEAD_LETTER_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     /** Trust X-Forwarded-For (only when behind the gateway/load balancer). */
     TRUST_PROXY: z
       .enum(['true', 'false'])

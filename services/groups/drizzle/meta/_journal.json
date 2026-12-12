@@ -43,6 +43,13 @@
       "when": 1797056475356,
       "tag": "0005_min_group_size_check",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797060441911,
+      "tag": "0006_processed_events_purge_index",
+      "breakpoints": true
     }
   ]
 }

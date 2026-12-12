@@ -166,4 +166,15 @@ describe('identity config', () => {
       ).toEqual([]);
     });
   });
+
+  // F15: dead letters are kept as evidence, then deleted.
+  it('defaults DEAD_LETTER_RETENTION_DAYS to 30', () => {
+    expect(loadIdentityConfig({}).DEAD_LETTER_RETENTION_DAYS).toBe(30);
+    expect(
+      loadIdentityConfig({ DEAD_LETTER_RETENTION_DAYS: '90' }).DEAD_LETTER_RETENTION_DAYS,
+    ).toBe(90);
+    expect(() => loadIdentityConfig({ DEAD_LETTER_RETENTION_DAYS: '0' })).toThrow(
+      /DEAD_LETTER_RETENTION_DAYS/,
+    );
+  });
 });

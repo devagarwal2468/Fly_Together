@@ -32,6 +32,11 @@ export const notificationsConfigSchema = baseConfigSchema
     /** Placeholder channels: log a structured record instead of sending email / SMS. */
     NOTIFY_EMAIL_LOG: flag,
     NOTIFY_SMS_LOG: flag,
+    /**
+     * Consumer dedupe rows (processed_events) are deleted after this many days. Keep it longer
+     * than the producers' DEAD_LETTER_RETENTION_DAYS and OUTBOX_RETENTION_DAYS (F15).
+     */
+    PROCESSED_EVENTS_RETENTION_DAYS: z.coerce.number().int().min(2).max(365).default(35),
   })
   .superRefine((c, ctx) => {
     for (const issue of eventKeyIssues({

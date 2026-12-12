@@ -89,4 +89,16 @@ describe('notifications config', () => {
       loadNotificationsConfig({ ...env, EVENT_VERIFY_KEYS: keys, NODE_ENV: 'production' }),
     ).toThrow(/DATABASE_URL/);
   });
+
+  // F15: consumer dedupe rows are purged after this many days.
+  it('defaults PROCESSED_EVENTS_RETENTION_DAYS to 35 (at least 2)', () => {
+    expect(loadNotificationsConfig(env).PROCESSED_EVENTS_RETENTION_DAYS).toBe(35);
+    expect(
+      loadNotificationsConfig({ ...env, PROCESSED_EVENTS_RETENTION_DAYS: '60' })
+        .PROCESSED_EVENTS_RETENTION_DAYS,
+    ).toBe(60);
+    expect(() => loadNotificationsConfig({ ...env, PROCESSED_EVENTS_RETENTION_DAYS: '1' })).toThrow(
+      /PROCESSED_EVENTS_RETENTION_DAYS/,
+    );
+  });
 });

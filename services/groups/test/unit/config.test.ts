@@ -141,4 +141,18 @@ describe('groups config', () => {
       );
     });
   });
+
+  // F15: retention of consumer dedupe rows and dead letters.
+  it('defaults PROCESSED_EVENTS_RETENTION_DAYS to 35 and DEAD_LETTER_RETENTION_DAYS to 30', () => {
+    const c = loadGroupsConfig(base);
+    expect(c.PROCESSED_EVENTS_RETENTION_DAYS).toBe(35);
+    expect(c.DEAD_LETTER_RETENTION_DAYS).toBe(30);
+    // Dedupe must outlive the ~69-minute automatic redelivery window: at least 2 days.
+    expect(() => loadGroupsConfig({ ...base, PROCESSED_EVENTS_RETENTION_DAYS: '1' })).toThrow(
+      /PROCESSED_EVENTS_RETENTION_DAYS/,
+    );
+    expect(() => loadGroupsConfig({ ...base, DEAD_LETTER_RETENTION_DAYS: '0' })).toThrow(
+      /DEAD_LETTER_RETENTION_DAYS/,
+    );
+  });
 });
