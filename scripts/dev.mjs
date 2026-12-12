@@ -29,6 +29,8 @@ const procs = [
       EVENT_SUBSCRIBERS: `${notificationsUrl},${groupsUrl}`,
       ADMIN_EMAIL: process.env.ADMIN_EMAIL ?? 'admin@flytogether.local',
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD ?? 'ops console dev only 2027',
+      // Seed and E2E verify many phones from 127.0.0.1 (production default: 30 a day per IP).
+      PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY: '1000',
     },
   ],
   ['notifications', '35', { SERVICE_NAME: 'notifications', PORT: '4003' }],

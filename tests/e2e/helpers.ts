@@ -38,7 +38,51 @@ export function newUser(firstName: string): TestUser {
   };
 }
 
-export async function register(page: Page, user: TestUser): Promise<void> {
+/** Identity's development-only SMS outbox (loopback only; never routed by the gateway). */
+const IDENTITY_URL = process.env.E2E_IDENTITY_URL ?? 'http://127.0.0.1:4001';
+
+let phoneCounter = 0;
+/** A fresh 10-digit Indian mobile number for this run (starts with 9). */
+export function uniquePhone(): string {
+  phoneCounter += 1;
+  return `9${String(Date.now()).slice(-6)}${String(phoneCounter % 1000).padStart(3, '0')}`;
+}
+
+/** The last code the log-only SMS adapter "sent" to `phone` (10 digits). */
+export async function devSmsCode(page: Page, phone: string): Promise<string> {
+  const res = await page.request.get(
+    `${IDENTITY_URL}/dev/sms-outbox/latest?phone=${encodeURIComponent(`+91${phone}`)}`,
+  );
+  expect(res.status(), 'dev SMS outbox').toBe(200);
+  return ((await res.json()) as { code: string }).code;
+}
+
+/**
+ * F6: verifies a mobile number through the real UI (number → code from the dev outbox → verify)
+ * and checks that the person lands back on `next`.
+ */
+export async function verifyPhone(
+  page: Page,
+  opts: { next?: string; phone?: string } = {},
+): Promise<string> {
+  const phone = opts.phone ?? uniquePhone();
+  const next = opts.next ?? '/dashboard';
+  await page.goto(`/verify-phone?next=${encodeURIComponent(next)}`);
+  await page.getByLabel('Mobile number').fill(phone);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await page.getByLabel('6-digit code').fill(await devSmsCode(page, phone));
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page).toHaveURL((url) => url.pathname === next.split(/[?#]/)[0]);
+  return phone;
+}
+
+/** Registers through the UI; by default also verifies a phone (needed to create or join, F6). */
+export async function register(
+  page: Page,
+  user: TestUser,
+  opts: { verifyPhone?: boolean } = {},
+): Promise<void> {
   await page.goto('/register');
   await page.getByLabel('Full name').fill(user.name);
   await page.getByLabel('Email').fill(user.email);
@@ -48,6 +92,7 @@ export async function register(page: Page, user: TestUser): Promise<void> {
     .check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+  if (opts.verifyPhone !== false) await verifyPhone(page);
 }
 
 export async function login(page: Page, email: string, password: string): Promise<void> {

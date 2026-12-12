@@ -11,6 +11,11 @@
  *  - festival dates come from the Government of India holiday list for 2027 (DoPT O.M. dated
  *    16.07.2026, as reported by secondary sources); travel dates are a few days before;
  *  - the airline on the demo quote is fictional ("Sample Carrier (demo)").
+ *
+ * Phone verification (F6): creating or joining a group needs a verified mobile number, so every
+ * demo traveller verifies a made-up number through the real flow. The code is read from
+ * identity's development-only SMS outbox (GET /dev/sms-outbox/latest), which exists only when
+ * NODE_ENV is not production and answers only this machine; no SMS is ever sent.
  */
 const IDENTITY = process.env.IDENTITY_URL ?? 'http://127.0.0.1:4001';
 const GROUPS = process.env.GROUPS_URL ?? 'http://127.0.0.1:4002';
@@ -94,19 +99,53 @@ async function call(base, method, path, token, body, extraHeaders = {}) {
   return { status: res.status, body: json };
 }
 
-async function signIn(email, password, name) {
-  const login = await call(IDENTITY, 'POST', '/auth/login', undefined, { email, password });
-  if (login.status === 200) return login.body.accessToken;
-  if (!name) throw new Error(`login failed for ${email}: ${JSON.stringify(login.body)}`);
-  const reg = await call(IDENTITY, 'POST', '/auth/register', undefined, {
-    name,
-    email,
-    password: DEMO_PASSWORD,
-    acceptTerms: true,
+/**
+ * Verifies `phone` for the signed-in user through the dev outbox and returns a fresh access
+ * token that carries pv: true.
+ */
+async function verifyPhone(session, phone) {
+  const sent = await call(IDENTITY, 'POST', '/me/phone/verification', session.accessToken, {
+    phone,
   });
-  if (reg.status !== 201)
-    throw new Error(`register failed for ${email}: ${JSON.stringify(reg.body)}`);
-  return reg.body.accessToken;
+  if (sent.status !== 202) throw new Error(`phone code for ${phone}: ${JSON.stringify(sent.body)}`);
+  const dev = await call(
+    IDENTITY,
+    'GET',
+    `/dev/sms-outbox/latest?phone=${encodeURIComponent(phone)}`,
+  );
+  if (dev.status !== 200)
+    throw new Error(
+      `the development SMS outbox is unavailable (${dev.status}); run the stack with npm run dev`,
+    );
+  const ok = await call(IDENTITY, 'POST', '/me/phone/verification/confirm', session.accessToken, {
+    code: dev.body.code,
+  });
+  if (ok.status !== 200) throw new Error(`phone confirm for ${phone}: ${JSON.stringify(ok.body)}`);
+  const refreshed = await call(IDENTITY, 'POST', '/auth/refresh', undefined, {
+    refreshToken: session.refreshToken,
+  });
+  if (refreshed.status !== 200) throw new Error(`refresh: ${JSON.stringify(refreshed.body)}`);
+  return refreshed.body.accessToken;
+}
+
+async function signIn(email, password, name, phone) {
+  let session;
+  const login = await call(IDENTITY, 'POST', '/auth/login', undefined, { email, password });
+  if (login.status === 200) session = login.body;
+  else {
+    if (!name) throw new Error(`login failed for ${email}: ${JSON.stringify(login.body)}`);
+    const reg = await call(IDENTITY, 'POST', '/auth/register', undefined, {
+      name,
+      email,
+      password: DEMO_PASSWORD,
+      acceptTerms: true,
+    });
+    if (reg.status !== 201)
+      throw new Error(`register failed for ${email}: ${JSON.stringify(reg.body)}`);
+    session = reg.body;
+  }
+  if (!phone || session.user.phoneVerifiedAt) return session.accessToken;
+  return verifyPhone(session, phone);
 }
 
 async function main() {
@@ -128,6 +167,8 @@ async function main() {
       `demo.traveller${i + 1}@demo.flytogether.local`,
       DEMO_PASSWORD,
       name,
+      // Made-up demo numbers (+91 69990 0NNNN); only the dev outbox ever "receives" them.
+      `+9169990${String(i + 1).padStart(5, '0')}`,
     );
     return token;
   };
