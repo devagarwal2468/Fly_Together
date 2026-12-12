@@ -374,7 +374,10 @@ async function GroupDetail({
       </div>
 
       {/* Mobile sticky action bar (replaces the bottom nav on this page). */}
-      <div className="fixed inset-x-0 bottom-0 z-[45] border-t border-gray-200 bg-white shadow-up safe-bottom lg:hidden">
+      <div
+        data-replaces-bottom-nav
+        className="fixed inset-x-0 bottom-0 z-[45] border-t border-gray-200 bg-white shadow-up safe-bottom lg:hidden"
+      >
         <div className="container-page flex h-[72px] items-center justify-between gap-4">
           <div className="min-w-0">
             {f.groupAllIn != null ? (

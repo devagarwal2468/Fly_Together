@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/.next/**',
       '**/coverage/**',
       '**/.data/**',
+      '.claude/**',
       '**/drizzle/**',
       'playwright-report/**',
       'test-results/**',

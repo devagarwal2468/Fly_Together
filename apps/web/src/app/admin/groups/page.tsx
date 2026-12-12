@@ -168,12 +168,19 @@ async function GroupsTable({ searchParams }: { searchParams: SP }) {
             {res.data.groups.map((g) => (
               <li key={g.id} className="relative rounded-xl border border-gray-200 bg-white p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <Link
-                    href={`/admin/groups/${g.id}`}
-                    className="font-display text-lg font-bold text-navy-950 after:absolute after:inset-0"
-                  >
-                    {g.originCode} → {g.destinationCode}
-                  </Link>
+                  {/* Same as the desktop table: the route, then the title as the link (several
+                      groups can share a route, so the route alone is ambiguous). */}
+                  <div className="min-w-0">
+                    <span className="block text-xs font-semibold tracking-wide text-gray-600">
+                      {g.originCode} → {g.destinationCode}
+                    </span>
+                    <Link
+                      href={`/admin/groups/${g.id}`}
+                      className="block font-display text-lg font-bold break-words text-navy-950 after:absolute after:inset-0"
+                    >
+                      {g.title}
+                    </Link>
+                  </div>
                   <StatusPill status={g.status} />
                 </div>
                 <p className="mt-1 text-sm text-gray-600">

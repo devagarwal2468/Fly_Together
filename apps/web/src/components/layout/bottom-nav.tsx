@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 const ITEMS = [
@@ -24,24 +24,40 @@ const ITEMS = [
   },
 ];
 
-/** Group detail pages swap the nav for their sticky action bar (spec §3.17). */
-const hiddenOn = (p: string) => /^\/groups\/(?!new$)[^/]+$/.test(p) || p.startsWith('/admin');
-
 /**
  * Mobile bottom navigation, 4 destinations with always-visible labels (spec §3.17). Icons are
  * rendered on the server and passed in by href, so no icon code ships to the browser.
  */
+const noSubscription = () => () => {};
+
 export function BottomNav({
-  unread = 0,
   icons,
+  alertsBadge,
+  initialPathname,
 }: {
-  unread?: number;
   icons: Record<string, ReactNode>;
+  /**
+   * The pathname the server rendered this nav for (proxy.ts header). The nav hydrates inside a
+   * Suspense boundary, sometimes after a fast client navigation already changed the route;
+   * hydrating with the server's pathname keeps the markup identical, then React re-renders with
+   * the live one.
+   */
+  initialPathname?: string | null;
+  /** Server-rendered unread badge for the Alerts tab (streams in; see bottom-nav-server.tsx). */
+  alertsBadge?: ReactNode;
 }) {
-  const pathname = usePathname();
-  if (hiddenOn(pathname)) return null;
+  const live = usePathname();
+  // useSyncExternalStore uses the server snapshot while hydrating and the live value afterwards.
+  const pathname = useSyncExternalStore(
+    noSubscription,
+    () => live,
+    () => initialPathname ?? live,
+  );
+  // Pages with their own bottom bar hide this via `data-replaces-bottom-nav` (globals.css,
+  // spec §3.17), so the element tree does not depend on the route either.
   return (
     <nav
+      data-bottom-nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-[45] border-t border-gray-200 bg-white safe-bottom md:hidden"
     >
@@ -66,17 +82,9 @@ export function BottomNav({
                     className="absolute top-0 h-[3px] w-10 rounded-b-full bg-orange-600"
                   />
                 ) : null}
-                <span className="relative">
-                  {icons[href]}
-                  {href === '/dashboard/notifications' && unread > 0 ? (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[1.125rem] rounded-full bg-navy-900 px-1 text-center text-[0.6875rem] leading-[1.125rem] font-bold text-white ring-2 ring-white">
-                      <span className="sr-only">, </span>
-                      {unread > 99 ? '99+' : unread}
-                      <span className="sr-only"> unread</span>
-                    </span>
-                  ) : null}
-                </span>
+                {icons[href]}
                 {label}
+                {href === '/dashboard/notifications' ? alertsBadge : null}
               </Link>
             </li>
           );

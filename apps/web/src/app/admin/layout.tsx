@@ -22,7 +22,10 @@ async function AdminGate({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <div className="container-page py-6 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8 lg:py-10">
+    <div
+      data-replaces-bottom-nav
+      className="container-page py-6 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8 lg:py-10"
+    >
       <aside className="mb-6 lg:mb-0">
         <div className="lg:sticky lg:top-24 lg:rounded-xl lg:bg-gray-50 lg:p-3">
           <p className="mb-2 hidden items-center gap-2 px-3 pt-1 text-xs font-semibold tracking-[0.08em] text-gray-600 uppercase lg:flex">

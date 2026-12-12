@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { PATHNAME_HEADER } from '@/lib/pathname-header';
 import { forwardedForHeader } from '@/lib/server/client-ip';
 import { refreshSession } from '@/lib/server/refresh';
 import {
@@ -48,6 +49,8 @@ export async function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
+  // Overwrites any client-supplied value; read by the bottom nav to hydrate consistently.
+  requestHeaders.set(PATHNAME_HEADER, request.nextUrl.pathname);
   requestHeaders.set('content-security-policy', csp);
   // Never let a client-supplied internal header reach the app.
   requestHeaders.delete('x-middleware-subrequest');

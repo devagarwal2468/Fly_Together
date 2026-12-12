@@ -294,6 +294,11 @@
     overflow: hidden;
     scrollbar-gutter: stable;
   }
+  /* Pages with their own bottom bar (group detail, admin) hide the bottom nav (spec §3.17). Done
+     in CSS so the nav's element tree never depends on the route (see bottom-nav.tsx). */
+  body:has([data-replaces-bottom-nav]) [data-bottom-nav] {
+    display: none;
+  }
   /* Browsers without the Popover API: keep closed panels hidden even if the polyfill's own styles
      are blocked or not loaded yet. The polyfill marks open panels with the ":popover-open" class. */
   @supports not selector(:popover-open) {
