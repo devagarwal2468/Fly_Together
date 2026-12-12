@@ -15,6 +15,7 @@ import {
   ListNotificationsResponse,
   NotificationDto,
   PassengerDto,
+  PhoneVerificationChallengeDto,
   QuoteDto,
   UserDto,
 } from '@ft/contracts';
@@ -26,6 +27,10 @@ import {
  */
 
 export { AuthResult, UserDto };
+
+/** A pending phone verification code: the masked number and its times (F6). */
+export const PhoneChallenge = PhoneVerificationChallengeDto;
+export type PhoneChallenge = z.infer<typeof PhoneVerificationChallengeDto>;
 export type User = z.infer<typeof UserDto>;
 
 export const Group = GroupDto;
