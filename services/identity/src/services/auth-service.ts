@@ -99,19 +99,26 @@ export async function createAuthService(deps: AuthServiceDeps): Promise<AuthServ
     };
   }
 
+  /**
+   * Lockout without check-then-act (F1): the attempt is reserved (and counted) atomically before
+   * argon2 runs, so concurrent requests cannot all pass a stale lock check; and the lock is
+   * checked again after a successful verify, so a lock set by attempts that finished first wins.
+   */
   async function verifyPassword(user: UserRow, password: string, failureMessage: string) {
     const now = clock();
-    if (user.lockedUntil && user.lockedUntil > now) throw new AccountLockedError();
+    const policy = {
+      maxAttempts: lockout.maxAttempts,
+      lockUntil: new Date(now.getTime() + lockout.lockMs),
+    };
+    const { allowed } = await store.users.reserveLoginAttempt(user.id, now, policy);
+    if (!allowed) throw new AccountLockedError();
     if (await hasher.verify(user.passwordHash, password)) {
-      if (user.failedLoginCount > 0 || user.lockedUntil) {
-        await store.users.resetFailedLogins(user.id, now);
+      if (!(await store.users.resetFailedLoginsIfUnlocked(user.id, clock()))) {
+        throw new AccountLockedError();
       }
       return;
     }
-    const { lockedUntil } = await store.users.recordFailedLogin(user.id, now, {
-      maxAttempts: lockout.maxAttempts,
-      lockUntil: new Date(now.getTime() + lockout.lockMs),
-    });
+    const { lockedUntil } = await store.users.recordFailedLogin(user.id, clock(), policy);
     if (lockedUntil) throw new AccountLockedError();
     throw new UnauthenticatedError(failureMessage);
   }

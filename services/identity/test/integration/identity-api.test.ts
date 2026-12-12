@@ -155,6 +155,21 @@ describe('POST /auth/login', () => {
     expect(stillLocked.message).toBe(locked.message);
   });
 
+  it('40 parallel logins with the right password last issue no tokens (F1)', async () => {
+    const r = await register();
+    const passwords = Array.from({ length: 40 }, (_, i) =>
+      i === 39 ? PASSWORD : `wrong guess number ${i}`,
+    );
+    const responses = await Promise.all(passwords.map((p) => login(r.user.email, p)));
+    expect(responses.map((res) => res.statusCode)).not.toContain(200);
+    for (const res of responses) expect(res.body).not.toContain('accessToken');
+    const tokens = await t.db
+      .select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.userId, r.user.id));
+    expect(tokens).toHaveLength(1); // from registration
+  });
+
   it('400 for a missing password', async () => {
     const res = await t.call({ method: 'POST', url: '/auth/login', payload: { email: 'a@b.co' } });
     expectError(res, 400, 'VALIDATION_FAILED');

@@ -236,6 +236,21 @@ describe('login', () => {
     expect(row).toMatchObject({ failedLoginCount: 0, lockedUntil: null });
   });
 
+  // F1: the lock used to be checked on a row read before hashing, so requests already in flight
+  // all got a verify, and a correct guess logged in while the account was "locked".
+  it('40 concurrent logins: at most 5 real verifies, and the correct password after the threshold gets no tokens', async () => {
+    const passwords = Array.from({ length: 40 }, (_, i) =>
+      i === 39 ? PASSWORD : `wrong guess number ${i}`,
+    );
+    const results = await Promise.allSettled(
+      passwords.map((password) => auth.login({ email: 'asha@example.com', password })),
+    );
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(0);
+    const realHash = `fake$${PASSWORD}`;
+    expect(hasher.verifyCalls.filter((h) => h === realHash).length).toBeLessThanOrEqual(5);
+    expect(await db.select().from(refreshTokens)).toHaveLength(1); // the registration's only
+  });
+
   it('resets the failure counter on success (failures must be consecutive)', async () => {
     const bad = () => auth.login({ email: 'asha@example.com', password: 'wrong wrong wrong' });
     for (let i = 0; i < 4; i++) await expectAppError(bad(), 401, 'UNAUTHENTICATED');

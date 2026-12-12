@@ -30,15 +30,30 @@ export interface UserRepository {
   findById(id: string): Promise<UserRow | undefined>;
   updateProfile(id: string, patch: ProfilePatch, now: Date): Promise<UserRow | undefined>;
   /**
-   * Atomically counts a failed login. When the count reaches maxAttempts the account is locked
-   * until lockUntil and the counter restarts. Returns the resulting lock (null when not locked).
+   * Reserves one password check before it runs, in a single conditional UPDATE, so concurrent
+   * requests cannot all pass a stale lock check. The attempt is counted as failed up front; an
+   * expired lock starts a new cycle. Refused when the account is locked, or when this attempt
+   * would exceed maxAttempts (which also sets the lock until lockUntil).
+   */
+  reserveLoginAttempt(
+    id: string,
+    now: Date,
+    opts: { maxAttempts: number; lockUntil: Date },
+  ): Promise<{ allowed: boolean }>;
+  /**
+   * Called after a reserved check failed. Locks the account until lockUntil once the counter
+   * has reached maxAttempts (the counter itself is never reset here). Returns the active lock.
    */
   recordFailedLogin(
     id: string,
     now: Date,
     opts: { maxAttempts: number; lockUntil: Date },
   ): Promise<{ lockedUntil: Date | null }>;
-  resetFailedLogins(id: string, now: Date): Promise<void>;
+  /**
+   * Called after a reserved check succeeded: resets the counter unless a lock became active while
+   * the password was being checked. Returns false (and changes nothing) when locked.
+   */
+  resetFailedLoginsIfUnlocked(id: string, now: Date): Promise<boolean>;
   /** Replaces personal data with placeholders and marks the account erased. */
   anonymise(id: string, now: Date): Promise<void>;
   /** Active (not erased) users, newest first, strictly after the cursor. */

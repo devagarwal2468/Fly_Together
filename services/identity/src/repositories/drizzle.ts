@@ -42,25 +42,52 @@ function userRepository(db: Executor): UserRepository {
         .returning();
       return rows[0];
     },
-    async recordFailedLogin(id, now, { maxAttempts, lockUntil }) {
-      // Single statement: concurrent failures cannot both read the same old count.
+    async reserveLoginAttempt(id, now, { maxAttempts, lockUntil }) {
+      const nowTs = sql`${now.toISOString()}::timestamptz`;
+      // The WHERE admits only unlocked rows (no lock, or an expired one). An expired lock starts
+      // a new cycle at 1; going past maxAttempts sets the lock and refuses this attempt.
       const rows = await db
         .update(users)
         .set({
-          failedLoginCount: sql`case when ${users.failedLoginCount} + 1 >= ${maxAttempts} then 0 else ${users.failedLoginCount} + 1 end`,
-          lockedUntil: sql`case when ${users.failedLoginCount} + 1 >= ${maxAttempts} then ${lockUntil.toISOString()}::timestamptz else ${users.lockedUntil} end`,
+          failedLoginCount: sql`case when ${users.lockedUntil} is not null then 1 else ${users.failedLoginCount} + 1 end`,
+          lockedUntil: sql`case when ${users.lockedUntil} is null and ${users.failedLoginCount} + 1 > ${maxAttempts} then ${lockUntil.toISOString()}::timestamptz else null end`,
           updatedAt: now,
         })
-        .where(eq(users.id, id))
+        .where(
+          and(
+            eq(users.id, id),
+            sql`(${users.lockedUntil} is null or ${users.lockedUntil} <= ${nowTs})`,
+          ),
+        )
+        .returning({ lockedUntil: users.lockedUntil });
+      return { allowed: rows.length === 1 && rows[0]!.lockedUntil === null };
+    },
+    async recordFailedLogin(id, now, { maxAttempts, lockUntil }) {
+      const nowTs = sql`${now.toISOString()}::timestamptz`;
+      // Keeps an active lock as it is; never resets the counter (it restarts when a lock expires).
+      const rows = await db
+        .update(users)
+        .set({
+          lockedUntil: sql`case when ${users.lockedUntil} > ${nowTs} then ${users.lockedUntil} else ${lockUntil.toISOString()}::timestamptz end`,
+          updatedAt: now,
+        })
+        .where(and(eq(users.id, id), sql`${users.failedLoginCount} >= ${maxAttempts}`))
         .returning({ lockedUntil: users.lockedUntil });
       const lockedUntil = rows[0]?.lockedUntil ?? null;
       return { lockedUntil: lockedUntil && lockedUntil > now ? lockedUntil : null };
     },
-    async resetFailedLogins(id, now) {
-      await db
+    async resetFailedLoginsIfUnlocked(id, now) {
+      const rows = await db
         .update(users)
         .set({ failedLoginCount: 0, lockedUntil: null, updatedAt: now })
-        .where(eq(users.id, id));
+        .where(
+          and(
+            eq(users.id, id),
+            sql`(${users.lockedUntil} is null or ${users.lockedUntil} <= ${now.toISOString()}::timestamptz)`,
+          ),
+        )
+        .returning({ id: users.id });
+      return rows.length === 1;
     },
     async anonymise(id, now) {
       await db
