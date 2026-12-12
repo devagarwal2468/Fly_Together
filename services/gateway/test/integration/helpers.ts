@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { AddressInfo } from 'node:net';
+import type { Redis } from 'ioredis';
 import { generateKeyPair } from 'jose';
 import { createLocalVerifier, createTokenIssuer, type TokenVerifier } from '@ft/platform';
 import { silentLogger } from '@ft/platform/testing';
@@ -65,6 +66,7 @@ export async function buildGateway(opts: {
   notifications: string;
   env?: Record<string, string>;
   verifyToken?: TokenVerifier;
+  rateLimitRedis?: Redis;
 }) {
   const config = loadGatewayConfig({
     NODE_ENV: 'test',
@@ -80,7 +82,12 @@ export async function buildGateway(opts: {
     (async () => {
       throw new Error('no tokens in this test');
     });
-  const app = await buildApp({ config, logger: silentLogger(), verifyToken });
+  const app = await buildApp({
+    config,
+    logger: silentLogger(),
+    verifyToken,
+    ...(opts.rateLimitRedis ? { rateLimitRedis: opts.rateLimitRedis } : {}),
+  });
   await app.ready();
   return app;
 }

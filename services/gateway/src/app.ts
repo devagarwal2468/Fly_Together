@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Redis } from 'ioredis';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import replyFrom from '@fastify/reply-from';
@@ -21,6 +22,8 @@ export interface GatewayDeps {
   logger: Logger;
   /** JWKS verifier in production; tests inject a local-key verifier. */
   verifyToken: TokenVerifier;
+  /** Shared rate-limit counters across replicas (REDIS_URL). Absent: in-process counters. */
+  rateLimitRedis?: Redis;
 }
 
 const isHealth = (req: FastifyRequest) => req.url.startsWith('/health/');
@@ -53,8 +56,13 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
     maxAge: 600,
   });
 
-  // In-memory store: correct for one replica only. Use a Redis store before scaling out.
+  // Without Redis the counters live in this process: right for one replica only. With Redis
+  // every replica counts against the same budget. If Redis is unreachable, requests are let
+  // through (skipOnError) rather than failing the whole site; the client logs each error.
   await app.register(rateLimit, {
+    ...(deps.rateLimitRedis
+      ? { redis: deps.rateLimitRedis, nameSpace: 'ft-gateway-rl:', skipOnError: true }
+      : {}),
     global: true,
     max: config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',

@@ -64,4 +64,17 @@ describe('gateway config', () => {
     ).toBe('10.0.0.0/8');
     expect(loadGatewayConfig({ ...env, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
   });
+
+  it('takes an optional redis:// or rediss:// URL for shared rate limits', () => {
+    expect(loadGatewayConfig(env).REDIS_URL).toBeUndefined();
+    expect(loadGatewayConfig({ ...env, REDIS_URL: 'redis://cache:6379' }).REDIS_URL).toBe(
+      'redis://cache:6379',
+    );
+    expect(
+      loadGatewayConfig({ ...env, REDIS_URL: 'rediss://u:p@cache.example:6380/0' }).REDIS_URL,
+    ).toBe('rediss://u:p@cache.example:6380/0');
+    expect(() => loadGatewayConfig({ ...env, REDIS_URL: 'http://cache:6379' })).toThrow(
+      /REDIS_URL/,
+    );
+  });
 });

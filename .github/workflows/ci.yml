@@ -38,9 +38,16 @@ jobs:
   integration-postgres:
     # PGlite is single-connection, so race-condition tests only prove real
     # locking behaviour against a real PostgreSQL server.
-    name: Integration tests on real PostgreSQL
+    name: Integration tests on real PostgreSQL and Redis
     runs-on: ubuntu-latest
     services:
+      # Shared gateway rate limits across replicas (services/gateway rate-limit-redis test).
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
       postgres:
         image: postgres:16-alpine
         env:
@@ -53,6 +60,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://ft:ft_ci_only@localhost:5432/ft
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
