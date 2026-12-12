@@ -22,8 +22,9 @@ rerun, refactor. This guide explains each test level, how to run it, and what it
 
 Business rules live in `@ft/domain` and are tested without I/O: fare and fee arithmetic in paise (including the
 brief's ₹18,000 → ₹12,199 example), the six-stage status machine, date-tolerant matching, join/leave
-eligibility and role permissions. Service layers are tested with in-memory repositories and a controllable clock
-(deadlines, lockout windows, quote expiry). Platform tests cover config fail-fast, the error envelope (no stack-trace
+eligibility and role permissions. Identity and notifications service layers are tested with in-memory repositories
+and a controllable clock (lockout windows, token expiry). Groups' service tests need real SQL (row locks, seat
+counters, quote expiry), so they run on PGlite in the integration tier; its unit tier keeps config, dates and timers. Platform tests cover config fail-fast, the error envelope (no stack-trace
 leaks), HMAC signatures (tamper, replay window) and JWT verification (wrong key, expiry, `none`, wrong audience,
 wrong `typ`, invalid role).
 
@@ -82,7 +83,8 @@ These numbers describe one laptop-class machine, not production capacity.
 
 ## Writing a new test
 
-1. Decide the level: pure rule → `@ft/domain` unit test; service behaviour → service unit test with fakes;
+1. Decide the level: pure rule → `@ft/domain` unit test; service behaviour → service unit test with fakes
+   (or an integration test when it depends on SQL: locks, constraints, counters);
    HTTP/DB behaviour → integration test with `createTestDb(schema, { migrationsFolder })`.
 2. Run it and check it fails _for the reason you expect_ (not a typo or import error).
 3. Implement, rerun, then run `npm test` before committing.
