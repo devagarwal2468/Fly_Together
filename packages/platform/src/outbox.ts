@@ -33,12 +33,28 @@ export const outboxEvents = pgTable(
   (t) => [index('outbox_pending_idx').on(t.publishedAt, t.nextAttemptAt)],
 );
 
-/** Event ids a consumer has already handled (idempotent at-least-once delivery). */
-export const processedEvents = pgTable('processed_events', {
-  eventId: uuid('event_id').primaryKey(),
-  type: varchar('type', { length: 80 }).notNull(),
-  processedAt: timestamp('processed_at', { withTimezone: true }).notNull().defaultNow(),
-});
+/**
+ * Event ids a consumer has already handled (idempotent at-least-once delivery). Rows older than
+ * PROCESSED_EVENTS_RETENTION_DAYS are purged hourly (F15); the index serves that delete.
+ */
+export const processedEvents = pgTable(
+  'processed_events',
+  {
+    eventId: uuid('event_id').primaryKey(),
+    type: varchar('type', { length: 80 }).notNull(),
+    processedAt: timestamp('processed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('processed_events_processed_at_idx').on(t.processedAt)],
+);
+
+/** Deletes dedupe rows processed before `before`; returns how many. */
+export async function purgeProcessedEvents(exec: Executor, before: Date): Promise<number> {
+  const rows = await exec
+    .delete(processedEvents)
+    .where(lt(processedEvents.processedAt, before))
+    .returning({ id: processedEvents.eventId });
+  return rows.length;
+}
 
 export async function enqueueEvent<T extends EventType>(
   exec: Executor,
@@ -69,16 +85,54 @@ export interface OutboxRelayOptions {
   leaseMs?: number;
   /**
    * Published events older than this are deleted (their payloads may hold personal data).
-   * Default 7 (OUTBOX_RETENTION_DAYS). Pending and dead-lettered events are never purged.
+   * Default 7 (OUTBOX_RETENTION_DAYS). Pending events are never purged.
    */
   retentionDays?: number;
+  /**
+   * Dead letters (evidence of a failed delivery) are deleted this many days after they died,
+   * with a warning that lists them first. Default 30 (DEAD_LETTER_RETENTION_DAYS).
+   */
+  deadLetterRetentionDays?: number;
   /** How often the running relay purges. Default 1 hour. */
   purgeIntervalMs?: number;
   clock?: () => Date;
 }
 
 export const DEFAULT_OUTBOX_RETENTION_DAYS = 7;
+export const DEFAULT_DEAD_LETTER_RETENTION_DAYS = 30;
+/**
+ * How long consumers keep processed event ids (F15). An event can reach a consumer again until
+ * it leaves the producer's outbox: automatically for maxRedeliveryWindowMs() (~69 min), and by
+ * hand while it is kept (re-driving a dead letter: up to DEAD_LETTER_RETENTION_DAYS after it
+ * died; re-sending published events after a consumer restore: up to OUTBOX_RETENTION_DAYS).
+ * 35 days = the 30-day dead-letter retention + the automatic window + about 5 days of margin.
+ */
+export const DEFAULT_PROCESSED_EVENTS_RETENTION_DAYS = 35;
 const DAY_MS = 86_400_000;
+const DEFAULT_MAX_ATTEMPTS = 15;
+const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_LEASE_MS = 30_000;
+/** At most this many dead letters are deleted (and listed in the log) per purge run. */
+const DEAD_LETTER_PURGE_BATCH = 500;
+
+/** Wait before the next attempt after `attempts` failed ones: 2 s, 4 s, 8 s ... capped at 10 min. */
+export function retryDelayMs(attempts: number): number {
+  return Math.min(10 * 60_000, 1000 * 2 ** Math.min(attempts, 10));
+}
+
+/**
+ * Longest time between the first and the last automatic delivery of one event: every backoff
+ * wait before the final attempt, every attempt timing out, and one expired lease. A relay that
+ * crashes mid-delivery adds one more lease (30 s) per crash.
+ */
+export function maxRedeliveryWindowMs(
+  o: { maxAttempts?: number; timeoutMs?: number; leaseMs?: number } = {},
+): number {
+  const attempts = o.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  let total = 0;
+  for (let k = 1; k < attempts; k++) total += retryDelayMs(k);
+  return total + attempts * (o.timeoutMs ?? DEFAULT_TIMEOUT_MS) + (o.leaseMs ?? DEFAULT_LEASE_MS);
+}
 
 /**
  * Polls unpublished events and POSTs each one, HMAC-signed, to every subscriber.
@@ -123,6 +177,7 @@ export class OutboxRelay {
         this.lastPurgeAt = Date.now();
         const purged = await this.purgePublished();
         if (purged > 0) this.o.logger.info({ purged }, 'purged published outbox events');
+        await this.purgeDeadLetters();
       }
     } catch (err) {
       this.o.logger.error({ err: serializeError(err) }, 'outbox purge failed');
@@ -138,7 +193,7 @@ export class OutboxRelay {
    */
   async claimBatch(): Promise<Array<typeof outboxEvents.$inferSelect>> {
     const now = this.clock();
-    const leaseUntil = new Date(now.getTime() + (this.o.leaseMs ?? 30_000));
+    const leaseUntil = new Date(now.getTime() + (this.o.leaseMs ?? DEFAULT_LEASE_MS));
     return this.o.db.transaction(async (tx) => {
       const due = await tx
         .select({ id: outboxEvents.id })
@@ -191,8 +246,8 @@ export class OutboxRelay {
         published++;
       } catch (err) {
         const attempts = row.attempts + 1;
-        const delayMs = Math.min(10 * 60_000, 1000 * 2 ** Math.min(attempts, 10));
-        const dead = attempts >= (this.o.maxAttempts ?? 15);
+        const delayMs = retryDelayMs(attempts);
+        const dead = attempts >= (this.o.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
         await this.o.db
           .update(outboxEvents)
           .set({
@@ -220,7 +275,7 @@ export class OutboxRelay {
         'x-ft-signature': signPayload(this.o.secret, body),
       },
       body,
-      signal: AbortSignal.timeout(this.o.timeoutMs ?? 5000),
+      signal: AbortSignal.timeout(this.o.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   }
@@ -232,6 +287,54 @@ export class OutboxRelay {
     const rows = await this.o.db
       .delete(outboxEvents)
       .where(and(isNotNull(outboxEvents.publishedAt), lt(outboxEvents.publishedAt, cutoff)))
+      .returning({ id: outboxEvents.id });
+    return rows.length;
+  }
+
+  /**
+   * Deletes dead letters that died more than deadLetterRetentionDays ago. They are evidence of a
+   * failed delivery, so each run first logs (warn) how many go and which ones, then deletes
+   * exactly those rows. Returns how many were deleted.
+   */
+  async purgeDeadLetters(): Promise<number> {
+    const days = this.o.deadLetterRetentionDays ?? DEFAULT_DEAD_LETTER_RETENTION_DAYS;
+    const cutoff = new Date(this.clock().getTime() - days * DAY_MS);
+    const expired = await this.o.db
+      .select({
+        id: outboxEvents.id,
+        type: outboxEvents.type,
+        attempts: outboxEvents.attempts,
+        deadAt: outboxEvents.deadAt,
+      })
+      .from(outboxEvents)
+      .where(and(isNotNull(outboxEvents.deadAt), lt(outboxEvents.deadAt, cutoff)))
+      .orderBy(asc(outboxEvents.deadAt))
+      .limit(DEAD_LETTER_PURGE_BATCH);
+    if (expired.length === 0) return 0;
+    this.o.logger.warn(
+      {
+        count: expired.length,
+        retentionDays: days,
+        events: expired.map((e) => ({
+          id: e.id,
+          type: e.type,
+          attempts: e.attempts,
+          deadAt: e.deadAt?.toISOString(),
+        })),
+      },
+      'deleting dead-lettered outbox events past retention',
+    );
+    const rows = await this.o.db
+      .delete(outboxEvents)
+      .where(
+        and(
+          inArray(
+            outboxEvents.id,
+            expired.map((e) => e.id),
+          ),
+          isNotNull(outboxEvents.deadAt),
+        ),
+      )
       .returning({ id: outboxEvents.id });
     return rows.length;
   }

@@ -19,6 +19,7 @@ import {
   bookingRequests,
   erasedUsers,
   groupMembers,
+  userConsents,
   groupStatusHistory,
   travelGroups,
   type BookingRow,
@@ -26,6 +27,7 @@ import {
 import type {
   BookingRepository,
   BookingWithGroup,
+  ConsentRepository,
   ErasedUserRepository,
   EventPublisher,
   GroupRepository,
@@ -469,6 +471,32 @@ export function erasedUserRepository(db: Executor): ErasedUserRepository {
   };
 }
 
+export function consentRepository(db: Executor): ConsentRepository {
+  return {
+    async isGranted(userId, purpose) {
+      const rows = await db
+        .select({ granted: userConsents.granted })
+        .from(userConsents)
+        .where(and(eq(userConsents.userId, userId), eq(userConsents.purpose, purpose)))
+        .limit(1);
+      return rows[0]?.granted ?? true;
+    },
+    async apply({ userId, purpose, granted, version, now }) {
+      // Last writer by version wins: a stale or repeated change updates nothing.
+      const rows = await db
+        .insert(userConsents)
+        .values({ userId, purpose, granted, version, updatedAt: now })
+        .onConflictDoUpdate({
+          target: [userConsents.userId, userConsents.purpose],
+          set: { granted, version, updatedAt: now },
+          setWhere: sql`${userConsents.version} < ${version}`,
+        })
+        .returning({ userId: userConsents.userId });
+      return rows.length === 1;
+    },
+  };
+}
+
 export function eventPublisher(db: Executor, clock: () => Date): EventPublisher {
   return {
     async publish(type, payload) {
@@ -485,6 +513,7 @@ export function repositories(db: Executor, clock: () => Date): Repositories {
     bookings: bookingRepository(db),
     history: historyRepository(db),
     erasedUsers: erasedUserRepository(db),
+    consents: consentRepository(db),
     events: eventPublisher(db, clock),
   };
 }

@@ -5,12 +5,14 @@ import { Suspense } from 'react';
 import { DashboardSkeleton } from '@/components/dashboard/page-skeleton';
 import {
   DeleteAccount,
+  GrantConsentButton,
   ProfileForm,
   WithdrawConsentButton,
 } from '@/components/dashboard/profile-forms';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
+import { canGiveAgain } from '@/lib/consents';
 import { formatShortDateTime } from '@/lib/format';
 import { getConsents } from '@/lib/server/api/me';
 import { requireUser } from '@/lib/server/session';
@@ -24,7 +26,9 @@ const PURPOSES: Record<string, { label: string; detail: string }> = {
   },
   'group-booking-data-sharing': {
     label: 'Share booking details with the airline',
-    detail: 'Traveller names and contact details go to the airline only when you confirm a quote.',
+    detail:
+      'Traveller names and contact details go to the airline only when you confirm a quote. ' +
+      'Without it you cannot confirm a quote, and confirmations not yet booked are cancelled.',
   },
 };
 const purposeLabel = (p: string) =>
@@ -44,6 +48,7 @@ async function Consents() {
   }
   const list = res.data;
   if (list.length === 0) return <p className="text-sm text-gray-600">No consent records yet.</p>;
+  const giveAgain = canGiveAgain(list);
   return (
     <ul className="divide-y divide-gray-200">
       {list.map((c) => {
@@ -62,7 +67,9 @@ async function Consents() {
                 {c.withdrawnAt ? ` · withdrawn ${formatShortDateTime(c.withdrawnAt)} IST` : ''}
               </p>
             </div>
-            {c.withdrawnAt ? (
+            {giveAgain.has(c.id) ? (
+              <GrantConsentButton purpose={c.purpose} label={meta.label} />
+            ) : c.withdrawnAt ? (
               <Badge tone="neutral">Withdrawn</Badge>
             ) : c.purpose === 'account' ? (
               <Badge tone="neutral">Active</Badge>

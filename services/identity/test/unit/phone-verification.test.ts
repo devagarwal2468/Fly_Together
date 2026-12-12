@@ -82,7 +82,7 @@ async function build(policy: Partial<PhoneVerificationPolicy> = {}) {
     refreshTokenTtlDays: 30,
     policyVersion: '2026-12-12',
   });
-  account = createAccountService({ store, auth, clock });
+  account = createAccountService({ store, auth, clock, policyVersion: '2026-12-12' });
   phone = createPhoneVerificationService({
     store,
     sms,

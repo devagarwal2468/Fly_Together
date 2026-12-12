@@ -41,6 +41,9 @@ describe('groups config', () => {
       ...base,
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://u:p@db:5432/groups',
+      // Production also needs per-producer event keys (F9); unrelated to F6, but required to load.
+      EVENT_SIGNING_SECRET: 'g'.repeat(40),
+      EVENT_VERIFY_KEYS: `identity:${'i'.repeat(40)}`,
     };
     expect(rulesFromConfig(loadGroupsConfig(prod)).requirePhoneVerification).toBe(true);
     expect(() => loadGroupsConfig({ ...prod, REQUIRE_PHONE_VERIFICATION: 'false' })).toThrow(
@@ -109,6 +112,71 @@ describe('groups config', () => {
   it('requires the booking deadline to be at least one day before travel', () => {
     expect(() => loadGroupsConfig({ ...base, BOOKING_DEADLINE_DAYS_BEFORE: '0' })).toThrow(
       /BOOKING_DEADLINE_DAYS_BEFORE/,
+    );
+  });
+
+  // F9: groups signs with its own key and verifies identity's events with identity's key.
+  describe('event keys', () => {
+    const ID = 'i'.repeat(40);
+    const GR = 'g'.repeat(40);
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://u:p@db:5432/groups',
+      EVENT_SIGNING_SECRET: GR,
+      EVENT_VERIFY_KEYS: `identity:${ID}`,
+    };
+
+    it('parses EVENT_VERIFY_KEYS (two keys per source allowed for rotation)', () => {
+      const c = loadGroupsConfig({ ...base, EVENT_VERIFY_KEYS: `identity:${ID},identity:${GR}` });
+      expect(c.EVENT_VERIFY_KEYS).toEqual({ identity: [ID, GR] });
+      expect(loadGroupsConfig(base).EVENT_VERIFY_KEYS).toEqual({});
+      expect(() => loadGroupsConfig({ ...base, EVENT_VERIFY_KEYS: 'identity:short' })).toThrow(
+        /EVENT_VERIFY_KEYS/,
+      );
+    });
+
+    it('accepts distinct real keys in production', () => {
+      expect(loadGroupsConfig(prod).EVENT_VERIFY_KEYS).toEqual({ identity: [ID] });
+    });
+
+    it.each([
+      ['no key for identity', { EVENT_VERIFY_KEYS: undefined }, /EVENT_VERIFY_KEYS/],
+      [
+        'a placeholder verify key',
+        { EVENT_VERIFY_KEYS: `identity:change-me-${ID}` },
+        /placeholder/,
+      ],
+      ['a placeholder signing key', { EVENT_SIGNING_SECRET: `change-me-${GR}` }, /placeholder/],
+      ['its own key reused for identity', { EVENT_VERIFY_KEYS: `identity:${GR}` }, /identity/],
+    ])('refuses %s in production', (_label, patch, message) => {
+      expect(() => loadGroupsConfig({ ...prod, ...patch })).toThrow(message);
+    });
+
+    it('refuses the .env.example placeholders in production', () => {
+      expect(() =>
+        loadGroupsConfig({
+          ...prod,
+          EVENT_SIGNING_SECRET: 'change-me-groups-event-secret-at-least-32-chars',
+          EVENT_VERIFY_KEYS: 'identity:change-me-identity-event-secret-at-least-32-chars',
+        }),
+      ).toThrow(
+        /EVENT_SIGNING_SECRET[\s\S]*EVENT_VERIFY_KEYS|EVENT_VERIFY_KEYS[\s\S]*EVENT_SIGNING_SECRET/,
+      );
+    });
+  });
+
+  // F15: retention of consumer dedupe rows and dead letters.
+  it('defaults PROCESSED_EVENTS_RETENTION_DAYS to 35 and DEAD_LETTER_RETENTION_DAYS to 30', () => {
+    const c = loadGroupsConfig(base);
+    expect(c.PROCESSED_EVENTS_RETENTION_DAYS).toBe(35);
+    expect(c.DEAD_LETTER_RETENTION_DAYS).toBe(30);
+    // Dedupe must outlive the ~69-minute automatic redelivery window: at least 2 days.
+    expect(() => loadGroupsConfig({ ...base, PROCESSED_EVENTS_RETENTION_DAYS: '1' })).toThrow(
+      /PROCESSED_EVENTS_RETENTION_DAYS/,
+    );
+    expect(() => loadGroupsConfig({ ...base, DEAD_LETTER_RETENTION_DAYS: '0' })).toThrow(
+      /DEAD_LETTER_RETENTION_DAYS/,
     );
   });
 });

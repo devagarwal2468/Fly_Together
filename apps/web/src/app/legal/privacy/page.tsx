@@ -97,7 +97,10 @@ export default function PrivacyPage() {
               You give consent when you register (the checkbox is never pre-ticked). You can review
               and withdraw consents at any time from{' '}
               <Link href="/dashboard/profile">your profile</Link>. Withdrawing a consent stops the
-              processing it covers; some features may stop working as a result.
+              processing it covers; some features may stop working as a result. For example, after
+              you withdraw consent to share booking details with the airline, you cannot confirm a
+              quote and confirmations not yet booked are cancelled; names already submitted for a
+              booked ticket stay with the airline. You can give the consent again from your profile.
             </p>
           ),
         },

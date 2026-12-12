@@ -513,6 +513,42 @@ describe('consents', () => {
   });
 });
 
+describe('POST /me/consents/:purpose/grant (F8d)', () => {
+  it('re-grants a withdrawn data-sharing consent (201), is idempotent (200), and needs a token', async () => {
+    const asha = await register({ name: 'Asha Grant' });
+    const url = '/me/consents/group-booking-data-sharing';
+    await t.call({ method: 'POST', url: `${url}/withdraw`, headers: bearer(asha.accessToken) });
+    const g = await t.call({
+      method: 'POST',
+      url: `${url}/grant`,
+      headers: bearer(asha.accessToken),
+    });
+    expect(g.statusCode).toBe(201);
+    expect(ConsentDto.parse(g.json())).toMatchObject({ withdrawnAt: null });
+    const again = await t.call({
+      method: 'POST',
+      url: `${url}/grant`,
+      headers: bearer(asha.accessToken),
+    });
+    expect(again.statusCode).toBe(200);
+    expect(again.json().id).toBe(g.json().id);
+    const rows = await t.db.select().from(consents).where(eq(consents.userId, asha.user.id));
+    expect(rows).toHaveLength(3);
+    // The consent evidence records the (hashed) client IP like registration does.
+    expect(rows.find((r) => r.id === g.json().id)!.ipHash).toMatch(/^hash-of-/);
+    expectError(await t.call({ method: 'POST', url: `${url}/grant` }), 401, 'UNAUTHENTICATED');
+    expectError(
+      await t.call({
+        method: 'POST',
+        url: '/me/consents/marketing/grant',
+        headers: bearer(asha.accessToken),
+      }),
+      400,
+      'VALIDATION_FAILED',
+    );
+  });
+});
+
 describe('DELETE /me (erasure)', () => {
   it('401 with a wrong password and nothing changes', async () => {
     const r = await register();

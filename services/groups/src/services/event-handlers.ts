@@ -1,8 +1,9 @@
-import type { DomainEvent } from '@ft/contracts';
+import type { DomainEvent, EventOf } from '@ft/contracts';
 import { checkLeaveEligibility, type GroupStatus } from '@ft/domain';
 import type { EventHandler, Executor } from '@ft/platform';
 import { repositories } from '../repositories/drizzle';
 import type { PaymentProvider } from './payment';
+import { DATA_SHARING_PURPOSE } from './quote.service';
 import { releaseMembership } from './workflow';
 
 export interface EventHandlerDeps {
@@ -16,9 +17,57 @@ export interface EventHandlerDeps {
  */
 export function createEventHandler(deps: EventHandlerDeps): EventHandler {
   return async (event: DomainEvent, tx: Executor) => {
-    if (event.type !== 'user.erased') return;
-    await eraseUser(tx, event.payload.userId, deps);
+    switch (event.type) {
+      case 'user.erased':
+        return eraseUser(tx, event.payload.userId, deps);
+      case 'user.consent_withdrawn':
+      case 'user.consent_granted':
+        return applyConsentChange(tx, event, deps);
+      default:
+        return;
+    }
   };
+}
+
+/**
+ * DPDP consent withdrawal (security review F8d). The latest state per user and purpose is kept
+ * with identity's version, so an older event (late, repeated, or redelivered after its dedupe row
+ * was purged) never overrides a newer one. When group-booking-data-sharing is withdrawn, groups
+ * stops using the user's data for the airline:
+ * - unbooked confirmations (status CONFIRMED) are cancelled, their simulated commitments released
+ *   and the member's decision reset, so no names can be sent later; the membership and its seats
+ *   stay (the user can give consent again and re-confirm while the quote is open);
+ * - passenger names are dropped from every request except BOOKED ones, which were already given
+ *   to the airline (kept for legal obligations, as with erasure);
+ * - new confirmations are refused with 422 CONSENT_REQUIRED (QuoteService.respond).
+ * A newer user.consent_granted lets the user confirm again; nothing else is restored.
+ * Lock order as everywhere: user (advisory), then group (FOR UPDATE), then member, then booking.
+ */
+async function applyConsentChange(
+  tx: Executor,
+  event: EventOf<'user.consent_withdrawn'> | EventOf<'user.consent_granted'>,
+  deps: EventHandlerDeps,
+): Promise<void> {
+  const now = deps.clock();
+  const r = repositories(tx, deps.clock);
+  const { userId, purpose, version } = event.payload;
+  const granted = event.type === 'user.consent_granted';
+  await r.members.lockUser(userId);
+  const applied = await r.consents.apply({ userId, purpose, granted, version, now });
+  if (!applied || granted || purpose !== DATA_SHARING_PURPOSE) return;
+
+  for (const member of await r.members.listActiveForUser(userId)) {
+    const grp = await r.groups.findByIdForUpdate(member.groupId);
+    if (!grp) continue;
+    // Member row before booking rows. A BOOKED request keeps the member's decision.
+    if (member.quoteDecision === 'CONFIRM' && !(await r.bookings.hasBookedForMember(member.id))) {
+      await r.members.setDecision(member.id, null, null);
+    }
+    for (const bk of await r.bookings.cancelConfirmedForMember(member.id, now)) {
+      if (bk.paymentReference) await deps.payments.releaseCommitment(bk.paymentReference);
+    }
+  }
+  await r.bookings.dropUnbookedNamesForUser(userId);
 }
 
 /**

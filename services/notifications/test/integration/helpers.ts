@@ -13,7 +13,10 @@ import { createTestDb, silentLogger } from '@ft/platform/testing';
 import * as schema from '../../src/db/schema';
 import { buildApp } from '../../src/app';
 
+/** identity's and groups' HMAC keys (F9: one per producer). */
 export const SECRET = 'test-signing-secret-at-least-32-chars!!';
+export const GROUPS_SECRET = 'test-groups-signing-secret-32-chars!!!!';
+const KEYS: Record<string, string> = { identity: SECRET, groups: GROUPS_SECRET };
 const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 export async function setupApp() {
@@ -24,7 +27,7 @@ export async function setupApp() {
     db,
     logger: silentLogger(),
     verifyToken: createLocalVerifier(publicKey),
-    eventSigningSecret: SECRET,
+    eventVerifyKeys: { identity: [SECRET], groups: [GROUPS_SECRET] },
   });
   await app.ready();
   const tokenFor = async (sub: string, role: 'USER' | 'ADMIN' = 'USER') =>
@@ -58,8 +61,15 @@ export function postEvent(
 ) {
   const raw = typeof body === 'string' ? body : JSON.stringify(body);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  const sig =
-    opts.signature === undefined ? signPayload(opts.secret ?? SECRET, raw) : opts.signature;
+  // By default each event is signed with the key of the producer it names.
+  let source: string | undefined;
+  try {
+    source = (JSON.parse(raw) as { source?: string }).source;
+  } catch {
+    source = undefined;
+  }
+  const key = opts.secret ?? KEYS[source ?? 'identity'] ?? SECRET;
+  const sig = opts.signature === undefined ? signPayload(key, raw) : opts.signature;
   if (sig !== null) headers['x-ft-signature'] = sig;
   return app.inject({ method: 'POST', url: '/internal/events', headers, payload: raw });
 }

@@ -9,6 +9,7 @@ import type {
 import type { GroupStatus } from '@ft/domain';
 import type { BookingRow, QuoteRow } from '../db/schema';
 import type { Repositories } from '../repositories/types';
+import { lockActor } from './actor-lock';
 import type { Actor, ServiceContext } from './context';
 import { fareSnapshot } from './fares';
 import { routeCode, toBookingDto, toQuoteDto } from './mappers';
@@ -41,6 +42,17 @@ export async function requireActiveQuote(
   }
   throw new BusinessRuleError('NO_ACTIVE_QUOTE', noQuoteMessage);
 }
+
+/** The consent that covers giving passenger names to the airline (DPDP, F8d). */
+export const DATA_SHARING_PURPOSE = 'group-booking-data-sharing';
+
+const consentRequired = () =>
+  new BusinessRuleError(
+    'CONSENT_REQUIRED',
+    'You withdrew your consent to share booking details with the airline, so we cannot take ' +
+      'passenger names for this booking. To confirm, give that consent again under Profile and ' +
+      'privacy. You can still decline the quote.',
+  );
 
 const bookingLocked = () =>
   new BusinessRuleError(
@@ -135,7 +147,10 @@ export class QuoteService {
     });
   }
 
-  /** A member confirms (with names as on government ID) or rejects the active quote. */
+  /**
+   * A member confirms (with names as on government ID) or rejects the active quote. Confirming
+   * needs the group-booking-data-sharing consent (F8d): 422 CONSENT_REQUIRED after a withdrawal.
+   */
   async respond(
     groupId: string,
     input: RespondToQuoteInput,
@@ -143,6 +158,9 @@ export class QuoteService {
   ): Promise<BookingRequestDto> {
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
+      // User lock first (user → group): the consent-withdrawal handler takes the same lock, so a
+      // confirmation either commits before it (and is then cancelled by it) or sees it.
+      await lockActor(r, actor.userId);
       const grp = await r.groups.findByIdForUpdate(groupId);
       if (!grp) throw new NotFoundError('Group not found');
       if (grp.status === 'BOOKING_CONFIRMED') throw bookingLocked();
@@ -154,6 +172,12 @@ export class QuoteService {
       }
       const member = await r.members.findActive(groupId, actor.userId);
       if (!member) throw new ForbiddenError('Only members of this group can respond to its quote');
+      if (
+        input.decision === 'CONFIRM' &&
+        !(await r.consents.isGranted(actor.userId, DATA_SHARING_PURPOSE))
+      ) {
+        throw consentRequired();
+      }
       // Seats bought from the airline: neither the decision nor the names may change any more.
       if (await r.bookings.hasBookedForMember(member.id)) throw bookingLocked();
       const quote = await requireActiveQuote(r, groupId, 'There is no open quote');

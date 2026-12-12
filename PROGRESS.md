@@ -48,7 +48,8 @@ Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists 
 - Account erasure released seats already ticketed with the airline (resale risk) and could keep naming the erased user
   as an event recipient.
 - Quote expiry ran an `UPDATE` on every public read → write-free reads + hourly job (380 → 916 req/s).
-- Security review: 11 of 15 findings fixed, 4 partly (see the status table in
+- Security review: 13 of 15 findings fixed, 2 partly (F6 seat squatting, F9 symmetric event keys); F8d, F9
+  per-producer keys and F15 were done on branch `fix/events-hardening` (see the status table in
   `docs/security/SECURITY_REVIEW_2026-12-12.md`).
 - Web typecheck failed in a fresh clone (missing route types) → `next typegen` before `tsc`.
 - Playwright left 5 servers running after tests → graceful SIGTERM shutdown.
@@ -79,9 +80,14 @@ Not covered yet: real-Postgres lock races (CI job `integration-postgres` exists 
 - **No SMS provider:** the `SmsSender` port has only a log-only adapter; production answers 503 to every code request.
   A provider registered on a DLT platform (TRAI rules), with a sender ID and an approved OTP template, is needed before
   launch. Per-IP daily caps (30) can hit users behind carrier CGNAT; tune with real traffic.
-- **Consent withdrawal (F8d)** has no downstream effect yet.
-- **One shared HMAC secret** for all event producers (per-producer keys planned).
-- **`processed_events` and dead-lettered outbox rows** are never purged.
+- **Event signatures are symmetric (F9, partly fixed):** each producer now has its own HMAC key and consumers check it
+  against the claimed source, but a consumer holding identity's key (notifications) could still forge identity events
+  if that service were compromised. Next step: Ed25519 event signatures.
+- **Consent withdrawal (F8d)** reaches groups asynchronously (normally < 1 s, longer while groups is down); a
+  confirmation in that window is cancelled when the event arrives. Withdrawals made before this change were never sent
+  (no backfill; nothing is deployed yet). Whether the member's contact phone counts as airline data is open (kept today).
+- **Retention numbers** (35-day dedupe, 30-day dead letters) were reasoned from the relay rules, not tuned on real
+  traffic; the purge indexes were created without `CONCURRENTLY` (fine while tables are small).
 - **Registration reveals whether an email exists** (`EMAIL_TAKEN`), a deliberate UX trade-off for now.
 - **Rate limits are in-process:** several gateway replicas need a shared store (Redis).
 - **Refresh-token dedupe in the web app** is per process (several web replicas need sticky sessions or a shared lock).

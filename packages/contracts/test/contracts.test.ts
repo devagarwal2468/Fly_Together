@@ -221,6 +221,24 @@ describe('consents and erasure contracts', () => {
   });
 });
 
+describe('consent change events (F8d)', () => {
+  const env = (type: string, payload: unknown) => ({
+    id: '7f1c0e1e-2b8a-4c55-9d61-3f0d3b8f2a10',
+    type,
+    occurredAt: '2026-12-12T10:00:00.000Z',
+    source: 'identity',
+    payload,
+  });
+  it.each(['user.consent_withdrawn', 'user.consent_granted'])('defines %s', (type) => {
+    expect(EVENT_TYPES).toContain(type);
+    const ok = { userId: 'u1', purpose: 'group-booking-data-sharing', version: 2 };
+    expect(DomainEvent.parse(env(type, ok)).type).toBe(type);
+    expect(DomainEvent.safeParse(env(type, { ...ok, purpose: 'marketing' })).success).toBe(false);
+    expect(DomainEvent.safeParse(env(type, { ...ok, version: 0 })).success).toBe(false);
+    expect(DomainEvent.safeParse(env(type, { ...ok, version: 1.5 })).success).toBe(false);
+  });
+});
+
 describe('admin user directory contracts', () => {
   it('defaults and bounds the page size', () => {
     expect(AdminUserListQuery.parse({})).toEqual({ limit: 20 });

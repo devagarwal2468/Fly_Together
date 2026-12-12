@@ -19,8 +19,13 @@ test('a group created by one user can be found and joined by another', async ({ 
   await joiner.page.goto(`/search?from=DEL&to=PAT&date=${date}&seats=1&tolerance=0`);
   const card = joiner.page.getByRole('article').filter({ hasText: title });
   await expect(card).toBeVisible();
+  const mainNav = joiner.page.getByRole('navigation', { name: 'Main', includeHidden: true });
+  const phone = test.info().project.name.startsWith('mobile');
+  // Phones: the bottom nav shows on search and gives way to the group's own action bar.
+  if (phone) await expect(mainNav).toBeVisible();
   await card.getByRole('link', { name: 'Join group' }).click();
   await expect(joiner.page).toHaveURL(new RegExp(`/groups/${groupId}`));
+  await expect(mainNav).toBeHidden();
   await joinGroup(joiner.page, 1);
   await expect(joiner.page.getByText(/3 of \d+ travellers/).first()).toBeVisible();
 

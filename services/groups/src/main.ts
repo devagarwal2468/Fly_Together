@@ -4,9 +4,11 @@ import {
   installGracefulShutdown,
   openDatabase,
   OutboxRelay,
+  purgeProcessedEvents,
+  startProcessedEventsPurge,
 } from '@ft/platform';
 import { buildApp } from './app';
-import { loadGroupsConfig, rulesFromConfig } from './config';
+import { eventVerifyKeysFor, loadGroupsConfig, rulesFromConfig } from './config';
 import { MIGRATIONS_FOLDER } from './db/migrations';
 import { SimulatedCommitmentProvider } from './services/payment';
 import { expireStaleQuotes } from './repositories/drizzle';
@@ -33,6 +35,13 @@ async function main(): Promise<void> {
   await database.migrate(config.MIGRATIONS_DIR ?? MIGRATIONS_FOLDER);
   logger.info({ kind: database.kind }, 'database ready');
 
+  const verify = eventVerifyKeysFor(config);
+  if (verify.legacy) {
+    logger.warn(
+      'EVENT_VERIFY_KEYS is empty: verifying identity events with the shared EVENT_SIGNING_SECRET (development only)',
+    );
+  }
+
   const app = await buildApp({
     db: database.db,
     logger,
@@ -40,7 +49,7 @@ async function main(): Promise<void> {
     rules: rulesFromConfig(config),
     payments: new SimulatedCommitmentProvider(),
     readinessCheck: () => database.ping(),
-    eventSigningSecret: config.EVENT_SIGNING_SECRET,
+    eventVerifyKeys: verify.keys,
   });
 
   const relay = new OutboxRelay({
@@ -48,6 +57,7 @@ async function main(): Promise<void> {
     subscribers: config.EVENT_SUBSCRIBERS,
     secret: config.EVENT_SIGNING_SECRET,
     logger,
+    deadLetterRetentionDays: config.DEAD_LETTER_RETENTION_DAYS,
   });
   if (config.EVENT_SUBSCRIBERS.length > 0) relay.start();
   else
@@ -69,7 +79,17 @@ async function main(): Promise<void> {
     logger,
   });
 
+  // F15: consumer dedupe rows outlive every redelivery window, then go.
+  const stopProcessedPurge = startProcessedEventsPurge({
+    purge: (before) => purgeProcessedEvents(database.db, before),
+    clock: () => new Date(),
+    retentionDays: config.PROCESSED_EVENTS_RETENTION_DAYS,
+    intervalMs: MAINTENANCE_INTERVAL_MS,
+    logger,
+  });
+
   installGracefulShutdown(app, async () => {
+    stopProcessedPurge();
     stopQuoteExpiry();
     stopPurge();
     relay.stop();

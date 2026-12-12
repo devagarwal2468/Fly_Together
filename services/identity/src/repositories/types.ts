@@ -74,8 +74,20 @@ export interface NewConsent {
 }
 
 export interface ConsentRepository {
-  insert(consent: NewConsent): Promise<void>;
+  insert(consent: NewConsent): Promise<ConsentRow>;
   listForUser(userId: string): Promise<ConsentRow[]>;
+  /**
+   * Serialises consent changes of one user until the transaction ends (advisory lock), so the
+   * version below is computed by one change at a time.
+   */
+  lockUser(userId: string): Promise<void>;
+  /** The user's active (not withdrawn) consent for the purpose, if any. */
+  findActive(userId: string, purpose: string): Promise<ConsentRow | undefined>;
+  /**
+   * Number of state changes of this consent: one per grant (row) plus one per withdrawal. It only
+   * grows, so it orders the consent events (F8d).
+   */
+  version(userId: string, purpose: string): Promise<number>;
   /** Sets withdrawn_at on the user's active consents for the purpose; returns updated rows. */
   withdrawActive(userId: string, purpose: string, now: Date): Promise<ConsentRow[]>;
   withdrawAllForUser(userId: string, now: Date): Promise<number>;

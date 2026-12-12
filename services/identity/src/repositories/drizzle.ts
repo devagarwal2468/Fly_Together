@@ -187,7 +187,34 @@ function refreshTokenRepository(db: Executor): RefreshTokenRepository {
 function consentRepository(db: Executor): ConsentRepository {
   return {
     async insert(c) {
-      await db.insert(consents).values(c);
+      const [row] = await db.insert(consents).values(c).returning();
+      if (!row) throw new Error('consent insert returned no row');
+      return row;
+    },
+    async lockUser(userId) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`consent:${userId}`}))`);
+    },
+    async findActive(userId, purpose) {
+      const rows = await db
+        .select()
+        .from(consents)
+        .where(
+          and(
+            eq(consents.userId, userId),
+            eq(consents.purpose, purpose),
+            isNull(consents.withdrawnAt),
+          ),
+        )
+        .orderBy(desc(consents.grantedAt))
+        .limit(1);
+      return rows[0];
+    },
+    async version(userId, purpose) {
+      const [row] = await db
+        .select({ n: sql<number>`(count(*) + count(${consents.withdrawnAt}))::int` })
+        .from(consents)
+        .where(and(eq(consents.userId, userId), eq(consents.purpose, purpose)));
+      return row?.n ?? 0;
     },
     listForUser(userId) {
       return db

@@ -18,6 +18,12 @@ versioning: [SemVer](https://semver.org/).
 - Fare breakdown in integer paise with platform fee and optional tax on the fee; honest comparison basis.
 - Simulated booking commitments behind a `PaymentProvider` port.
 - Transactional outbox with HMAC-signed HTTP delivery, retries, dead letters and lease-based claiming.
+- Per-producer event keys: `EVENT_SIGNING_SECRET` is each producer's own key, consumers verify with
+  `EVENT_VERIFY_KEYS=identity:<key>,groups:<key>` against the claimed source (security review F9).
+- Hourly purge of `processed_events` (35 days) and dead-lettered outbox rows (30 days, logged first) (F15).
+- Consent withdrawal has an effect: `user.consent_withdrawn` / `user.consent_granted` (versioned), groups refuses
+  confirmations with `422 CONSENT_REQUIRED` and cancels unbooked ones; `POST /api/me/consents/{purpose}/grant` and a
+  "Give consent again" button on the profile (F8d).
 - EdDSA access tokens with JWKS, rotating refresh tokens with reuse detection, argon2id passwords (NIST
   SP 800-63B-4 length policy and blocklist), login lockout.
 - DPDP-minded consent records (append-only), account erasure propagated to groups and notifications.

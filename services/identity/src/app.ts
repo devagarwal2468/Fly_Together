@@ -90,7 +90,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     ...(deps.throttle ? { throttle: deps.throttle } : {}),
     ...(deps.throttleSecret ? { throttleSecret: deps.throttleSecret } : {}),
   });
-  const account = createAccountService({ store: deps.store, auth, clock });
+  const account = createAccountService({
+    store: deps.store,
+    auth,
+    clock,
+    policyVersion: deps.policyVersion,
+  });
   const admin = createAdminService({ store: deps.store, clock });
   const phone = createPhoneVerificationService({
     store: deps.store,
@@ -102,7 +107,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const authenticate = requireAuth(createLocalVerifier(deps.publicKey));
 
   authRoutes(app, { auth, hashIp: deps.hashIp ?? (() => null) });
-  meRoutes(app, { account, authenticate });
+  meRoutes(app, { account, authenticate, hashIp: deps.hashIp ?? (() => null) });
   phoneRoutes(app, { phone, authenticate });
   if (deps.devSmsOutbox) devSmsOutboxRoutes(app, { outbox: deps.devSmsOutbox });
   adminRoutes(app, { admin, authenticate });

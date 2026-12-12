@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
 import { z } from 'zod';
-import { baseConfigSchema, csv, loadConfig, secret } from '@ft/platform';
+import { baseConfigSchema, csv, isPlaceholderSecret, loadConfig, secret } from '@ft/platform';
 import { Email, Password } from '@ft/contracts';
 
 /** Development-only default so `npm run dev` works without setup. Refused in production. */
@@ -21,10 +21,7 @@ export const PUBLIC_PLACEHOLDERS: ReadonlySet<string> = new Set([
 ]);
 
 function isPublicPlaceholder(value: string | undefined): boolean {
-  return (
-    value !== undefined &&
-    (PUBLIC_PLACEHOLDERS.has(value) || value.trim().toLowerCase().startsWith('change-me'))
-  );
+  return value !== undefined && (PUBLIC_PLACEHOLDERS.has(value) || isPlaceholderSecret(value));
 }
 
 function isEd25519Pkcs8(pem: string): boolean {
@@ -48,6 +45,11 @@ export const identityConfigSchema = baseConfigSchema
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     EVENT_SUBSCRIBERS: csv.pipe(z.array(z.url())),
+    /**
+     * identity's own event key (F9: groups has its own). Consumers verify identity's events with
+     * it (EVENT_VERIFY_KEYS=identity:<this value>). Also the root of the consent IP-hash and
+     * login-throttle keys (derived with HKDF, so the raw value is never used for those).
+     */
     EVENT_SIGNING_SECRET: secret(32).default(DEV_EVENT_SIGNING_SECRET),
     ADMIN_EMAIL: Email.optional(),
     ADMIN_PASSWORD: Password.optional(),
@@ -62,6 +64,8 @@ export const identityConfigSchema = baseConfigSchema
     POLICY_VERSION: z.string().min(1).max(40).default('2026-12-12'),
     /** Published outbox events are deleted after this many days (their payloads hold names). */
     OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+    /** Dead-lettered outbox events are kept this long as evidence, then deleted (logged first). */
+    DEAD_LETTER_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     /** Trust X-Forwarded-For (only when behind the gateway/load balancer). */
     TRUST_PROXY: z
       .enum(['true', 'false'])

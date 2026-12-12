@@ -38,6 +38,13 @@ describe('formatting helpers', () => {
 });
 
 describe('notificationsFor', () => {
+  it('creates no inbox items for consent changes (F8d: groups consumes them)', () => {
+    for (const type of ['user.consent_withdrawn', 'user.consent_granted'] as const) {
+      const p = { userId: 'u1', purpose: 'group-booking-data-sharing' as const, version: 2 };
+      expect(notificationsFor(event(type, p))).toEqual([]);
+    }
+  });
+
   it('user.registered → one welcome item for the new user', () => {
     const items = notificationsFor(
       event('user.registered', { userId: 'u9', name: 'Asha', recipientUserIds: ['u9'] }),
