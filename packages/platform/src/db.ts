@@ -41,6 +41,12 @@ export function survivePoolErrors(
 }
 
 /**
+ * Session advisory-lock key held while migrations run. Advisory locks are per database, and each
+ * service has its own database, so one constant serialises the replicas of one service.
+ */
+export const MIGRATION_LOCK_KEY = 4_206_202_612;
+
+/**
  * Opens the service database. Production and staging use real PostgreSQL (DATABASE_URL);
  * local development without Postgres uses PGlite, an embedded build of PostgreSQL, so SQL
  * semantics (constraints, transactions, row locks) stay identical.
@@ -63,7 +69,22 @@ export async function openDatabase(opts: {
     return {
       db,
       kind: 'postgres',
-      migrate: (folder) => migrate(drizzle(pool), { migrationsFolder: folder }),
+      // Several replicas start at once in production; without a lock they would run the same
+      // migration concurrently ("relation already exists", or a half-applied journal). The lock is
+      // taken on one connection and the migration runs on that same connection.
+      migrate: async (folder) => {
+        const client = await pool.connect();
+        try {
+          await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+          try {
+            await migrate(drizzle(client), { migrationsFolder: folder });
+          } finally {
+            await client.query('select pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
+          }
+        } finally {
+          client.release();
+        }
+      },
       ping: async () => (await pool.query('select 1')).rowCount === 1,
       close: () => pool.end(),
     };

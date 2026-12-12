@@ -22,6 +22,7 @@ export default defineConfig({
             'services/*/test/unit/**/*.test.ts',
             'apps/web/test/unit/**/*.test.{ts,tsx}',
             'tests/reporters/**/*.test.ts',
+            'tests/support/**/*.test.ts',
           ],
           environment: 'node',
         },
