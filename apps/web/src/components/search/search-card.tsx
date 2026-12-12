@@ -22,6 +22,7 @@ export interface SearchDefaults {
   from?: string | null;
   to?: string | null;
   date?: string | null;
+  returnDate?: string | null;
   seats?: number | null;
   tolerance?: number | null;
 }
@@ -55,9 +56,15 @@ export function SearchCard({
   const [from, setFrom] = useState<string | null>(defaults.from ?? null);
   const [to, setTo] = useState<string | null>(defaults.to ?? null);
   const [date, setDate] = useState(defaults.date ?? '');
+  const [returnDate, setReturnDate] = useState(defaults.returnDate ?? '');
   const [seats, setSeats] = useState(defaults.seats ?? 1);
   const [tolerance, setTolerance] = useState(defaults.tolerance ?? 0);
-  const [errors, setErrors] = useState<{ from?: string; to?: string; date?: string }>({});
+  const [errors, setErrors] = useState<{
+    from?: string;
+    to?: string;
+    date?: string;
+    returnDate?: string;
+  }>({});
   const [swapTurn, setSwapTurn] = useState(false);
   // Read the clock after mount: the static shell must not bake in a build-time date.
   const now = useNow(60 * 60_000);
@@ -70,6 +77,8 @@ export function SearchCard({
     else if (from && from === to) next.to = "Choose a different city from 'From'";
     if (!date) next.date = 'Choose a travel date';
     else if (minDate && date < minDate) next.date = 'Choose today or a later date';
+    if (returnDate && date && returnDate < date)
+      next.returnDate = 'Return on or after the travel date';
     setErrors(next);
     if (Object.keys(next).length) e.preventDefault();
   };
@@ -96,9 +105,10 @@ export function SearchCard({
           compact ? 'p-1.5' : 'p-2',
         )}
       >
-        <div className="flex flex-col lg:h-[4.5rem] lg:flex-row lg:items-stretch">
+        {/* Two rows from lg: route on top; dates, travellers and the button below. */}
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-stretch">
           {/* From / To share a block on mobile with the swap button on the divider. */}
-          <div className="relative flex flex-col lg:flex-[2.2] lg:flex-row">
+          <div className="relative flex min-w-0 flex-col lg:h-[4.5rem] lg:basis-full lg:flex-row lg:border-b lg:border-gray-200">
             <div className={cn(segment, 'border-b border-gray-200 lg:flex-1 lg:border-b-0')}>
               <CityCombobox
                 variant="segment"
@@ -144,8 +154,12 @@ export function SearchCard({
               />
             </div>
           </div>
-          <div aria-hidden className="hidden w-px self-stretch bg-gray-200 lg:my-3 lg:block" />
-          <div className={cn(segment, 'border-b border-gray-200 lg:flex-1 lg:border-b-0')}>
+          <div
+            className={cn(
+              segment,
+              'border-b border-gray-200 lg:h-[4.5rem] lg:flex-1 lg:border-b-0',
+            )}
+          >
             <label htmlFor={`${id}-date`} className="text-xs font-semibold text-gray-600">
               Travel date
             </label>
@@ -176,7 +190,47 @@ export function SearchCard({
             ) : null}
           </div>
           <div aria-hidden className="hidden w-px self-stretch bg-gray-200 lg:my-3 lg:block" />
-          <div className={cn(segment, 'lg:w-56 lg:flex-none')}>
+          <div
+            className={cn(
+              segment,
+              'border-b border-gray-200 lg:h-[4.5rem] lg:flex-1 lg:border-b-0',
+            )}
+          >
+            <label htmlFor={`${id}-return`} className="text-xs font-semibold text-gray-600">
+              Return <span className="font-normal">(optional)</span>
+            </label>
+            <div className="relative flex items-center">
+              <CalendarDays
+                aria-hidden
+                className="pointer-events-none absolute left-0 size-5 text-navy-400"
+              />
+              <input
+                id={`${id}-return`}
+                type="date"
+                // Only sent when chosen, so a one-way search keeps a clean URL.
+                name={returnDate ? 'returnDate' : undefined}
+                min={date || minDate}
+                value={returnDate}
+                onChange={(e) => {
+                  setReturnDate(e.target.value);
+                  setErrors((x) => ({ ...x, returnDate: undefined }));
+                }}
+                aria-invalid={errors.returnDate ? true : undefined}
+                aria-describedby={errors.returnDate ? `${id}-return-error` : `${id}-return-hint`}
+                className="h-7 w-full bg-transparent pl-7 text-base font-semibold text-navy-900 focus-visible:outline-none [&::-webkit-calendar-picker-indicator]:opacity-60"
+              />
+            </div>
+            <p id={`${id}-return-hint`} className="sr-only">
+              Leave empty for one way. Groups with a return date are shown either way.
+            </p>
+            {errors.returnDate ? (
+              <p id={`${id}-return-error`} className="mt-1 text-sm font-medium text-danger-700">
+                {errors.returnDate}
+              </p>
+            ) : null}
+          </div>
+          <div aria-hidden className="hidden w-px self-stretch bg-gray-200 lg:my-3 lg:block" />
+          <div className={cn(segment, 'lg:h-[4.5rem] lg:w-56 lg:flex-none')}>
             <Stepper
               size="sm"
               label="Travellers"

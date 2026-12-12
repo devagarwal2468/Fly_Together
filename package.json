@@ -25,6 +25,7 @@
     "build": "npm run build --workspaces --if-present",
     "dev": "node scripts/dev.mjs",
     "seed": "node scripts/seed.mjs",
+    "images:manifest": "node scripts/gen-image-manifest.mjs",
     "test:perf": "k6 run tests/performance/search-load.js",
     "test:e2e": "playwright test"
   },

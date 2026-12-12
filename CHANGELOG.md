@@ -7,6 +7,15 @@ versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Photo-led design: full-bleed hero photo with the search card over its edge; group cards with the destination's
+  landmark photo (row layout on search results); festival tiles (Diwali, Chhath Puja, Durga Puja); a photo banner
+  on the group page; thumbnails on the dashboard; a photo closing band. 37 photos from Wikimedia Commons (CC BY /
+  CC BY-SA), each credited on the new `/credits` page and in a caption where the photo is large. Cities without a
+  licensed photo (Raipur, Surat, Mangaluru, Visakhapatnam) get a branded fallback.
+- `npm run images:manifest` builds `images.generated.ts` (size, blur placeholder, credit) from
+  `image-credits.json`; a unit test fails if any photo has a licence other than CC0, public domain, CC BY or CC BY-SA,
+  lacks an author or source, or is missing on disk.
+- Optional return date in the search form.
 - Monorepo with four services (gateway, identity, groups, notifications), Next.js BFF web app and three shared
   packages (domain rules, zod contracts, platform infrastructure).
 - Group matching by route, travel date and return date with configurable tolerance; duplicate groups for the same
@@ -41,6 +50,11 @@ versioning: [SemVer](https://semver.org/).
 
 ### Changed
 
+- Search shows return-trip groups to one-way travellers (and one-way groups to return travellers), after the trip
+  type asked for. A return date that was asked for must still match. The duplicate-group check at creation stays
+  strict (`includeOtherTripTypes` is off there).
+- The search card uses two rows from the `lg` breakpoint (route on top), so city names are no longer cut off.
+- "How it works" steps have icons and a connecting line.
 - Search results on wide screens: one column of group cards next to a sticky "Not your date?" panel (start a
   group for the route, plus the home page's three promises from a shared `TrustPoints` component) instead of a
   2-column grid that left half the page empty with one result.
@@ -61,6 +75,12 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- Round-trip groups could never be found: the search form had no return date and matching required the same
+  trip type.
+- `outbox.test.ts` "retries with backoff" failed every day after 10:00 UTC on 2026-12-12: it enqueued on the real
+  clock but ran the relay on a fixed clock. It now enqueues on the relay's clock.
+- E2E runs failed now and then with `MATCHING_GROUP_EXISTS`: all browser projects share one database, and random
+  dates on the same route collided. `createGroup` now retries with a fresh date and reports the date it used.
 - Joining a group crashed on a plain-http address (for example a WiFi demo or an older phone browser): the join form
   used `crypto.randomUUID`, which browsers offer only on HTTPS or localhost. It now falls back to
   `crypto.getRandomValues` (`apps/web/src/lib/uuid.ts`).

@@ -234,6 +234,30 @@ describe('search and featured', () => {
     }
   });
 
+  it('shows return-trip groups to a one-way search after one-way groups, and the reverse', async () => {
+    const roundTrip = await t.services.groups.createGroup(
+      createInput({ returnDate: '2027-03-15', seats: 5 }),
+      user(),
+    );
+    // Creating stays strict: a one-way trip on the same date is a different group.
+    const oneWay = await t.services.groups.createGroup(createInput(), user());
+    const oneWaySearch = await t.services.groups.search(
+      { from: 'BLR', to: 'DEL', date: '2027-03-10', toleranceDays: 0 },
+      undefined,
+    );
+    expect(oneWaySearch.map((x) => x.id)).toEqual([oneWay.id, roundTrip.id]);
+    const returnSearch = await t.services.groups.search(
+      { from: 'BLR', to: 'DEL', date: '2027-03-10', returnDate: '2027-03-15', toleranceDays: 0 },
+      undefined,
+    );
+    expect(returnSearch.map((x) => x.id)).toEqual([roundTrip.id, oneWay.id]);
+    const otherReturn = await t.services.groups.search(
+      { from: 'BLR', to: 'DEL', date: '2027-03-10', returnDate: '2027-03-20', toleranceDays: 0 },
+      undefined,
+    );
+    expect(otherReturn.map((x) => x.id)).toEqual([oneWay.id]);
+  });
+
   it('hides closed, past-deadline and too-full groups', async () => {
     const closed = await t.services.groups.createGroup(createInput(), user());
     await t.db

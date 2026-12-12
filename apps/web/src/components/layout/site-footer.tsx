@@ -24,6 +24,7 @@ const COLUMNS = [
       { href: '/legal/terms', label: 'Terms of use' },
       { href: '/legal/privacy', label: 'Privacy policy' },
       { href: '/legal/refunds', label: 'Refunds & cancellations' },
+      { href: '/credits', label: 'Photo credits' },
     ],
   },
 ];

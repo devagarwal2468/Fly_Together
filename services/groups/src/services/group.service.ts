@@ -31,6 +31,7 @@ export class GroupService {
       returnDate: string | null;
       toleranceDays: number;
       seats: number;
+      includeOtherTripTypes?: boolean;
     },
   ): Promise<GroupRow[]> {
     const candidates = await r.groups.findOpenInWindow({
@@ -46,6 +47,7 @@ export class GroupService {
       travelDate: c.travelDate,
       returnDate: c.returnDate,
       toleranceDays: c.toleranceDays,
+      includeOtherTripTypes: c.includeOtherTripTypes ?? false,
     }).filter((grp) => freeSeats(grp) >= c.seats);
   }
 
@@ -77,6 +79,9 @@ export class GroupService {
       returnDate: query.returnDate ?? null,
       toleranceDays: query.toleranceDays ?? this.ctx.rules.matchToleranceDays,
       seats: query.seats ?? 1,
+      // Search shows return-trip groups to one-way travellers too (and the reverse); the
+      // duplicate check at creation stays strict.
+      includeOtherTripTypes: true,
     });
     return this.listDtos(matches, viewer);
   }

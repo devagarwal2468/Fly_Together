@@ -18,6 +18,13 @@ export interface MatchCriteria {
   returnDate?: IsoDate | null;
   /** Allowed difference in days for travel and return dates. Default 0 (exact). */
   toleranceDays?: number;
+  /**
+   * Search sets this so a one-way traveller also sees return-trip groups on the same outbound
+   * date (they can fly out with the group), and a return traveller also sees one-way groups.
+   * A return-trip group still has to match a requested return date. Off (strict) for the
+   * duplicate-group check, where a one-way and a return trip are different groups.
+   */
+  includeOtherTripTypes?: boolean;
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -39,18 +46,28 @@ export function matchesSearch(group: MatchableGroup, c: MatchCriteria): boolean 
   if (dayDiff(group.travelDate, c.travelDate) > tol) return false;
   const wantsReturn = c.returnDate != null;
   const hasReturn = group.returnDate != null;
-  if (wantsReturn !== hasReturn) return false;
+  if (wantsReturn !== hasReturn && !c.includeOtherTripTypes) return false;
   if (wantsReturn && hasReturn && dayDiff(group.returnDate!, c.returnDate!) > tol) return false;
   return true;
 }
 
-/** Filters to matching groups, closest travel date first, then fullest group (fills groups faster). */
+/** True when the group is the kind of trip the traveller asked for (one-way vs return). */
+export function sameTripType(group: Pick<MatchableGroup, 'returnDate'>, c: MatchCriteria): boolean {
+  return (group.returnDate != null) === (c.returnDate != null);
+}
+
+/**
+ * Filters to matching groups: closest travel date first, then the trip type asked for (one-way or
+ * return), then the fullest group (fills groups faster).
+ */
 export function rankMatches<T extends MatchableGroup>(groups: readonly T[], c: MatchCriteria): T[] {
   return groups
     .filter((g) => matchesSearch(g, c))
     .sort((a, b) => {
       const d = dayDiff(a.travelDate, c.travelDate) - dayDiff(b.travelDate, c.travelDate);
       if (d !== 0) return d;
+      const t = Number(sameTripType(b, c)) - Number(sameTripType(a, c));
+      if (t !== 0) return t;
       return b.seatsTaken / b.targetSize - a.seatsTaken / a.targetSize;
     });
 }

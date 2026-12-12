@@ -1,7 +1,7 @@
 # FlyTogether India: progress checklist
 
-Last updated: 2026-12-12. Branch `develop` (146 commits); `main` holds only the initial commit. **Local git only: no
-remote is configured and nothing has been pushed.**
+Last updated: 2026-12-12. Branch `develop`, merged to `main` for the first public push. Remote:
+`git@github.com:devagarwal2468/Fly_Together.git` (public).
 
 Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_GUIDE.md` → `docs/security/`.
 
@@ -12,7 +12,8 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 | Feature                                                                                  | Status               | Where                                                |
 | ---------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
 | Landing page (tagline, headline, how it works, savings example, demo labels)             | Done                 | `apps/web/src/app/page.tsx`, `/how-it-works`         |
-| Group discovery and search (route, date, tolerance ±0–3 days, default exact)             | Done                 | `/search`, groups `GET /groups/search`               |
+| Photo design: hero, destination photo cards, festival tiles, group banner, `/credits`    | Done                 | `apps/web/public/images`, `image-credits.json`       |
+| Group discovery and search (route, date, optional return, tolerance ±0–3, default exact) | Done                 | `/search`, groups `GET /groups/search`               |
 | Create group (duplicate route+date refused: `MATCHING_GROUP_EXISTS`)                     | Done                 | `/groups/new`                                        |
 | Join / leave (no duplicate membership, seat caps, 24 h rejoin cooldown)                  | Done                 | `/groups/[id]`                                       |
 | Mobile number verification by one-time code, required to create or join (F6)             | Done (no real SMS)   | `/verify-phone`, identity `/me/phone/verification`   |
@@ -31,7 +32,7 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 | Level                                                           | Result                                                                                                                                                                                                          |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit + integration (Vitest, PGlite)                             | 110 files, 1,046 tests passed                                                                                                                                                                                   |
+| Unit + integration (Vitest, PGlite)                             | 114 files, 1,063 tests passed                                                                                                                                                                                   |
 | Cross-service system test (4 real processes)                    | 10/10                                                                                                                                                                                                           |
 | E2E (Playwright)                                                | 20/20: 5 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit; 0 hydration errors                                                                                                                        |
 | Load (k6, dev machine under heavy other load)                   | 287 req/s, p95 217 ms, 0 errors in 23,014 requests (916 req/s, p95 52 ms earlier with less load; read path unchanged)                                                                                           |

@@ -2,17 +2,12 @@ import { expect, test } from '@playwright/test';
 import { createGroup, joinGroup, newUserSession, randomFutureDate } from './helpers';
 
 test('a group created by one user can be found and joined by another', async ({ browser }) => {
-  const date = randomFutureDate();
   const title = `E2E Chhath DEL-PAT ${Date.now()}`;
 
   const creator = await newUserSession(browser, 'Creator');
-  const groupId = await createGroup(creator.page, {
-    from: 'DEL',
-    to: 'PAT',
-    date,
-    title,
-    seats: 2,
-  });
+  const trip = { from: 'DEL', to: 'PAT', date: randomFutureDate(), title, seats: 2 };
+  const groupId = await createGroup(creator.page, trip);
+  const date = trip.date; // the date the group was really created on
   await expect(creator.page.getByText(/2 of \d+ travellers/).first()).toBeVisible();
 
   const joiner = await newUserSession(browser, 'Joiner');

@@ -134,7 +134,12 @@ export interface NewGroup {
   maxFareRupees?: string;
 }
 
-/** Fills /groups/new and returns the new group's id from the redirect URL. */
+/**
+ * Fills /groups/new and returns the new group's id from the redirect URL. All browser projects in
+ * a run share one database and many tests use the same routes, so a random date can collide with
+ * an earlier group (MATCHING_GROUP_EXISTS). Then it picks a fresh date and tries again, and writes
+ * the date it actually used back to `g.date`.
+ */
 export async function createGroup(page: Page, g: NewGroup): Promise<string> {
   await page.goto('/groups/new');
   await pickCity(page, 'From', g.from);
@@ -146,8 +151,25 @@ export async function createGroup(page: Page, g: NewGroup): Promise<string> {
   await page.getByLabel('Most you would pay per seat (₹)').fill(g.maxFareRupees ?? '9000');
   await page.getByLabel('Mobile number').fill('9876543210');
   await page.getByLabel('Group name').fill(g.title);
-  await page.getByRole('button', { name: 'Create group' }).click();
-  await expect(page).toHaveURL(/\/groups\/(?!new)[^/?#]+(\?created=1)?$/);
+  const created = /\/groups\/(?!new)[^/?#]+(\?created=1)?$/;
+  const taken = page.getByRole('alert').filter({ hasText: /already exists/ });
+  for (let attempt = 1; ; attempt++) {
+    await page.getByRole('button', { name: 'Create group' }).click();
+    const outcome = await Promise.race([
+      page.waitForURL(created).then(
+        () => 'created' as const,
+        () => 'timeout' as const,
+      ),
+      taken.waitFor({ state: 'visible' }).then(
+        () => 'taken' as const,
+        () => 'timeout' as const,
+      ),
+    ]);
+    if (outcome === 'created' || outcome === 'timeout' || attempt >= 5) break;
+    g.date = randomFutureDate();
+    await page.getByLabel('Travel date').fill(g.date);
+  }
+  await expect(page).toHaveURL(created);
   return new URL(page.url()).pathname.split('/').pop()!;
 }
 

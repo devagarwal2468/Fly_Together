@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Send, UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { SectionHeading } from './section-heading';
 
@@ -7,16 +7,19 @@ const STEPS = [
     title: 'Find or start a group',
     body: 'Search your route and date. If a group already exists, join it. If not, start one in a minute. Joining is free.',
     detail: 'Gathering travellers',
+    icon: UsersRound,
   },
   {
     title: 'We ask airlines for a group fare',
     body: 'Airlines usually need about 10 travellers for a group booking. Once your group reaches its minimum, our team requests quotes.',
     detail: 'Minimum reached → requesting quotes',
+    icon: Send,
   },
   {
     title: 'See the real quote, then decide',
     body: 'You see the airline’s fare, deposit, deadlines and cancellation terms. Confirm with names as on your ID, or decline. No pressure, no lock-in.',
     detail: 'Quote received → confirmation',
+    icon: BadgeCheck,
   },
 ];
 
@@ -37,24 +40,28 @@ export function HowItWorks() {
             </Link>
           }
         />
-        <ol className="mt-10 grid gap-4 md:grid-cols-3 md:gap-6">
-          {STEPS.map((s, i) => (
-            <li
-              key={s.title}
-              className="relative rounded-xl border border-gray-200 bg-white p-6 shadow-xs"
-            >
-              <div className="flex items-center gap-3">
-                <span className="grid size-8 place-items-center rounded-full bg-navy-50 font-display text-sm font-bold text-navy-900 ring-1 ring-navy-100">
-                  {i + 1}
-                </span>
-                <span className="text-xs font-semibold tracking-wide text-gray-600">
+        <ol className="relative mt-16 grid gap-12 md:grid-cols-3 md:gap-6 md:before:absolute md:before:inset-x-[16%] md:before:-top-6 md:before:border-t-2 md:before:border-dashed md:before:border-navy-200 md:before:content-['']">
+          {STEPS.map((s, i) => {
+            const Icon = s.icon;
+            return (
+              <li
+                key={s.title}
+                className="relative rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-gray-200 sm:p-7"
+              >
+                <div className="relative mx-auto -mt-14 grid size-16 place-items-center rounded-2xl bg-navy-900 text-white shadow-lg ring-4 ring-white">
+                  <Icon aria-hidden className="size-7" />
+                  <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-orange-500 font-display text-xs font-bold text-white ring-2 ring-white">
+                    {i + 1}
+                  </span>
+                </div>
+                <p className="mt-5 text-xs font-semibold tracking-wide text-orange-700 uppercase">
                   {s.detail}
-                </span>
-              </div>
-              <h3 className="mt-5 text-h4">{s.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-gray-600">{s.body}</p>
-            </li>
-          ))}
+                </p>
+                <h3 className="mt-2 text-h4">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-gray-600">{s.body}</p>
+              </li>
+            );
+          })}
         </ol>
       </div>
     </section>

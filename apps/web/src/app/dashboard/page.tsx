@@ -17,6 +17,7 @@ import { perPersonFares } from '@/lib/fares';
 import { formatTravelDate, pluralize } from '@/lib/format';
 import { nextStep } from '@/lib/next-step';
 import { asGroupStatus } from '@/lib/status';
+import { DestinationPhoto } from '@/components/ui/destination-photo';
 import { getMyBookings, getMyGroups } from '@/lib/server/api/groups';
 import type { Booking, Group } from '@/lib/server/api/schemas';
 import { requireUser } from '@/lib/server/session';
@@ -29,7 +30,10 @@ function MyGroupCard({ group, booking }: { group: Group; booking?: Booking }) {
   const f = perPersonFares(group);
   return (
     <article className="relative rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
-      <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start md:justify-between">
+        <div className="relative hidden aspect-square w-28 shrink-0 overflow-hidden rounded-xl bg-navy-900 sm:block">
+          <DestinationPhoto code={group.destinationCode} sizes="112px" />
+        </div>
         <div className="min-w-0 flex-1 space-y-3">
           <RouteLine from={group.originCode} to={group.destinationCode} className="max-w-xs" />
           <h3 className="font-sans text-base font-semibold text-navy-900">

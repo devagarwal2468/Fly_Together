@@ -477,9 +477,11 @@ Query `SearchGroupsQuery`:
 | `toleranceDays` | int?    | 0–3 (`400` above 3); if omitted the server uses `MATCH_TOLERANCE_DAYS` (default 0); an explicit value, including 0, is honoured. The contract has no default, so the two cases stay distinct |
 
 Returns open groups (status `GATHERING`, `MIN_REACHED` or `REQUESTING_QUOTES`, booking deadline in the future) on that
-route whose travel date (and return date, if asked) is within the tolerance. A one-way search matches only one-way groups
-and a return search only return groups. Sorted by closest travel date, then fullest group. Demo groups are included
-(check `isDemo`).
+route whose travel date is within the tolerance. Both trip types are returned: a one-way search also gets return-trip
+groups (a traveller can fly out with them), and a return search also gets one-way groups. When `returnDate` is sent, a
+return-trip group must have its return date within the tolerance too. Sorted by closest travel date, then the trip type
+asked for, then fullest group. Demo groups are included (check `isDemo`). The duplicate check on `POST /groups` stays
+strict: there a one-way and a return trip on the same date are different groups.
 
 **200** `{ groups: GroupDto[] }`.
 

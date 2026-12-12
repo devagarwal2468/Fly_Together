@@ -83,7 +83,12 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
         </span>{' '}
         for {route} · {formatTravelDate(p.date)}
         {p.tolerance ? ` ± ${p.tolerance} ${p.tolerance === 1 ? 'day' : 'days'}` : ''}
-        {groups.length > 0 ? '. Join one, or start your own if none fits.' : ''}
+        {p.returnDate ? ` · return ${formatTravelDate(p.returnDate)}` : ''}
+        {groups.length > 0
+          ? p.returnDate
+            ? '. One-way groups are included too. Join one, or start your own if none fits.'
+            : '. Groups with a return date are included too. Join one, or start your own if none fits.'
+          : ''}
       </p>
       {groups.length === 0 ? (
         <EmptyState
@@ -112,9 +117,15 @@ async function Results({ p }: { p: ParsedSearch & { from: string; to: string; da
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <ul className="grid gap-4">
-            {groups.map((g) => (
+            {groups.map((g, i) => (
               <li key={g.id}>
-                <GroupCard group={g} headingLevel="h2" className="h-full" />
+                <GroupCard
+                  group={g}
+                  headingLevel="h2"
+                  layout="row"
+                  priorityPhoto={i === 0}
+                  className="h-full"
+                />
               </li>
             ))}
           </ul>
@@ -144,7 +155,7 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
           </h1>
           <p className="mt-1 text-gray-600">
             {ready
-              ? `${cityShortName(p.from!)} to ${cityShortName(p.to!)} · ${formatTravelDate(p.date!)} · ${pluralize(p.seats, 'traveller')}`
+              ? `${cityShortName(p.from!)} to ${cityShortName(p.to!)} · ${formatTravelDate(p.date!)}${p.returnDate ? ` · return ${formatTravelDate(p.returnDate)}` : ''} · ${pluralize(p.seats, 'traveller')}`
               : 'Search by route and date. Groups within a few days of your date can be included.'}
           </p>
           <div className="mt-5">
@@ -154,6 +165,7 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
                 from: p.from,
                 to: p.to,
                 date: p.date,
+                returnDate: p.returnDate,
                 seats: p.seats,
                 tolerance: p.tolerance,
               }}
@@ -187,8 +199,8 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
                   aria-label="Searching groups"
                 >
                   <div className="grid gap-4">
-                    <GroupCardSkeleton />
-                    <GroupCardSkeleton />
+                    <GroupCardSkeleton layout="row" />
+                    <GroupCardSkeleton layout="row" />
                   </div>
                   <div
                     aria-hidden

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Faq } from '@/components/landing/faq';
 import { FeaturedGroups, FeaturedGroupsSkeleton } from '@/components/landing/featured-groups';
+import { FestivalRoutes } from '@/components/landing/festival-routes';
 import { FinalCta } from '@/components/landing/final-cta';
 import { Hero } from '@/components/landing/hero';
 import { HowItWorks } from '@/components/landing/how-it-works';
@@ -15,7 +16,7 @@ export default function HomePage() {
   return (
     <>
       <Hero />
-      <section aria-labelledby="live-title" className="py-12 md:py-20">
+      <section aria-labelledby="live-title" className="pt-4 pb-12 md:pb-20">
         <div className="container-page">
           <SectionHeading
             id="live-title"
@@ -36,7 +37,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <div className="border-t border-gray-200" />
+      <div className="bg-navy-50/60">
+        <FestivalRoutes />
+      </div>
       <HowItWorks />
       <section aria-labelledby="calc-title" className="pb-12 md:pb-20 lg:pb-28">
         <div className="container-page">

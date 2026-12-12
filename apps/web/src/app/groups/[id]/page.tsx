@@ -12,6 +12,8 @@ import { LeaveGroupButton } from '@/components/groups/leave-group';
 import { QuoteResponseForm } from '@/components/groups/quote-response-form';
 import { RefundSummary } from '@/components/groups/refund-summary';
 import { RouteLine } from '@/components/groups/route-line';
+import { DestinationPhoto } from '@/components/ui/destination-photo';
+import { cityPhoto, shortCredit } from '@/lib/images';
 import { SeatProgress } from '@/components/groups/seat-progress';
 import { ShareButton } from '@/components/groups/share-button';
 import { StatusTimeline } from '@/components/groups/status-timeline';
@@ -281,17 +283,30 @@ async function GroupDetail({
     actionPanel = <JoinForm groupId={group.id} maxSeats={seatsLeft} />;
   }
 
+  const destPhoto = cityPhoto(group.destinationCode);
+  const cityCredit = destPhoto ? shortCredit(destPhoto) : null;
+
   return (
     <ToastProvider>
-      <div className="border-b border-gray-200 bg-navy-50/50">
-        <div className="container-page py-7 sm:py-10">
-          {sp.created ? (
-            <Alert tone="success" role="status" title="Your group is live" className="mb-6">
-              Share the link with family and friends on this route. We will notify you as people
-              join.
-            </Alert>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
+      {sp.created ? (
+        <div className="container-page pt-6">
+          <Alert tone="success" role="status" title="Your group is live">
+            Share the link with family and friends on this route. We will notify you as people join.
+          </Alert>
+        </div>
+      ) : null}
+      <div className="relative isolate overflow-hidden bg-navy-950 text-white">
+        <DestinationPhoto code={group.destinationCode} sizes="100vw" priority className="-z-10" />
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-gradient-to-r from-navy-950/90 via-navy-950/65 to-navy-950/25"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 -z-10 h-2/3 bg-gradient-to-t from-navy-950/80 to-transparent"
+        />
+        <div className="container-page pt-10 pb-10 sm:pt-16 sm:pb-12 lg:pt-24">
+          <div className="flex flex-wrap items-center gap-2 [&>*]:shadow-sm">
             <StatusPill status={status} actionNeeded={awaitingResponse} />
             {group.isDemo ? (
               <Badge tone="warning" icon={<FlaskConical aria-hidden />}>
@@ -299,42 +314,48 @@ async function GroupDetail({
               </Badge>
             ) : null}
           </div>
-          <h1 className="mt-4 text-h2 sm:text-h1">{group.title}</h1>
+          <h1 className="mt-4 text-h2 text-white sm:text-h1">{group.title}</h1>
           <RouteLine
             from={group.originCode}
             to={group.destinationCode}
             size="lg"
+            inverse
             className="mt-5 max-w-xl"
           />
-          <div className="mt-2 flex max-w-xl justify-between text-sm text-gray-600">
+          <div className="mt-2 flex max-w-xl justify-between text-sm text-white/85">
             <span>{cityShortName(group.originCode)}</span>
             <span>{cityShortName(group.destinationCode)}</span>
           </div>
-          <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-navy-900">
+          <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white">
             <li className="flex items-center gap-2">
-              <CalendarDays aria-hidden className="size-4 text-navy-500" />
+              <CalendarDays aria-hidden className="size-4 text-orange-300" />
               <time dateTime={group.travelDate}>{formatTravelDateLong(group.travelDate)}</time>
               {group.returnDate ? (
-                <span className="text-gray-600">
+                <span className="text-white/80">
                   · return{' '}
                   <time dateTime={group.returnDate}>{formatTravelDate(group.returnDate)}</time>
                 </span>
               ) : (
-                <span className="text-gray-600">· one way</span>
+                <span className="text-white/80">· one way</span>
               )}
             </li>
             <li className="flex items-center gap-2">
-              <Users aria-hidden className="size-4 text-navy-500" />
+              <Users aria-hidden className="size-4 text-orange-300" />
               Minimum {group.minGroupSize}, up to {group.targetSize} travellers
             </li>
             {group.preferredAirline ? (
               <li className="flex items-center gap-2">
-                <Plane aria-hidden className="size-4 text-navy-500" />
+                <Plane aria-hidden className="size-4 text-orange-300" />
                 Preference: {group.preferredAirline} (not a partnership)
               </li>
             ) : null}
           </ul>
         </div>
+        {cityCredit ? (
+          <p className="absolute right-3 bottom-2 max-w-[70%] truncate text-[0.6875rem] text-white/70">
+            Photo: {cityCredit}
+          </p>
+        ) : null}
       </div>
 
       <div className="container-page grid gap-6 py-8 lg:grid-cols-12 lg:gap-8 lg:py-10">

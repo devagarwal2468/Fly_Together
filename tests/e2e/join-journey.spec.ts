@@ -13,12 +13,13 @@ test('a new traveller registers, finds a BLR→DEL group, joins it and sees it o
   page,
   browser,
 }) => {
-  const date = randomFutureDate();
   const title = `E2E Diwali BLR-DEL ${Date.now()}`;
 
   // Someone already started a group for this route and date.
   const organiser = await newUserSession(browser, 'Organiser');
-  await createGroup(organiser.page, { from: 'BLR', to: 'DEL', date, title });
+  const trip = { from: 'BLR', to: 'DEL', date: randomFutureDate(), title };
+  await createGroup(organiser.page, trip);
+  const date = trip.date; // the date the group was really created on
   await organiser.context.close();
 
   // A new traveller registers.

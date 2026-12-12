@@ -96,12 +96,16 @@ describe('transactional outbox', () => {
     const { db, close } = await createTestDb({ outbox_events: outboxEvents });
     closers.push(close);
     const sub = await subscriber(1);
-    await enqueueEvent(db, 'identity', 'user.registered', {
-      userId: 'u1',
-      name: 'A',
-      recipientUserIds: ['u1'],
-    });
+    // Enqueue on the relay's own clock: with the real clock the event's first attempt time
+    // would be "after" this fixed time on any day past it, and the relay would never claim it.
     let now = new Date('2026-12-12T10:00:00Z');
+    await enqueueEvent(
+      db,
+      'identity',
+      'user.registered',
+      { userId: 'u1', name: 'A', recipientUserIds: ['u1'] },
+      now,
+    );
     const relay = new OutboxRelay({
       db,
       subscribers: [sub.url],

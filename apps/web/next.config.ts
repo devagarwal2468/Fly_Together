@@ -31,6 +31,11 @@ const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript sources.
   transpilePackages: ['@ft/domain', '@ft/contracts'],
   poweredByHeader: false,
+  // Self-hosted photos in public/images; served as AVIF/WebP at the width each layout needs.
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 2678400,
+  },
   reactStrictMode: true,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

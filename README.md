@@ -109,3 +109,7 @@ See [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) for what each level proves an
 ## Licence and use
 
 Built as a student/faculty incubator project at Graphic Era. Not licensed for commercial use.
+
+The photos in `apps/web/public/images` are not ours: they come from Wikimedia Commons under CC BY or CC BY-SA licences.
+Each one is listed with its author, licence and source in `apps/web/src/content/image-credits.json` and on the site's
+`/credits` page. Keep that credit if you reuse them.
