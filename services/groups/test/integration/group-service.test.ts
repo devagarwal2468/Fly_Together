@@ -339,6 +339,7 @@ describe('getGroup and members', () => {
       userId: 'a',
       name: 'Admin',
       role: 'ADMIN',
+      phoneVerified: true,
     });
     expect(asAdmin.members).toHaveLength(2);
   });

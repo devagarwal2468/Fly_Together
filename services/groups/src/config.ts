@@ -31,10 +31,27 @@ export const groupsConfigSchema = baseConfigSchema
     MAX_MEMBER_SHARE_BPS: int(1, 10_000, 2500),
     /** Anti-flapping (F7): hours before a user who left a group may join that group again. */
     REJOIN_COOLDOWN_HOURS: int(0, 720, 24),
+    /**
+     * Anti-squatting (F6): creating or joining a group needs a verified mobile number (the `pv`
+     * access-token claim). On everywhere by default, so local demos show the real flow.
+     */
+    REQUIRE_PHONE_VERIFICATION: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
     /** Override for the migrations folder (defaults to ../drizzle next to the code). */
     MIGRATIONS_DIR: z.string().optional(),
   })
   .superRefine((c, ctx) => {
+    // A security control (F6) must not be switchable off by one environment variable in
+    // production; turning it off there is a code change with review.
+    if (c.NODE_ENV === 'production' && !c.REQUIRE_PHONE_VERIFICATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REQUIRE_PHONE_VERIFICATION'],
+        message: 'cannot be false in production (seat squatting, security review F6)',
+      });
+    }
     if (c.DEFAULT_MIN_GROUP_SIZE > c.DEFAULT_TARGET_SIZE) {
       ctx.addIssue({
         code: 'custom',
@@ -65,6 +82,8 @@ export interface GroupRules {
   maxSeatsPerMember: number;
   maxMemberShareBps: number;
   rejoinCooldownHours: number;
+  /** F6: create/join need the `pv` (phone verified) claim. */
+  requirePhoneVerification: boolean;
 }
 
 export function rulesFromConfig(c: GroupsConfig): GroupRules {
@@ -80,6 +99,7 @@ export function rulesFromConfig(c: GroupsConfig): GroupRules {
     maxSeatsPerMember: c.MAX_SEATS_PER_MEMBER,
     maxMemberShareBps: c.MAX_MEMBER_SHARE_BPS,
     rejoinCooldownHours: c.REJOIN_COOLDOWN_HOURS,
+    requirePhoneVerification: c.REQUIRE_PHONE_VERIFICATION,
   };
 }
 
@@ -95,4 +115,5 @@ export const DEFAULT_RULES: GroupRules = {
   maxSeatsPerMember: 6,
   maxMemberShareBps: 2500,
   rejoinCooldownHours: 24,
+  requirePhoneVerification: true,
 };

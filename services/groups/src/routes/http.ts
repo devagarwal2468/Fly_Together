@@ -8,9 +8,19 @@ import { parseIdempotencyKey, type IdempotencyService } from '../services/idempo
 
 export const IdParams = z.object({ id: Uuid });
 
-/** The verified caller as a service-layer actor (display name from the token's `name` claim). */
+/**
+ * The verified caller as a service-layer actor (display name from the token's `name` claim).
+ * A token without `pv` (issued before the claim existed) counts as not phone-verified.
+ */
 export function actorOf(req: FastifyRequest): Actor | undefined {
-  return req.user ? { userId: req.user.sub, name: req.user.name, role: req.user.role } : undefined;
+  return req.user
+    ? {
+        userId: req.user.sub,
+        name: req.user.name,
+        role: req.user.role,
+        phoneVerified: req.user.pv === true,
+      }
+    : undefined;
 }
 
 /**

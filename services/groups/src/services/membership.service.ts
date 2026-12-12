@@ -12,7 +12,7 @@ import type { GroupRow } from '../db/schema';
 import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { routeCode, toGroupDto } from './mappers';
-import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
+import { assertCanTakeAnotherGroup, assertPhoneVerified, assertSeatsAllowed } from './limits';
 import { lockActor } from './actor-lock';
 import { applyHeadcountRule, recipients, releaseMembership } from './workflow';
 
@@ -47,6 +47,7 @@ export class MembershipService {
   constructor(private readonly ctx: ServiceContext) {}
 
   async join(groupId: string, input: JoinGroupInput, actor: Actor): Promise<GroupDto> {
+    assertPhoneVerified(actor, this.ctx.rules);
     const now = this.ctx.clock();
     return this.ctx.uow.transaction(async (r) => {
       // Lock order: user (advisory), then group. Refuses an erased user inside the transaction.

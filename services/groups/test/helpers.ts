@@ -40,12 +40,18 @@ export async function setupServices(opts: { rules?: Partial<GroupRules>; now?: D
   return { db: db as Database, close, clock, payments, rules, services };
 }
 
+/** A traveller with a verified mobile number (F6), like every real member. */
 export function user(name = 'Asha Rawat'): Actor {
-  return { userId: randomUUID(), name, role: 'USER' };
+  return { userId: randomUUID(), name, role: 'USER', phoneVerified: true };
+}
+
+/** A traveller who has not verified a mobile number yet. */
+export function unverifiedUser(name = 'Asha Rawat'): Actor {
+  return { userId: randomUUID(), name, role: 'USER', phoneVerified: false };
 }
 
 export function admin(name = 'Ops Admin'): Actor {
-  return { userId: randomUUID(), name, role: 'ADMIN' };
+  return { userId: randomUUID(), name, role: 'ADMIN', phoneVerified: true };
 }
 
 export function createInput(overrides: Record<string, unknown> = {}): CreateGroupInput {
