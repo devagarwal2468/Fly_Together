@@ -10,12 +10,13 @@ const LINKS = [
   { href: '/#faq', label: 'FAQ' },
 ];
 
-export function NavLinks() {
-  const pathname = usePathname();
+/** Hook-free list, also used as the static-shell fallback (no active item). */
+export function NavLinkList({ pathname }: { pathname: string | null }) {
   return (
     <ul className="flex items-center gap-1">
       {LINKS.map((l) => {
-        const active = !l.href.includes('#') && (pathname === l.href || pathname.startsWith(`${l.href}/`));
+        const active =
+          pathname !== null && !l.href.includes('#') && (pathname === l.href || pathname.startsWith(`${l.href}/`));
         return (
           <li key={l.href}>
             <Link
@@ -35,4 +36,8 @@ export function NavLinks() {
       })}
     </ul>
   );
+}
+
+export function NavLinks() {
+  return <NavLinkList pathname={usePathname()} />;
 }

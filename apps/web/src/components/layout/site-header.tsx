@@ -6,7 +6,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { getUnreadCount } from '@/lib/server/notifications';
 import { getSession } from '@/lib/server/session';
 import { HeaderShell } from './header-shell';
-import { NavLinks } from './nav-links';
+import { NavLinkList, NavLinks } from './nav-links';
 import { UserMenu } from './user-menu';
 
 async function HeaderSession() {
@@ -56,7 +56,9 @@ export function SiteHeader() {
       <div className="container-page flex h-14 items-center gap-6 lg:h-16">
         <Wordmark />
         <nav aria-label="Primary" className="hidden lg:block">
-          <NavLinks />
+          <Suspense fallback={<NavLinkList pathname={null} />}>
+            <NavLinks />
+          </Suspense>
         </nav>
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <Suspense fallback={<div className="h-9 w-24 rounded-lg bg-gray-100" aria-hidden />}>

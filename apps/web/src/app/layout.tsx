@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
-import { BottomNav } from '@/components/layout/bottom-nav';
 import { BottomNavWithCount } from '@/components/layout/bottom-nav-server';
 import { DemoBanner } from '@/components/layout/demo-banner';
 import { SiteFooter } from '@/components/layout/site-footer';
@@ -37,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
         <SiteFooter />
-        <Suspense fallback={<BottomNav />}>
+        <Suspense fallback={null}>
           <BottomNavWithCount />
         </Suspense>
       </body>

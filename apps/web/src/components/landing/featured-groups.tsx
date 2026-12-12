@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { FlaskConical, Plane } from 'lucide-react';
 import { GroupCard, GroupCardSkeleton } from '@/components/groups/group-card';
 import { ButtonLink } from '@/components/ui/button';
@@ -49,9 +50,9 @@ export async function FeaturedGroups() {
       {groups.length < 3 ? (
         <p className="text-sm text-gray-600">
           Don&apos;t see your route?{' '}
-          <a href="/groups/new" className="font-semibold text-navy-600 underline underline-offset-2">
+          <Link href="/groups/new" className="font-semibold text-navy-600 underline underline-offset-2">
             Start the first group for it
-          </a>
+          </Link>
           .
         </p>
       ) : null}
