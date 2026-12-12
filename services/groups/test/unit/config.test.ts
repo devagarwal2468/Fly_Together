@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { loadGroupsConfig } from '../../src/config';
+
+const base = {
+  JWKS_URL: 'http://localhost:4001/.well-known/jwks.json',
+  EVENT_SIGNING_SECRET: 's'.repeat(32),
+};
+
+describe('groups config', () => {
+  it('applies the documented defaults', () => {
+    const c = loadGroupsConfig(base);
+    expect(c).toMatchObject({
+      SERVICE_NAME: 'groups',
+      PORT: 4002,
+      EVENT_SUBSCRIBERS: [],
+      PLATFORM_FEE_PER_SEAT_PAISE: 19_900,
+      FEE_TAX_BPS: 0,
+      DEFAULT_MIN_GROUP_SIZE: 10,
+      DEFAULT_TARGET_SIZE: 40,
+      BOOKING_DEADLINE_DAYS_BEFORE: 21,
+      MAX_BOOKING_HORIZON_DAYS: 330,
+      MATCH_TOLERANCE_DAYS: 0,
+    });
+  });
+
+  it('parses subscribers as a comma-separated list', () => {
+    const c = loadGroupsConfig({
+      ...base,
+      EVENT_SUBSCRIBERS: 'http://a/internal/events, http://b/internal/events',
+    });
+    expect(c.EVENT_SUBSCRIBERS).toEqual(['http://a/internal/events', 'http://b/internal/events']);
+  });
+
+  it('requires a JWKS url and a strong signing secret', () => {
+    expect(() => loadGroupsConfig({})).toThrow(/JWKS_URL[\s\S]*EVENT_SIGNING_SECRET/);
+    expect(() => loadGroupsConfig({ ...base, EVENT_SIGNING_SECRET: 'short' })).toThrow(
+      /EVENT_SIGNING_SECRET/,
+    );
+  });
+
+  it('rejects a minimum group size above the target size', () => {
+    expect(() =>
+      loadGroupsConfig({ ...base, DEFAULT_MIN_GROUP_SIZE: '50', DEFAULT_TARGET_SIZE: '40' }),
+    ).toThrow(/DEFAULT_MIN_GROUP_SIZE/);
+  });
+
+  it('requires the booking deadline to be at least one day before travel', () => {
+    expect(() => loadGroupsConfig({ ...base, BOOKING_DEADLINE_DAYS_BEFORE: '0' })).toThrow(
+      /BOOKING_DEADLINE_DAYS_BEFORE/,
+    );
+  });
+});

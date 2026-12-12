@@ -1,0 +1,103 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { ConfigError } from '@ft/platform';
+import { DEV_EVENT_SIGNING_SECRET, loadIdentityConfig } from '../../src/config';
+
+const pem = generateKeyPairSync('ed25519')
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
+const SECRET = 's'.repeat(32);
+const prodBase = {
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgres://u:p@db:5432/identity',
+  JWT_PRIVATE_KEY: pem,
+  EVENT_SIGNING_SECRET: SECRET,
+};
+
+describe('identity config', () => {
+  it('applies defaults in development', () => {
+    const c = loadIdentityConfig({});
+    expect(c.SERVICE_NAME).toBe('identity');
+    expect(c.PORT).toBe(4001);
+    expect(c.ACCESS_TOKEN_TTL_SECONDS).toBe(900);
+    expect(c.REFRESH_TOKEN_TTL_DAYS).toBe(30);
+    expect(c.EVENT_SUBSCRIBERS).toEqual([]);
+    expect(c.EVENT_SIGNING_SECRET).toBe(DEV_EVENT_SIGNING_SECRET);
+    expect(c.JWT_PRIVATE_KEY).toBeUndefined();
+    expect(c.ADMIN_EMAIL).toBeUndefined();
+  });
+
+  it('parses subscribers as csv and coerces numbers', () => {
+    const c = loadIdentityConfig({
+      EVENT_SUBSCRIBERS: 'http://a/internal/events, http://b/internal/events',
+      ACCESS_TOKEN_TTL_SECONDS: '600',
+      REFRESH_TOKEN_TTL_DAYS: '7',
+    });
+    expect(c.EVENT_SUBSCRIBERS).toEqual(['http://a/internal/events', 'http://b/internal/events']);
+    expect(c.ACCESS_TOKEN_TTL_SECONDS).toBe(600);
+    expect(c.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+  });
+
+  it('accepts a complete production config', () => {
+    const c = loadIdentityConfig(prodBase);
+    expect(c.NODE_ENV).toBe('production');
+    expect(c.JWT_PRIVATE_KEY).toContain('BEGIN PRIVATE KEY');
+  });
+
+  it('accepts a PEM whose newlines were escaped as \\n (single-line env var)', () => {
+    const c = loadIdentityConfig({ JWT_PRIVATE_KEY: pem.replace(/\n/g, '\\n') });
+    expect(c.JWT_PRIVATE_KEY).toBe(pem);
+  });
+
+  it.each([
+    ['JWT_PRIVATE_KEY', { JWT_PRIVATE_KEY: undefined }],
+    ['EVENT_SIGNING_SECRET', { EVENT_SIGNING_SECRET: undefined }],
+    ['DATABASE_URL', { DATABASE_URL: undefined }],
+  ])('refuses to start in production without %s', (key, override) => {
+    expect(() => loadIdentityConfig({ ...prodBase, ...override })).toThrow(ConfigError);
+    expect(() => loadIdentityConfig({ ...prodBase, ...override })).toThrow(key);
+  });
+
+  it('refuses the development signing secret in production', () => {
+    expect(() =>
+      loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: DEV_EVENT_SIGNING_SECRET }),
+    ).toThrow(/EVENT_SIGNING_SECRET/);
+  });
+
+  it('rejects a short signing secret', () => {
+    expect(() => loadIdentityConfig({ EVENT_SIGNING_SECRET: 'short' })).toThrow(ConfigError);
+  });
+
+  it('rejects a JWT_PRIVATE_KEY that is not an Ed25519 PKCS8 PEM', () => {
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .privateKey.export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+    expect(() => loadIdentityConfig({ JWT_PRIVATE_KEY: rsa })).toThrow(/JWT_PRIVATE_KEY/);
+    expect(() => loadIdentityConfig({ JWT_PRIVATE_KEY: 'garbage' })).toThrow(/JWT_PRIVATE_KEY/);
+  });
+
+  it('requires ADMIN_EMAIL and ADMIN_PASSWORD together, with a policy-length password', () => {
+    expect(() => loadIdentityConfig({ ADMIN_EMAIL: 'ops@example.com' })).toThrow(/ADMIN_PASSWORD/);
+    expect(() => loadIdentityConfig({ ADMIN_PASSWORD: 'a long admin passphrase' })).toThrow(
+      /ADMIN_EMAIL/,
+    );
+    expect(() =>
+      loadIdentityConfig({ ADMIN_EMAIL: 'ops@example.com', ADMIN_PASSWORD: 'short' }),
+    ).toThrow(/ADMIN_PASSWORD/);
+    const c = loadIdentityConfig({
+      ADMIN_EMAIL: ' Ops@Example.com ',
+      ADMIN_PASSWORD: 'a long admin passphrase',
+    });
+    expect(c.ADMIN_EMAIL).toBe('ops@example.com');
+  });
+
+  it('defaults POLICY_VERSION to 2026-12-12 and TRUST_PROXY to false', () => {
+    const c = loadIdentityConfig({});
+    expect(c.POLICY_VERSION).toBe('2026-12-12');
+    expect(c.TRUST_PROXY).toBe(false);
+    const d = loadIdentityConfig({ POLICY_VERSION: '2027-01-01', TRUST_PROXY: 'true' });
+    expect(d.POLICY_VERSION).toBe('2027-01-01');
+    expect(d.TRUST_PROXY).toBe(true);
+    expect(() => loadIdentityConfig({ TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY/);
+  });
+});

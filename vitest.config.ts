@@ -13,7 +13,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: [
-            'packages/*/test/**/*.test.ts',
+            'packages/*/test/*.test.ts',
             'services/*/test/unit/**/*.test.ts',
             'apps/web/test/unit/**/*.test.{ts,tsx}',
           ],
@@ -23,7 +23,11 @@ export default defineConfig({
       {
         test: {
           name: 'integration',
-          include: ['services/*/test/integration/**/*.test.ts', 'tests/integration/**/*.test.ts'],
+          include: [
+            'packages/*/test/integration/**/*.test.ts',
+            'services/*/test/integration/**/*.test.ts',
+            'tests/integration/**/*.test.ts',
+          ],
           environment: 'node',
           testTimeout: 30_000,
           hookTimeout: 60_000,

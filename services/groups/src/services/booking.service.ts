@@ -1,0 +1,95 @@
+import { BusinessRuleError, NotFoundError } from '@ft/platform';
+import type {
+  AdminBookingDto,
+  AdminBookingsQuery,
+  BookingRequestDto,
+  BookingStatus,
+} from '@ft/contracts';
+import type { BookingRow } from '../db/schema';
+import type { BookingWithGroup, Repositories } from '../repositories/types';
+import type { Actor, ServiceContext } from './context';
+import { toBookingDto } from './mappers';
+
+/** Admin-allowed booking request transitions. */
+const BOOKING_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
+  CONFIRMED: ['BOOKED', 'CANCELLED'],
+  BOOKED: ['CANCELLED'],
+  DECLINED: [],
+  CANCELLED: [],
+};
+
+export const REFUND_POLICY_MESSAGE =
+  'This booking is already confirmed with the airline. Refunds follow airline group-fare rules ' +
+  'and are handled by support, please contact our support team.';
+
+const toAdminDto = (row: BookingWithGroup): AdminBookingDto => ({
+  ...toBookingDto(row),
+  passengerNames: row.passengerNames ?? null,
+});
+
+export class BookingService {
+  constructor(private readonly ctx: ServiceContext) {}
+
+  async mine(actor: Actor): Promise<BookingRequestDto[]> {
+    return (await this.ctx.uow.read.bookings.listForUser(actor.userId)).map(toBookingDto);
+  }
+
+  /** Cancelling withdraws my confirmation: the member is undecided again and the commitment released. */
+  private async cancelRow(r: Repositories, row: BookingRow, now: Date): Promise<BookingRow> {
+    const updated = await r.bookings.setStatus(row.id, 'CANCELLED', now);
+    if (row.paymentReference) await this.ctx.payments.releaseCommitment(row.paymentReference);
+    const member = await r.members.findById(row.memberId);
+    const active = await r.quotes.findActive(row.groupId);
+    if (member?.status === 'ACTIVE' && active?.id === row.quoteId) {
+      await r.members.setDecision(member.id, null, null);
+    }
+    return updated;
+  }
+
+  /** Owner only; anyone else gets 404 so booking ids cannot be probed. */
+  async cancel(id: string, actor: Actor): Promise<BookingRequestDto> {
+    const now = this.ctx.clock();
+    return this.ctx.uow.transaction(async (r) => {
+      const row = await r.bookings.findById(id);
+      if (!row || row.userId !== actor.userId) throw new NotFoundError('Booking not found');
+      const grp = await r.groups.findByIdForUpdate(row.groupId);
+      if (row.status === 'BOOKED' || grp?.status === 'BOOKING_CONFIRMED') {
+        throw new BusinessRuleError('REFUND_POLICY_OFFLINE', REFUND_POLICY_MESSAGE);
+      }
+      if (row.status === 'CANCELLED') return toBookingDto(await r.bookings.withGroup(row));
+      if (row.status !== 'CONFIRMED') {
+        throw new BusinessRuleError(
+          'BOOKING_NOT_ACTIVE',
+          'Only a confirmed request can be cancelled',
+        );
+      }
+      return toBookingDto(await r.bookings.withGroup(await this.cancelRow(r, row, now)));
+    });
+  }
+
+  async adminList(q: AdminBookingsQuery): Promise<AdminBookingDto[]> {
+    return (await this.ctx.uow.read.bookings.listAdmin(q)).map(toAdminDto);
+  }
+
+  async adminUpdate(id: string, status: BookingStatus, _actor: Actor): Promise<AdminBookingDto> {
+    const now = this.ctx.clock();
+    return this.ctx.uow.transaction(async (r) => {
+      const row = await r.bookings.findById(id);
+      if (!row) throw new NotFoundError('Booking not found');
+      await r.groups.findByIdForUpdate(row.groupId);
+      const from = row.status as BookingStatus;
+      if (from === status) return toAdminDto(await r.bookings.withGroup(row));
+      if (!BOOKING_TRANSITIONS[from].includes(status)) {
+        throw new BusinessRuleError(
+          'INVALID_TRANSITION',
+          `Cannot move a booking request from ${from} to ${status}`,
+        );
+      }
+      const updated =
+        status === 'CANCELLED' && from === 'CONFIRMED'
+          ? await this.cancelRow(r, row, now)
+          : await r.bookings.setStatus(id, status, now);
+      return toAdminDto(await r.bookings.withGroup(updated));
+    });
+  }
+}

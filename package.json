@@ -23,6 +23,8 @@
     "test:watch": "vitest",
     "build": "npm run build --workspaces --if-present",
     "dev": "node scripts/dev.mjs",
+    "seed": "node scripts/seed.mjs",
+    "test:perf": "k6 run tests/performance/search-load.js",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

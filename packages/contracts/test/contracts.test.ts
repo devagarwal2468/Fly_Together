@@ -8,6 +8,13 @@ import {
   CreateQuoteInput,
   DomainEvent,
   UpdateStatusInput,
+  ConsentPurpose,
+  ConsentDto,
+  EraseAccountInput,
+  EVENT_TYPES,
+  AdminUserListQuery,
+  AdminUserListResponse,
+  AdminUserStats,
 } from '../src/index';
 
 describe('RegisterInput', () => {
@@ -16,6 +23,7 @@ describe('RegisterInput', () => {
     email: ' Asha@Example.com ',
     password: 'long-enough-pass',
     phone: '9876543210',
+    acceptTerms: true,
   };
   it('normalises email and phone', () => {
     const r = RegisterInput.parse(valid);
@@ -27,8 +35,25 @@ describe('RegisterInput', () => {
     expect(RegisterInput.safeParse({ ...valid, phone: '12345' }).success).toBe(false);
     expect(RegisterInput.safeParse({ ...valid, phone: '5876543210' }).success).toBe(false);
   });
+  it('requires at least 15 characters (NIST SP 800-63B-4, password as the only factor)', () => {
+    const r14 = RegisterInput.safeParse({ ...valid, password: 'a'.repeat(14) });
+    expect(r14.success).toBe(false);
+    expect(r14.error?.issues[0]?.message).toBe('Use at least 15 characters');
+    expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(15) }).success).toBe(true);
+    expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(128) }).success).toBe(true);
+  });
+  it('imposes no composition rules (lowercase letters and spaces only is fine)', () => {
+    const r = RegisterInput.safeParse({ ...valid, password: 'correct horse battery' });
+    expect(r.success).toBe(true);
+  });
   it('rejects passwords longer than 128 characters (hashing DoS guard)', () => {
     expect(RegisterInput.safeParse({ ...valid, password: 'a'.repeat(129) }).success).toBe(false);
+  });
+  it('requires acceptTerms to be literally true (DPDP consent)', () => {
+    const { acceptTerms: _omit, ...withoutTerms } = valid;
+    expect(RegisterInput.safeParse(withoutTerms).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, acceptTerms: false }).success).toBe(false);
+    expect(RegisterInput.safeParse({ ...valid, acceptTerms: 'true' }).success).toBe(false);
   });
   it('rejects names with markup', () => {
     expect(RegisterInput.safeParse({ ...valid, name: '<script>x</script>' }).success).toBe(false);
@@ -149,5 +174,59 @@ describe('DomainEvent', () => {
         payload: {},
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('consents and erasure contracts', () => {
+  it('knows the two consent purposes', () => {
+    expect(ConsentPurpose.options).toEqual(['account', 'group-booking-data-sharing']);
+    expect(ConsentPurpose.safeParse('marketing').success).toBe(false);
+  });
+  it('describes a consent record', () => {
+    const c = ConsentDto.parse({
+      id: 'c1',
+      purpose: 'account',
+      policyVersion: '2026-12-12',
+      grantedAt: '2026-12-12T10:00:00.000Z',
+      withdrawnAt: null,
+    });
+    expect(c.purpose).toBe('account');
+  });
+  it('requires the current password to erase an account', () => {
+    expect(EraseAccountInput.safeParse({}).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: '' }).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: 'x'.repeat(129) }).success).toBe(false);
+    expect(EraseAccountInput.safeParse({ password: 'anything' }).success).toBe(true);
+  });
+  it('defines a user.erased event with no recipients', () => {
+    expect(EVENT_TYPES).toContain('user.erased');
+    const e = DomainEvent.parse({
+      id: '7f1c0e1e-2b8a-4c55-9d61-3f0d3b8f2a10',
+      type: 'user.erased',
+      occurredAt: '2026-12-12T10:00:00.000Z',
+      source: 'identity',
+      payload: { userId: 'u1', recipientUserIds: [] },
+    });
+    expect(e.type).toBe('user.erased');
+  });
+});
+
+describe('admin user directory contracts', () => {
+  it('defaults and bounds the page size', () => {
+    expect(AdminUserListQuery.parse({})).toEqual({ limit: 20 });
+    expect(AdminUserListQuery.parse({ limit: '5', cursor: 'abc' })).toEqual({
+      limit: 5,
+      cursor: 'abc',
+    });
+    expect(AdminUserListQuery.safeParse({ limit: '0' }).success).toBe(false);
+    expect(AdminUserListQuery.safeParse({ limit: '101' }).success).toBe(false);
+    expect(AdminUserListQuery.safeParse({ cursor: 'x'.repeat(201) }).success).toBe(false);
+  });
+  it('describes a page of users and the stats', () => {
+    expect(AdminUserListResponse.parse({ items: [], nextCursor: null })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(AdminUserStats.parse({ totalUsers: 3, newUsersLast7Days: 1, admins: 1 }).admins).toBe(1);
   });
 });

@@ -10,18 +10,25 @@ import exec from 'k6/execution';
 const BASE = __ENV.BASE_URL || 'http://localhost:4000';
 const USERS = Number(__ENV.USERS || 60);
 const json = { headers: { 'content-type': 'application/json' } };
-const auth = (t) => ({ headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` } });
+const auth = (t) => ({
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` },
+});
 
 export const options = {
-  scenarios: { race: { executor: 'per-vu-iterations', vus: USERS, iterations: 1, maxDuration: '2m' } },
+  scenarios: {
+    race: { executor: 'per-vu-iterations', vus: USERS, iterations: 1, maxDuration: '2m' },
+  },
   thresholds: { checks: ['rate==1.0'] },
 };
+
+// Names may only contain letters, so encode the index as letters (0 → a, 27 → bb...).
+const letters = (i) => String.fromCharCode(97 + (i % 26)).repeat(1 + Math.floor(i / 26));
 
 function register(i, run) {
   const res = http.post(
     `${BASE}/api/auth/register`,
     JSON.stringify({
-      name: `Load Tester ${i}`,
+      name: `Load Tester ${letters(i)}`,
       email: `load-${run}-${i}@example.test`,
       password: `load-test-password-${run}-${i}`,
       acceptTerms: true,
@@ -41,7 +48,14 @@ export function setup() {
   const d = new Date(Date.now() + day * 86400000).toISOString().slice(0, 10);
   const created = http.post(
     `${BASE}/api/groups`,
-    JSON.stringify({ originCode: 'IXR', destinationCode: 'IXB', travelDate: d, seats: 1, maxAcceptableFare: 900000, contactPhone: '9876543210' }),
+    JSON.stringify({
+      originCode: 'IXR',
+      destinationCode: 'IXB',
+      travelDate: d,
+      seats: 1,
+      maxAcceptableFare: 900000,
+      contactPhone: '9876543210',
+    }),
     auth(tokens[0]),
   );
   if (created.status !== 201) throw new Error(`create failed ${created.status} ${created.body}`);
@@ -50,8 +64,14 @@ export function setup() {
 
 export default function (data) {
   const token = data.tokens[exec.vu.idInTest - 1];
-  const res = http.post(`${BASE}/api/groups/${data.groupId}/join`, JSON.stringify({ seats: 1 }), auth(token));
-  check(res, { 'join is 201 or a clean refusal': (r) => [201, 409, 422].includes(r.status) });
+  const res = http.post(
+    `${BASE}/api/groups/${data.groupId}/join`,
+    JSON.stringify({ seats: 1 }),
+    auth(token),
+  );
+  check(res, {
+    'join is 200 or a clean refusal (409/422)': (r) => [200, 409, 422].includes(r.status),
+  });
 }
 
 export function teardown(data) {
