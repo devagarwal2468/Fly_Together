@@ -51,7 +51,7 @@ export class GroupService {
     }).filter((grp) => freeSeats(grp) >= c.seats);
   }
 
-  private async membershipsFor(viewer: Actor | undefined, groups: GroupRow[]) {
+  private async membershipsFor(viewer: Actor | undefined) {
     if (!viewer) return undefined;
     const mine = await this.ctx.uow.read.members.listActiveForUser(viewer.userId);
     const byGroup = new Map(mine.map((mm) => [mm.groupId, mm]));
@@ -59,7 +59,7 @@ export class GroupService {
   }
 
   private async listDtos(groups: GroupRow[], viewer: Actor | undefined): Promise<GroupDto[]> {
-    const membership = await this.membershipsFor(viewer, groups);
+    const membership = await this.membershipsFor(viewer);
     return groups.map((grp) =>
       toGroupDto(grp, this.ctx.rules, membership ? { membership: membership(grp) } : {}),
     );
