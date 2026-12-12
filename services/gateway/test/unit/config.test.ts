@@ -54,4 +54,14 @@ describe('gateway config', () => {
     );
     expect(() => loadGatewayConfig({ ...env, IDENTITY_URL: undefined })).toThrow(/IDENTITY_URL/);
   });
+
+  it('refuses TRUST_PROXY=true in production: the left-most X-Forwarded-For would be client-controlled (F2)', () => {
+    expect(() =>
+      loadGatewayConfig({ ...env, NODE_ENV: 'production', TRUST_PROXY: 'true' }),
+    ).toThrow(/TRUST_PROXY/);
+    expect(
+      loadGatewayConfig({ ...env, NODE_ENV: 'production', TRUST_PROXY: '10.0.0.0/8' }).TRUST_PROXY,
+    ).toBe('10.0.0.0/8');
+    expect(loadGatewayConfig({ ...env, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+  });
 });

@@ -25,3 +25,22 @@ export async function upstreamsLive(upstreams: UpstreamMap, timeoutMs = 2000): P
   });
   return (await Promise.all(checks)).every(Boolean);
 }
+
+/**
+ * Memoises an async health check for ttlMs and coalesces concurrent calls, so frequent
+ * /health/ready probes (or a flood of them) cost at most one upstream round per TTL.
+ */
+export function cachedCheck(
+  check: () => Promise<boolean>,
+  ttlMs = 2000,
+  now: () => number = Date.now,
+): () => Promise<boolean> {
+  let expiresAt = -Infinity;
+  let last: Promise<boolean> | undefined;
+  return () => {
+    if (last && now() < expiresAt) return last;
+    expiresAt = now() + ttlMs;
+    last = check().catch(() => false);
+    return last;
+  };
+}

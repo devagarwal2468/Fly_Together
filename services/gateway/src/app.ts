@@ -13,7 +13,7 @@ import type { GatewayConfig } from './config';
 import { hasUnsafePath } from './routes/route-table';
 import { proxyRoutes } from './routes/proxy';
 import { overviewRoute } from './routes/overview';
-import { upstreamMap, upstreamsLive } from './services/upstreams';
+import { cachedCheck, upstreamMap, upstreamsLive } from './services/upstreams';
 
 export interface GatewayDeps {
   config: GatewayConfig;
@@ -31,7 +31,7 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
   const app = await createHttpServer({
     serviceName: 'gateway',
     logger: deps.logger,
-    readinessCheck: () => upstreamsLive(upstreams),
+    readinessCheck: cachedCheck(() => upstreamsLive(upstreams)),
     trustProxy: config.TRUST_PROXY,
     bodyLimitBytes: 64 * 1024,
   });

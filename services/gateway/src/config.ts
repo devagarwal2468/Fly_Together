@@ -48,6 +48,15 @@ export const gatewayConfigSchema = baseConfigSchema
     UPSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
   })
   .superRefine((c, ctx) => {
+    if (c.NODE_ENV === 'production' && c.TRUST_PROXY === true) {
+      // With "trust every hop" Fastify takes the left-most X-Forwarded-For entry, which the
+      // client controls, so per-IP rate limits could be bypassed by spoofing it.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message: 'list the load balancer addresses/CIDRs instead of true in production',
+      });
+    }
     if (c.NODE_ENV === 'production' && c.CORS_ORIGINS.includes('*')) {
       ctx.addIssue({
         code: 'custom',

@@ -21,6 +21,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       POSTGRES_DB: postgres
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?set in .env}
+      GROUPS_DB_PASSWORD: ${GROUPS_DB_PASSWORD:?set in .env}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:?set in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
@@ -34,7 +37,7 @@ services:
       <<: *service-env
       SERVICE_NAME: identity
       PORT: 4001
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/identity
+      DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?generate with openssl genpkey -algorithm ed25519}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -47,7 +50,7 @@ services:
       <<: *service-env
       SERVICE_NAME: groups
       PORT: 4002
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/groups
+      DATABASE_URL: postgres://groups:${GROUPS_DB_PASSWORD}@postgres:5432/groups
       EVENT_SUBSCRIBERS: http://notifications:4003/internal/events
       PLATFORM_FEE_PER_SEAT_PAISE: ${PLATFORM_FEE_PER_SEAT_PAISE:-19900}
       FEE_TAX_BPS: ${FEE_TAX_BPS:-0}
@@ -60,7 +63,7 @@ services:
       <<: *service-env
       SERVICE_NAME: notifications
       PORT: 4003
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/notifications
+      DATABASE_URL: postgres://notifications:${NOTIFICATIONS_DB_PASSWORD}@postgres:5432/notifications
     depends_on: { postgres: { condition: service_healthy } }
 
   gateway:

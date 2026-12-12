@@ -6,6 +6,10 @@ on:
       environment:
         required: true
         type: string
+      ref:
+        description: Exact commit SHA to build (the one CI verified)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -20,20 +24,23 @@ jobs:
       matrix:
         service: [gateway, identity, groups, notifications, web]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.service == 'web' && 'apps/web/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ inputs.ref }}
             ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ inputs.environment }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -48,5 +55,5 @@ jobs:
         # Placeholder until a hosting target is chosen (see docs/DEPLOYMENT_GUIDE.md).
         # Typical step: run migrations as a one-off task, then update services to the new image tag.
         run: |
-          echo "Images tagged ${{ github.sha }} are ready for ${{ inputs.environment }}."
+          echo "Images tagged ${{ inputs.ref }} are ready for ${{ inputs.environment }}."
           echo "Configure DEPLOY_* secrets and replace this step with your platform's CLI."
