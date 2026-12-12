@@ -1,13 +1,14 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { createLocalJWKSet, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
+import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, jwtVerify, SignJWT } from 'jose';
 import {
   AdminUserListResponse,
   AdminUserStats,
   AuthResult,
   ConsentDto,
   ErrorResponse,
+  PhoneVerificationChallengeDto,
   UserDto,
 } from '@ft/contracts';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '@ft/platform';
@@ -705,6 +706,260 @@ describe('admin', () => {
     expect(s.admins).toBe(1);
     expect(s.totalUsers).toBeGreaterThan(1);
     expect(s.newUsersLast7Days).toBe(s.totalUsers);
+  });
+});
+
+describe('phone verification (F6)', () => {
+  const PHONE_URL = '/me/phone/verification';
+  const sentCodes: string[] = [];
+  /** The dev outbox route as a local script (seed, E2E) calls it: from loopback. */
+  async function devCode(phone: string, remoteAddress = '127.0.0.1') {
+    // app.inject directly, so the code is not recorded in t.bodies (checked at the end).
+    return t.app.inject({
+      method: 'GET',
+      url: `/dev/sms-outbox/latest?phone=${encodeURIComponent(phone)}`,
+      remoteAddress,
+    });
+  }
+  async function codeFor(phone: string) {
+    const res = await devCode(phone);
+    expect(res.statusCode).toBe(200);
+    const code = (res.json() as { code: string }).code;
+    sentCodes.push(code);
+    return code;
+  }
+
+  it('401 without a token', async () => {
+    const res = await t.call({ method: 'POST', url: PHONE_URL, payload: { phone: '9876543210' } });
+    expectError(res, 401, 'UNAUTHENTICATED');
+  });
+
+  it('400 for a number that is not an Indian mobile number', async () => {
+    const r = await register();
+    for (const phone of ['+1 2025550123', '5876543210', '98765']) {
+      const res = await t.call({
+        method: 'POST',
+        url: PHONE_URL,
+        headers: bearer(r.accessToken),
+        payload: { phone },
+      });
+      expectError(res, 400, 'VALIDATION_FAILED');
+    }
+  });
+
+  it('request → pending → confirm → refresh carries pv: true; GET /me shows phoneVerifiedAt', async () => {
+    const r = await register();
+    expect(decodeJwt(r.accessToken).pv).toBe(false);
+    expect(r.user.phoneVerifiedAt).toBeNull();
+
+    const sent = await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload: { phone: '98765 43210' },
+    });
+    expect(sent.statusCode).toBe(202);
+    expect(sent.headers['cache-control']).toBe('no-store');
+    const challenge = PhoneVerificationChallengeDto.parse(sent.json());
+    expect(challenge.maskedPhone).toBe('+91 98xxxxxx10');
+    expect(sent.body).not.toContain('9876543210');
+
+    const pending = await t.call({ method: 'GET', url: PHONE_URL, headers: bearer(r.accessToken) });
+    expect(pending.statusCode).toBe(200);
+    expect(pending.json()).toEqual(challenge);
+
+    const code = await codeFor('+919876543210');
+    const wrong = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/confirm`,
+      headers: bearer(r.accessToken),
+      payload: { code: code === '000000' ? '111111' : '000000' },
+    });
+    const err = expectError(wrong, 422, 'BUSINESS_RULE');
+    expect(err).toMatchObject({ reason: 'INCORRECT_CODE', details: { attemptsLeft: 4 } });
+
+    const ok = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/confirm`,
+      headers: bearer(r.accessToken),
+      payload: { code },
+    });
+    expect(ok.statusCode).toBe(200);
+    const user = UserDto.parse(ok.json());
+    expect(user).toMatchObject({ phone: '+919876543210' });
+    expect(user.phoneVerifiedAt).not.toBeNull();
+
+    const none = await t.call({ method: 'GET', url: PHONE_URL, headers: bearer(r.accessToken) });
+    expectError(none, 404, 'NOT_FOUND');
+
+    const refreshed = AuthResult.parse(
+      (
+        await t.call({
+          method: 'POST',
+          url: '/auth/refresh',
+          payload: { refreshToken: r.refreshToken },
+        })
+      ).json(),
+    );
+    expect(decodeJwt(refreshed.accessToken).pv).toBe(true);
+    const me = await t.call({ method: 'GET', url: '/me', headers: bearer(refreshed.accessToken) });
+    expect(UserDto.parse(me.json()).phoneVerifiedAt).toBe(user.phoneVerifiedAt);
+  });
+
+  it('409 PHONE_IN_USE for a number another account verified', async () => {
+    const a = await register();
+    const b = await register();
+    const phone = '+919812345601';
+    await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(a.accessToken),
+      payload: { phone },
+    });
+    await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/confirm`,
+      headers: bearer(a.accessToken),
+      payload: { code: await codeFor(phone) },
+    });
+    const res = await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(b.accessToken),
+      payload: { phone },
+    });
+    const err = expectError(res, 409, 'CONFLICT');
+    expect(err.reason).toBe('PHONE_IN_USE');
+    expect(res.body).not.toContain(a.user.id);
+    expect(res.body).not.toContain(a.user.email);
+  });
+
+  it('429 RESEND_COOLDOWN with Retry-After for a second request within a minute', async () => {
+    const r = await register();
+    const payload = { phone: '+919812345602' };
+    const first = await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload,
+    });
+    expect(first.statusCode).toBe(202);
+    const second = await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload,
+    });
+    expect(expectError(second, 429, 'RATE_LIMITED').reason).toBe('RESEND_COOLDOWN');
+    expect(Number(second.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('POST .../resend sends a new code to the pending number (202), 422 without one', async () => {
+    const r = await register();
+    const none = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/resend`,
+      headers: bearer(r.accessToken),
+    });
+    expect(expectError(none, 422, 'BUSINESS_RULE').reason).toBe('NO_PENDING_CODE');
+    const phone = '+919812345606';
+    await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload: { phone },
+    });
+    const early = await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/resend`,
+      headers: bearer(r.accessToken),
+    });
+    expect(expectError(early, 429, 'RATE_LIMITED').reason).toBe('RESEND_COOLDOWN');
+    expect(Number(early.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('erasure (DELETE /me) clears the verification', async () => {
+    const r = await register();
+    const phone = '+919812345603';
+    await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload: { phone },
+    });
+    await t.call({
+      method: 'POST',
+      url: `${PHONE_URL}/confirm`,
+      headers: bearer(r.accessToken),
+      payload: { code: await codeFor(phone) },
+    });
+    const del = await t.call({
+      method: 'DELETE',
+      url: '/me',
+      headers: bearer(r.accessToken),
+      payload: { password: PASSWORD },
+    });
+    expect(del.statusCode).toBe(202);
+    const [row] = await t.db.select().from(users).where(eq(users.id, r.user.id));
+    expect(row).toMatchObject({ phone: null, phoneVerifiedAt: null });
+  });
+
+  it('the dev SMS outbox answers loopback callers only, even when X-Forwarded-For claims loopback', async () => {
+    const r = await register();
+    const phone = '+919812345604';
+    await t.call({
+      method: 'POST',
+      url: PHONE_URL,
+      headers: bearer(r.accessToken),
+      payload: { phone },
+    });
+    expect((await devCode(phone, '203.0.113.9')).statusCode).toBe(404);
+    const spoofed = await t.app.inject({
+      method: 'GET',
+      url: `/dev/sms-outbox/latest?phone=${encodeURIComponent(phone)}`,
+      remoteAddress: '203.0.113.9',
+      headers: { 'x-forwarded-for': '127.0.0.1' },
+    });
+    expect(spoofed.statusCode).toBe(404);
+    expect((await devCode(phone, '::1')).statusCode).toBe(200);
+    expect((await devCode('+919812349999')).statusCode).toBe(404);
+  });
+
+  it('never returns a sent code in any API response (only the loopback dev outbox has it)', () => {
+    expect(sentCodes.length).toBeGreaterThan(2);
+    for (const body of t.bodies) {
+      for (const code of sentCodes) expect(body).not.toContain(`"${code}"`);
+    }
+  });
+});
+
+describe('phone verification in production composition', () => {
+  let prod: TestApp;
+  beforeAll(async () => {
+    prod = await createTestApp({ nodeEnv: 'production' });
+  });
+  afterAll(async () => prod.close());
+
+  it('has no dev outbox route and answers 503 SMS_UNAVAILABLE (no provider configured)', async () => {
+    const reg = await prod.call({
+      method: 'POST',
+      url: '/auth/register',
+      payload: newUser(),
+    });
+    const r = AuthResult.parse(reg.json());
+    const res = await prod.call({
+      method: 'POST',
+      url: '/me/phone/verification',
+      headers: bearer(r.accessToken),
+      payload: { phone: '+919812345605' },
+    });
+    expect(expectError(res, 503, 'UPSTREAM_UNAVAILABLE').reason).toBe('SMS_UNAVAILABLE');
+    const dev = await prod.app.inject({
+      method: 'GET',
+      url: '/dev/sms-outbox/latest?phone=%2B919812345605',
+      remoteAddress: '127.0.0.1',
+    });
+    expect(dev.statusCode).toBe(404);
   });
 });
 

@@ -57,7 +57,9 @@ export async function updateProfileAction(
   const fieldErrors: Record<string, string> = {};
   const name = PersonName.safeParse(values.name ?? '');
   if (!name.success) fieldErrors.name = name.error.issues[0]?.message ?? 'Enter your name';
-  let phone: string | null = null;
+  // A verified number is not an editable field (it changes only through verification), so the
+  // form omits it and the profile update leaves it alone.
+  let phone: string | null | undefined = form.has('phone') ? null : undefined;
   if ((values.phone ?? '').trim()) {
     const p = IndianMobile.safeParse(values.phone);
     if (p.success) phone = p.data;

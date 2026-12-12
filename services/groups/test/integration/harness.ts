@@ -25,7 +25,12 @@ export interface Harness {
   db: Database;
   clock: TestClock;
   close(): Promise<void>;
+  /** A traveller whose token says the phone is verified (pv: true), like every real member. */
   user(name?: string): Promise<TestUser>;
+  /** pv: false: has not verified a mobile number (F6). */
+  unverifiedUser(name?: string): Promise<TestUser>;
+  /** A token without any pv claim (issued before the claim existed). */
+  legacyUser(name?: string): Promise<TestUser>;
   admin(name?: string): Promise<TestUser>;
   call(
     who: TestUser | undefined,
@@ -52,9 +57,15 @@ export async function startHarness(rules: Partial<GroupRules> = {}): Promise<Har
   });
   await app.ready();
 
-  const mint = async (name: string, role: 'USER' | 'ADMIN'): Promise<TestUser> => {
+  /** pv: 'absent' mints a token without the claim (as issued before it existed). */
+  const mint = async (
+    name: string,
+    role: 'USER' | 'ADMIN',
+    pv: boolean | 'absent' = true,
+  ): Promise<TestUser> => {
     const id = randomUUID();
-    const { token } = await issuer.issue({ sub: id, role, name });
+    const claims = { sub: id, role, name, ...(pv === 'absent' ? {} : { pv }) };
+    const { token } = await issuer.issue(claims);
     return { id, name, role, token };
   };
 
@@ -67,6 +78,8 @@ export async function startHarness(rules: Partial<GroupRules> = {}): Promise<Har
       await close();
     },
     user: (name = 'Asha Rawat') => mint(name, 'USER'),
+    unverifiedUser: (name = 'Asha Rawat') => mint(name, 'USER', false),
+    legacyUser: (name = 'Asha Rawat') => mint(name, 'USER', 'absent'),
     admin: (name = 'Ops Admin') => mint(name, 'ADMIN'),
     call(who, method, url, body, headers = {}) {
       return app.inject({

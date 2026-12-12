@@ -43,6 +43,7 @@ services:
       DATABASE_URL: postgres://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?generate with openssl genpkey -algorithm ed25519}
       EVENT_SIGNING_SECRET: ${IDENTITY_EVENT_SECRET:?set in .env}
+      PHONE_OTP_SECRET: ${PHONE_OTP_SECRET:?set in .env}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       EVENT_SUBSCRIBERS: http://notifications:4003/internal/events,http://groups:4002/internal/events

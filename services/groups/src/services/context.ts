@@ -9,6 +9,8 @@ export interface Actor {
   /** Full name from the token's `name` claim. */
   name: string;
   role: Role;
+  /** The token's `pv` claim: the account has a verified mobile number (F6). */
+  phoneVerified: boolean;
 }
 
 export interface ServiceContext {

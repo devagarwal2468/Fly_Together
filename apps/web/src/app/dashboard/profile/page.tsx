@@ -1,3 +1,4 @@
+import { maskIndianMobile } from '@ft/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -100,7 +101,10 @@ async function Profile() {
             initial={{
               name: user.name,
               email: user.email,
-              phone: user.phone,
+              // A verified number is shown masked only; the unverified one stays editable.
+              phone: user.phoneVerifiedAt ? null : user.phone,
+              verifiedPhoneMasked:
+                user.phoneVerifiedAt && user.phone ? maskIndianMobile(user.phone) : null,
               homeCityCode: user.homeCityCode,
             }}
           />

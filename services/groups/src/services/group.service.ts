@@ -7,7 +7,7 @@ import type { Actor, ServiceContext } from './context';
 import { addDays, assertTravelDatesAllowed, computeBookingDeadline, istToday } from './dates';
 import { activeQuotesFor, coTravellerName, defaultTitle, routeCode, toGroupDto } from './mappers';
 import { lockActor } from './actor-lock';
-import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
+import { assertCanTakeAnotherGroup, assertPhoneVerified, assertSeatsAllowed } from './limits';
 import { applyHeadcountRule } from './workflow';
 
 export const CREATOR_FARE_BASIS = 'Reported by the group creator when creating the group';
@@ -119,6 +119,7 @@ export class GroupService {
   async createGroup(input: CreateGroupInput, actor: Actor): Promise<GroupDto> {
     const now = this.now;
     const { rules } = this.ctx;
+    assertPhoneVerified(actor, rules);
     assertTravelDatesAllowed({
       travelDate: input.travelDate,
       returnDate: input.returnDate,

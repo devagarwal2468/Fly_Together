@@ -31,7 +31,8 @@ export default function PrivacyPage() {
             <ul>
               <li>
                 <strong>Account:</strong> your name, email, password (stored only as a one-way
-                hash), optional mobile number and home city.
+                hash), mobile number and home city. A mobile number is needed, and confirmed with a
+                one-time code sent by text message, before you start or join a group.
               </li>
               <li>
                 <strong>Groups:</strong> the groups you start or join, seats, the most you would pay
@@ -54,6 +55,10 @@ export default function PrivacyPage() {
           body: (
             <ul>
               <li>To run your account and sign you in.</li>
+              <li>
+                To keep seats for real travellers: each account verifies one mobile number, so one
+                person cannot hold seats through many throwaway accounts.
+              </li>
               <li>
                 To match you with travellers on your route and date and show you group progress.
               </li>

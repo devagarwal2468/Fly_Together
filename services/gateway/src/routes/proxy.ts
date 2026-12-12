@@ -5,7 +5,19 @@ import { resolveRoute } from './route-table';
 import { upstreamRequestHeaders } from '../services/upstream-headers';
 import type { UpstreamMap } from '../services/upstreams';
 
-export const AUTH_PATHS = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh'] as const;
+/**
+ * Credential endpoints, each with its own per-IP budget of AUTH_RATE_LIMIT_MAX a minute. The
+ * phone verification POSTs are here too (F6): each send costs an SMS and each confirm is a guess
+ * at a 6-digit code. Identity adds its own per-account, per-number and per-IP daily caps.
+ */
+export const AUTH_PATHS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/me/phone/verification',
+  '/api/me/phone/verification/resend',
+  '/api/me/phone/verification/confirm',
+] as const;
 
 export interface ProxyOptions {
   upstreams: UpstreamMap;
@@ -55,7 +67,7 @@ export function proxyRoutes(app: FastifyInstance, o: ProxyOptions): void {
     });
   };
 
-  // Credential endpoints get their own, much lower per-IP budget.
+  // Credential endpoints get their own, much lower per-IP budget (see AUTH_PATHS).
   for (const path of AUTH_PATHS) {
     app.post(
       path,

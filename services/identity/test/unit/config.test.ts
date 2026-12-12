@@ -2,7 +2,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ConfigError } from '@ft/platform';
-import { DEV_EVENT_SIGNING_SECRET, loadIdentityConfig } from '../../src/config';
+import {
+  DEV_EVENT_SIGNING_SECRET,
+  DEV_PHONE_OTP_SECRET,
+  loadIdentityConfig,
+} from '../../src/config';
 import { checkPasswordPolicy } from '../../src/services/password-policy';
 
 /** The committed .env.example, parsed (KEY=value lines). */
@@ -22,6 +26,7 @@ const prodBase = {
   DATABASE_URL: 'postgres://u:p@db:5432/identity',
   JWT_PRIVATE_KEY: pem,
   EVENT_SIGNING_SECRET: SECRET,
+  PHONE_OTP_SECRET: 'p'.repeat(32),
 };
 
 describe('identity config', () => {
@@ -71,6 +76,7 @@ describe('identity config', () => {
     ['JWT_PRIVATE_KEY', { JWT_PRIVATE_KEY: undefined }],
     ['EVENT_SIGNING_SECRET', { EVENT_SIGNING_SECRET: undefined }],
     ['DATABASE_URL', { DATABASE_URL: undefined }],
+    ['PHONE_OTP_SECRET', { PHONE_OTP_SECRET: undefined }],
   ])('refuses to start in production without %s', (key, override) => {
     expect(() => loadIdentityConfig({ ...prodBase, ...override })).toThrow(ConfigError);
     expect(() => loadIdentityConfig({ ...prodBase, ...override })).toThrow(key);
@@ -80,6 +86,29 @@ describe('identity config', () => {
     expect(() =>
       loadIdentityConfig({ ...prodBase, EVENT_SIGNING_SECRET: DEV_EVENT_SIGNING_SECRET }),
     ).toThrow(/EVENT_SIGNING_SECRET/);
+  });
+
+  it('phone verification (F6): a dev OTP secret and a per-IP daily cap of 30 by default', () => {
+    const c = loadIdentityConfig({});
+    expect(c.PHONE_OTP_SECRET).toBe(DEV_PHONE_OTP_SECRET);
+    expect(c.PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY).toBe(30);
+    expect(
+      loadIdentityConfig({ PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY: '500' })
+        .PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY,
+    ).toBe(500);
+    expect(() => loadIdentityConfig({ PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY: '0' })).toThrow(
+      /PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY/,
+    );
+    expect(() => loadIdentityConfig({ PHONE_OTP_SECRET: 'short' })).toThrow(/PHONE_OTP_SECRET/);
+  });
+
+  it('refuses the development and example PHONE_OTP_SECRET in production', () => {
+    expect(envExample.PHONE_OTP_SECRET).toMatch(/^change-me/);
+    for (const value of [DEV_PHONE_OTP_SECRET, envExample.PHONE_OTP_SECRET]) {
+      expect(() => loadIdentityConfig({ ...prodBase, PHONE_OTP_SECRET: value })).toThrow(
+        /PHONE_OTP_SECRET/,
+      );
+    }
   });
 
   it('rejects a short signing secret', () => {

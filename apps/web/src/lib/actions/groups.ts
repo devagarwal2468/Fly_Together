@@ -3,13 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { CreateGroupInput, IndianMobile } from '@ft/contracts';
+import { CreateGroupInput, IndianMobile, PHONE_VERIFICATION_REQUIRED } from '@ft/contracts';
 import { MAX_SEATS_PER_BOOKING } from '@ft/domain';
-import { api } from '@/lib/server/api/client';
+import { api, refreshFromCookie, type ApiResult } from '@/lib/server/api/client';
 import { Group } from '@/lib/server/api/schemas';
 import { errorState, textValues, zodFieldErrors } from '@/lib/server/action-helpers';
 import { getSession } from '@/lib/server/session';
 import { parseRupeesToPaise } from '@/lib/format';
+import { verifyPhoneHref } from '@/lib/phone-verification';
 import type { ActionState } from './state';
 
 const now = () => Date.now();
@@ -24,6 +25,21 @@ async function requireSessionOrLogin(next: string) {
   const s = await getSession();
   if (s.status === 'anonymous') redirect(`/login?next=${encodeURIComponent(next)}`);
   return s;
+}
+
+/**
+ * F6: groups refuses create/join without the token's `pv` claim. If the account was verified
+ * after this token was issued (another tab or device), refresh once and try again; otherwise
+ * return the refusal so the caller sends the person to verify.
+ */
+async function retryIfVerifiedSince<T>(
+  res: ApiResult<T>,
+  again: () => Promise<ApiResult<T>>,
+): Promise<ApiResult<T>> {
+  if (res.ok || res.error.reason !== PHONE_VERIFICATION_REQUIRED) return res;
+  const s = await getSession();
+  if (s.status !== 'authenticated' || !s.user.phoneVerifiedAt) return res;
+  return (await refreshFromCookie()) ? again() : res;
 }
 
 function afterMutation() {
@@ -92,15 +108,27 @@ export async function createGroupAction(_prev: ActionState, form: FormData): Pro
     };
   }
 
-  const res = await api('/api/groups', {
-    method: 'POST',
-    body: parsed.data,
-    schema: Group,
-    auth: 'required',
-    canRefresh: true,
-  });
+  const create = () =>
+    api('/api/groups', {
+      method: 'POST',
+      body: parsed.data,
+      schema: Group,
+      auth: 'required',
+      canRefresh: true,
+    });
+  const res = await retryIfVerifiedSince(await create(), create);
   if (!res.ok) {
     if (res.error.status === 401) redirect('/login?next=/groups/new');
+    if (res.error.reason === PHONE_VERIFICATION_REQUIRED) {
+      // Keeps the form as typed; the alert links to the verify step and back.
+      return {
+        status: 'error',
+        values,
+        reason: PHONE_VERIFICATION_REQUIRED,
+        message: 'Please verify your mobile number before you start a group.',
+        at: now(),
+      };
+    }
     if (res.error.reason === 'MATCHING_GROUP_EXISTS') {
       const ids = (res.error.details as { groupIds?: unknown } | undefined)?.groupIds;
       return {
@@ -152,15 +180,22 @@ export async function joinGroupAction(
     contactPhone = p.data;
   }
   const key = z.uuid().safeParse(form.get('idempotencyKey'));
-  const res = await api(`/api/groups/${id}/join`, {
-    method: 'POST',
-    body: { seats, shareNameWithGroup: form.get('shareNameWithGroup') === 'on', contactPhone },
-    auth: 'required',
-    canRefresh: true,
-    idempotencyKey: key.success ? key.data : crypto.randomUUID(),
-  });
+  const idempotencyKey = key.success ? key.data : crypto.randomUUID();
+  // A refused join changes nothing and releases its Idempotency-Key, so the retry may reuse it.
+  const join = () =>
+    api(`/api/groups/${id}/join`, {
+      method: 'POST',
+      body: { seats, shareNameWithGroup: form.get('shareNameWithGroup') === 'on', contactPhone },
+      auth: 'required',
+      canRefresh: true,
+      idempotencyKey,
+    });
+  const res = await retryIfVerifiedSince(await join(), join);
   if (!res.ok) {
     if (res.error.status === 401) redirect(`/login?next=/groups/${id}`);
+    // F6: verify the number, then come back to this group's join panel.
+    if (res.error.reason === PHONE_VERIFICATION_REQUIRED)
+      redirect(verifyPhoneHref(`/groups/${id}#join`));
     const reasons: Record<string, string> = {
       GROUP_FULL: 'There are not enough seats left in this group for that many travellers.',
       ALREADY_MEMBER: 'You are already in this group.',

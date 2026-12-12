@@ -2,6 +2,7 @@ import type { ConsentDto, ConsentPurpose, UpdateProfileInput, UserDto } from '@f
 import { isKnownCityCode } from '@ft/domain';
 import {
   BusinessRuleError,
+  ConflictError,
   NotFoundError,
   UnauthenticatedError,
   ValidationError,
@@ -33,8 +34,9 @@ export interface AccountService {
     ctx: { ipHash: string | null },
   ): Promise<{ consent: ConsentDto; created: boolean }>;
   /**
-   * DPDP erasure: re-authenticate, anonymise, revoke sessions, withdraw consents, scrub the name
-   * from old outbox events, emit user.erased.
+   * DPDP erasure: re-authenticate, anonymise (including the verified phone), revoke sessions,
+   * delete any pending phone code, withdraw consents, scrub the name from old outbox events,
+   * emit user.erased.
    */
   erase(userId: string, password: string, ctx?: ClientContext): Promise<void>;
 }
@@ -66,7 +68,21 @@ export function createAccountService(deps: {
     async updateProfile(userId, input) {
       const patch: ProfilePatch = {};
       if (input.name !== undefined) patch.name = input.name;
-      if (input.phone !== undefined) patch.phone = input.phone;
+      if (input.phone !== undefined) {
+        const current = await activeUser(userId);
+        if (current.phoneVerifiedAt && input.phone !== current.phone) {
+          // A verified number changes only through a new verification (F6). Removing it is allowed
+          // (the person's choice), and removes the verification with it.
+          if (input.phone !== null) {
+            throw new ConflictError(
+              'PHONE_VERIFIED',
+              'Your mobile number is verified. To change it, verify the new number.',
+            );
+          }
+          patch.phoneVerifiedAt = null;
+        }
+        patch.phone = input.phone;
+      }
       if (input.homeCityCode !== undefined) {
         const code = input.homeCityCode === null ? null : input.homeCityCode.toUpperCase();
         if (code !== null && !isKnownCityCode(code)) {
@@ -143,6 +159,8 @@ export function createAccountService(deps: {
         const now = clock();
         await repos.users.anonymise(userId, now);
         await repos.refreshTokens.revokeAllForUser(userId, now);
+        // anonymise() clears phone and phone_verified_at; the pending code also holds the number.
+        await repos.phoneVerifications.deleteForUser(userId);
         await repos.consents.withdrawAllForUser(userId, now);
         // The name in user.registered must not outlive the account (DPDP erasure).
         await repos.outbox.scrubUser(userId);

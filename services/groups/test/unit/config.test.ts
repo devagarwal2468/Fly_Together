@@ -27,6 +27,30 @@ describe('groups config', () => {
     });
   });
 
+  it('F6: requires phone verification by default; false is allowed outside production only', () => {
+    expect(rulesFromConfig(loadGroupsConfig(base)).requirePhoneVerification).toBe(true);
+    expect(DEFAULT_RULES.requirePhoneVerification).toBe(true);
+    expect(
+      rulesFromConfig(loadGroupsConfig({ ...base, REQUIRE_PHONE_VERIFICATION: 'false' }))
+        .requirePhoneVerification,
+    ).toBe(false);
+    expect(() => loadGroupsConfig({ ...base, REQUIRE_PHONE_VERIFICATION: 'no' })).toThrow(
+      /REQUIRE_PHONE_VERIFICATION/,
+    );
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://u:p@db:5432/groups',
+      // Production also needs per-producer event keys (F9); unrelated to F6, but required to load.
+      EVENT_SIGNING_SECRET: 'g'.repeat(40),
+      EVENT_VERIFY_KEYS: `identity:${'i'.repeat(40)}`,
+    };
+    expect(rulesFromConfig(loadGroupsConfig(prod)).requirePhoneVerification).toBe(true);
+    expect(() => loadGroupsConfig({ ...prod, REQUIRE_PHONE_VERIFICATION: 'false' })).toThrow(
+      /REQUIRE_PHONE_VERIFICATION/,
+    );
+  });
+
   it('maps REJOIN_COOLDOWN_HOURS into the rules (0 allowed, at most 30 days)', () => {
     expect(
       rulesFromConfig(loadGroupsConfig({ ...base, REJOIN_COOLDOWN_HOURS: '0' })),

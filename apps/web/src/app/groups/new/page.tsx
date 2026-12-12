@@ -2,6 +2,7 @@ import { resolveCity, MAX_SEATS_PER_BOOKING } from '@ft/domain';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { CreateGroupForm } from '@/components/groups/create-group-form';
+import { VerifyPhoneCallout } from '@/components/phone/verify-phone-callout';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
 import { requireUser } from '@/lib/server/session';
 
@@ -20,6 +21,17 @@ async function CreateBody({
   const sp = await searchParams;
   const user = await requireUser('/groups/new');
   if (!user) return <ServiceUnavailable retryHref="/groups/new" />;
+  if (!user.phoneVerifiedAt) {
+    // F6: come back to this form, with the route and date the person had chosen.
+    const keep = new URLSearchParams();
+    for (const k of ['from', 'to', 'date', 'seats']) {
+      const v = first(sp[k]);
+      if (v) keep.set(k, v.slice(0, 60));
+    }
+    const qs = keep.toString();
+    const back = qs ? `/groups/new?${qs}` : '/groups/new';
+    return <VerifyPhoneCallout next={back} purpose="create" />;
+  }
   const date = first(sp.date);
   const seats = Number(first(sp.seats));
   return (

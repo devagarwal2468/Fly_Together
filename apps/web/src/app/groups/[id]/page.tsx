@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import { Countdown } from '@/components/groups/countdown';
 import { FareBreakdown } from '@/components/groups/fare-breakdown';
 import { JoinForm } from '@/components/groups/join-form';
+import { VerifyPhoneCallout } from '@/components/phone/verify-phone-callout';
 import { LeaveGroupButton } from '@/components/groups/leave-group';
 import { QuoteResponseForm } from '@/components/groups/quote-response-form';
 import { RefundSummary } from '@/components/groups/refund-summary';
@@ -273,6 +274,9 @@ async function GroupDetail({
         </p>
       </div>
     );
+  } else if (session.status === 'authenticated' && !session.user.phoneVerifiedAt) {
+    // F6: joining needs a verified mobile number; come back to this panel afterwards.
+    actionPanel = <VerifyPhoneCallout next={`/groups/${group.id}#join`} purpose="join" />;
   } else {
     actionPanel = <JoinForm groupId={group.id} maxSeats={seatsLeft} />;
   }

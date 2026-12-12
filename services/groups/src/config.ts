@@ -46,6 +46,14 @@ export const groupsConfigSchema = baseConfigSchema
     /** Anti-flapping (F7): hours before a user who left a group may join that group again. */
     REJOIN_COOLDOWN_HOURS: int(0, 720, 24),
     /**
+     * Anti-squatting (F6): creating or joining a group needs a verified mobile number (the `pv`
+     * access-token claim). On everywhere by default, so local demos show the real flow.
+     */
+    REQUIRE_PHONE_VERIFICATION: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    /**
      * Consumer dedupe rows (processed_events) are deleted after this many days. Keep it longer
      * than every way an event can be redelivered: identity's DEAD_LETTER_RETENTION_DAYS and
      * OUTBOX_RETENTION_DAYS plus ~69 minutes of automatic retries (see @ft/platform outbox.ts).
@@ -57,6 +65,15 @@ export const groupsConfigSchema = baseConfigSchema
     MIGRATIONS_DIR: z.string().optional(),
   })
   .superRefine((c, ctx) => {
+    // A security control (F6) must not be switchable off by one environment variable in
+    // production; turning it off there is a code change with review.
+    if (c.NODE_ENV === 'production' && !c.REQUIRE_PHONE_VERIFICATION) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REQUIRE_PHONE_VERIFICATION'],
+        message: 'cannot be false in production (seat squatting, security review F6)',
+      });
+    }
     for (const issue of eventKeyIssues({
       nodeEnv: c.NODE_ENV,
       signingSecret: c.EVENT_SIGNING_SECRET,
@@ -108,6 +125,8 @@ export interface GroupRules {
   maxSeatsPerMember: number;
   maxMemberShareBps: number;
   rejoinCooldownHours: number;
+  /** F6: create/join need the `pv` (phone verified) claim. */
+  requirePhoneVerification: boolean;
 }
 
 export function rulesFromConfig(c: GroupsConfig): GroupRules {
@@ -123,6 +142,7 @@ export function rulesFromConfig(c: GroupsConfig): GroupRules {
     maxSeatsPerMember: c.MAX_SEATS_PER_MEMBER,
     maxMemberShareBps: c.MAX_MEMBER_SHARE_BPS,
     rejoinCooldownHours: c.REJOIN_COOLDOWN_HOURS,
+    requirePhoneVerification: c.REQUIRE_PHONE_VERIFICATION,
   };
 }
 
@@ -138,4 +158,5 @@ export const DEFAULT_RULES: GroupRules = {
   maxSeatsPerMember: 6,
   maxMemberShareBps: 2500,
   rejoinCooldownHours: 24,
+  requirePhoneVerification: true,
 };

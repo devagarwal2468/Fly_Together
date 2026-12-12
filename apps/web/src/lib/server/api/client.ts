@@ -191,8 +191,11 @@ export async function api<T = undefined>(
   return { ok: true, status: res.status, data: parsed.data };
 }
 
-/** Uses the refresh cookie to obtain a new pair and stores it. Only callable from Server Actions. */
-async function refreshFromCookie(): Promise<string | null> {
+/**
+ * Uses the refresh cookie to obtain a new pair and stores it. Only callable from Server Actions.
+ * Also used right after phone verification, so the new access token carries `pv` (F6).
+ */
+export async function refreshFromCookie(): Promise<string | null> {
   const jar = await cookies();
   const rt = jar.get(COOKIE_NAMES.refresh)?.value;
   if (!rt) return null;

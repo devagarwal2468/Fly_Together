@@ -16,6 +16,11 @@ import {
   AdminUserListQuery,
   AdminUserListResponse,
   AdminUserStats,
+  PhoneVerificationRequest,
+  PhoneVerificationConfirm,
+  PhoneVerificationChallengeDto,
+  maskIndianMobile,
+  UserDto,
 } from '../src/index';
 
 describe('RegisterInput', () => {
@@ -261,5 +266,46 @@ describe('DEFAULT_EVENT_SOURCES', () => {
         type.startsWith('user.') ? 'identity' : 'groups',
       ]);
     }
+  });
+});
+
+describe('phone verification contracts (F6)', () => {
+  it('accepts an Indian mobile number with or without +91/0 and normalises it to +91XXXXXXXXXX', () => {
+    for (const phone of ['9876543210', '+91 98765 43210', '09876543210', '91-9876543210']) {
+      expect(PhoneVerificationRequest.parse({ phone }).phone).toBe('+919876543210');
+    }
+  });
+
+  it.each([
+    '5876543210', // must start with 6-9
+    '987654321', // 9 digits
+    '98765432101', // 11 digits
+    '+1 9876543210', // other country code: no international SMS (toll fraud)
+    '+44 7911123456',
+    '98765abcde',
+    '',
+  ])('refuses %j', (phone) => {
+    expect(PhoneVerificationRequest.safeParse({ phone }).success).toBe(false);
+  });
+
+  it('accepts exactly six digits as the code (spaces trimmed) and nothing else', () => {
+    expect(PhoneVerificationConfirm.parse({ code: ' 012345 ' }).code).toBe('012345');
+    for (const code of ['12345', '1234567', '12a456', '١٢٣٤٥٦', '']) {
+      expect(PhoneVerificationConfirm.safeParse({ code }).success).toBe(false);
+    }
+  });
+
+  it('describes a pending challenge with the masked number only', () => {
+    const dto = {
+      maskedPhone: '+91 98xxxxxx10',
+      expiresAt: '2026-12-12T10:10:00.000Z',
+      resendAvailableAt: '2026-12-12T10:01:00.000Z',
+    };
+    expect(PhoneVerificationChallengeDto.parse(dto)).toEqual(dto);
+    expect(maskIndianMobile('+919876543210')).toBe('+91 98xxxxxx10');
+  });
+
+  it('UserDto carries phoneVerifiedAt', () => {
+    expect(UserDto.shape.phoneVerifiedAt).toBeDefined();
   });
 });

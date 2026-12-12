@@ -71,7 +71,8 @@ headers `authorization, content-type, idempotency-key, x-request-id`; exposed he
 ### 1.3 Authentication and roles
 
 - **Access token:** JWT, `alg: EdDSA` (Ed25519), header `typ: at+jwt`, `iss: flytogether-identity`,
-  `aud: flytogether-api`, claims `sub` (user id), `role` (`USER` | `ADMIN`), `name`. Lifetime
+  `aud: flytogether-api`, claims `sub` (user id), `role` (`USER` | `ADMIN`), `name`, `pv` (boolean: the account has
+  a verified mobile number, §3.13; a token without `pv` counts as not verified). Lifetime
   `ACCESS_TOKEN_TTL_SECONDS` (default **900 s**, allowed 60–3600). Clock tolerance 5 s.
 - Groups and notifications verify tokens against the identity JWKS (`/.well-known/jwks.json`, cached up to 10 min, refetched
   on unknown `kid`). Identity verifies with its own public key.
@@ -112,7 +113,8 @@ Every error has this shape (`ErrorResponse` in `packages/contracts/src/errors.ts
 }
 ```
 
-`reason` is present only for errors that carry one (all 409 and 422, and `TOO_MANY_ATTEMPTS`). `details` is present only when
+`reason` is present only for errors that carry one (all 409 and 422, `TOO_MANY_ATTEMPTS`, and the phone verification
+reasons in §3.13). `details` is present only when
 set (for example `[{ path, message }]` on validation errors, `{ groupIds }` on `MATCHING_GROUP_EXISTS`). `requestId` is
 set by the services and gateway.
 
@@ -121,12 +123,12 @@ set by the services and gateway.
 | 400             | `VALIDATION_FAILED`    | zod failure (`details: [{ path, message }]`), `ValidationError`, unsafe path, invalid cursor, invalid `Idempotency-Key`, and Fastify client errors (bad JSON, unsupported content type). |
 | 413 / other 4xx | `VALIDATION_FAILED`    | Fastify's own client errors keep their status code (for example body too large → 413) but use code `VALIDATION_FAILED`.                                                                  |
 | 401             | `UNAUTHENTICATED`      | Missing/invalid/expired token; wrong credentials; invalid event signature.                                                                                                               |
-| 403             | `FORBIDDEN`            | Role lacks the permission; non-member responding to a quote.                                                                                                                             |
+| 403             | `FORBIDDEN`            | Role lacks the permission; non-member responding to a quote; `reason: PHONE_VERIFICATION_REQUIRED` on create/join without a verified phone (§4.6, §4.7).                                 |
 | 404             | `NOT_FOUND`            | Unknown route (gateway or service) or missing resource.                                                                                                                                  |
 | 409             | `CONFLICT`             | `ConflictError` / explicit `AppError(409)`; always has `reason`.                                                                                                                         |
 | 422             | `BUSINESS_RULE`        | `BusinessRuleError`; always has `reason`.                                                                                                                                                |
-| 429             | `RATE_LIMITED`         | Gateway rate limiter (no `reason`); sign-in throttling (`reason: TOO_MANY_ATTEMPTS`).                                                                                                    |
-| 503             | `UPSTREAM_UNAVAILABLE` | Gateway could not reach a service (connection error or `UPSTREAM_TIMEOUT_MS`, default 10 s), or the overview could not read both stats.                                                  |
+| 429             | `RATE_LIMITED`         | Gateway rate limiter (no `reason`); sign-in throttling (`reason: TOO_MANY_ATTEMPTS`); phone codes (`RESEND_COOLDOWN`, `TOO_MANY_CODES`, §3.13).                                          |
+| 503             | `UPSTREAM_UNAVAILABLE` | Gateway could not reach a service (connection error or `UPSTREAM_TIMEOUT_MS`, default 10 s), or the overview could not read both stats; `reason: SMS_UNAVAILABLE` (§3.13).               |
 | 500             | `INTERNAL`             | Unhandled error; message is generic, stack never sent.                                                                                                                                   |
 
 ### 1.5 Rate limits (gateway)
@@ -135,6 +137,7 @@ set by the services and gateway.
 | --------------------------------------------------------------------------- | --------------------------------------------------- | --------------------- | -------------------- |
 | Every route except health                                                   | **300 requests / minute**                           | `RATE_LIMIT_MAX`      | client IP (`req.ip`) |
 | `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/refresh` | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | client IP            |
+| `POST /api/me/phone/verification`, `.../resend`, `.../confirm`              | **10 requests / minute**, separate bucket per route | `AUTH_RATE_LIMIT_MAX` | client IP            |
 
 - Over the limit: `429 RATE_LIMITED`, message `Too many requests, slow down`, with `retry-after`.
 - The store is **in memory**: correct for one gateway replica only (comment in `app.ts`).
@@ -255,7 +258,8 @@ Body `RegisterInput`:
 ```ts
 { user: UserDto, accessToken: string, accessTokenExpiresAt: string /*ISO*/,
   refreshToken: string, refreshTokenExpiresAt: string /*ISO*/ }
-UserDto = { id, name, email, phone: string|null, homeCityCode: string|null, role: 'USER'|'ADMIN', createdAt }
+UserDto = { id, name, email, phone: string|null, homeCityCode: string|null, role: 'USER'|'ADMIN', createdAt,
+            phoneVerifiedAt: string|null /* set when `phone` was confirmed with a one-time code, §3.13 */ }
 ```
 
 Side effects: records two consents (`account`, `group-booking-data-sharing`) with `POLICY_VERSION` and an HMAC of the
@@ -298,6 +302,10 @@ Body `UpdateProfileInput` (at least one field, else `400 "Nothing to update"`):
 
 **200** `UserDto`. `401` if erased.
 
+A **verified** number (`phoneVerifiedAt` set) cannot be replaced here: a different `phone` gets `409 PHONE_VERIFIED`
+(verify the new number through §3.13 instead). The same number is a no-op; `phone: null` removes the number and its
+verification.
+
 > **Note:** `homeCityCode` accepts only a 3-letter code, while every other city field in the API (`CityCode`) also
 > accepts names and aliases.
 
@@ -305,7 +313,8 @@ Body `UpdateProfileInput` (at least one field, else `400 "Nothing to update"`):
 
 Body `EraseAccountInput`: `password` (string 1–128). Send `Content-Type: application/json`.
 
-**202** `{"status":"accepted"}`. Identity anonymises the user, revokes every refresh token and withdraws every consent in
+**202** `{"status":"accepted"}`. Identity anonymises the user (including `phone` and `phone_verified_at`, so the number
+is free for another account), deletes any pending phone code, revokes every refresh token and withdraws every consent in
 one transaction, then emits `user.erased` (groups and notifications erase their copies asynchronously, see
 `DATABASE_SCHEMA.md` §6).
 
@@ -357,6 +366,51 @@ Query `AdminUserListQuery`: `cursor?` (≤ 200 chars), `limit` (1–100, default
 ### 3.12 `GET /api/.well-known/jwks.json`: public
 
 **200** `{ keys: JWK[] }`, `cache-control: public, max-age=300`.
+
+### 3.13 Phone verification (security review F6): signed-in, 10/min per route
+
+Creating or joining a group needs a verified Indian mobile number (§4.6, §4.7). The flow: send a code, type it, then
+refresh the session so the new access token carries `pv: true` (the web app does this right after confirming).
+Responses carry only the **masked** number (`+91 98xxxxxx10`); every response is `cache-control: no-store`.
+
+| Endpoint                                  | Body                          | Success                                                                            |
+| ----------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `POST /api/me/phone/verification`         | `{ phone }` (`IndianMobile`)  | **202** `PhoneVerificationChallengeDto`                                            |
+| `POST /api/me/phone/verification/resend`  | none                          | **202** `PhoneVerificationChallengeDto` (same number as the pending code)          |
+| `GET /api/me/phone/verification`          | none                          | **200** `PhoneVerificationChallengeDto`, **404** when no unexpired code is pending |
+| `POST /api/me/phone/verification/confirm` | `{ code }` (exactly 6 digits) | **200** `UserDto` with `phone` and `phoneVerifiedAt` set                           |
+
+`PhoneVerificationChallengeDto = { maskedPhone, expiresAt /*ISO*/, resendAvailableAt /*ISO*/ }`.
+
+Only `+91` numbers of 10 digits starting with 6–9 are accepted (with or without `+91`/`91`/`0`, spaces and hyphens),
+so no international SMS can be triggered (toll fraud). Rules (identity, `services/phone-verification.ts`):
+
+| Rule                                                                                  | Value                                     | Refusal                                                                             |
+| ------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| Code: 6 digits from the CSPRNG, valid for                                             | 10 minutes                                | `422 CODE_EXPIRED`                                                                  |
+| Wrong codes per code (counted before comparing, so parallel guesses cannot exceed it) | 5, then the code is dead                  | `422 INCORRECT_CODE` (`details: { attemptsLeft }`), then `422 TOO_MANY_WRONG_CODES` |
+| Time between two sends to one account                                                 | 60 s                                      | `429 RESEND_COOLDOWN` (`details: { retryAfterSeconds }`, `retry-after` header)      |
+| Sends per account per 24 h (number hopping)                                           | 5                                         | `429 TOO_MANY_CODES`                                                                |
+| Sends per number per 24 h, across accounts (bombing one phone)                        | 5                                         | `429 TOO_MANY_CODES`                                                                |
+| Sends per client IP per 24 h (account farming)                                        | 30 (`PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY`) | `429 TOO_MANY_CODES`                                                                |
+| A verified number belongs to one active account                                       | unique                                    | `409 PHONE_IN_USE` (never says which account)                                       |
+| Number already verified on the caller's account                                       |                                           | `409 PHONE_ALREADY_VERIFIED`                                                        |
+| No pending code (confirm or resend)                                                   |                                           | `422 NO_PENDING_CODE`                                                               |
+| SMS could not be sent (always in production today, see below)                         |                                           | `503 SMS_UNAVAILABLE`                                                               |
+
+The three daily caps are counted in one transaction: when one refuses, none is used up. The code is stored only as
+`HMAC-SHA256(key, user id, number, code)` with a key derived (HKDF) from `PHONE_OTP_SECRET`, and compared in constant
+time; it is never logged in production and never returned by the API. A new code replaces the previous one.
+
+**SMS delivery.** Behind the `SmsSender` port there is only a log-only adapter. In production it sends nothing, logs
+the masked number and answers `503 SMS_UNAVAILABLE`, so the feature cannot be used until a real adapter exists.
+Application-to-person SMS in India must go through a provider registered on a telecom operator's DLT platform (TRAI's
+commercial-communication regulations), with a registered sender ID and an approved OTP template; that registration and
+adapter are needed before launch. In development the adapter prints the code in the identity terminal and keeps the
+last code per number in memory for `GET /dev/sms-outbox/latest?phone=` on identity itself, which exists only when
+`NODE_ENV` is not `production`, answers only connections from the same machine (socket address, not
+`x-forwarded-for`), and is not in the gateway route table. The seed script, the Playwright helpers and the system test
+read codes from it.
 
 ---
 
@@ -463,16 +517,17 @@ Body `CreateGroupInput`:
 
 Errors:
 
-| HTTP    | reason                       | When                                                                                                                                    |
-| ------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 422     | `TRAVEL_DATE_IN_PAST`        | travel date before today (IST)                                                                                                          |
-| 422     | `TRAVEL_DATE_BEYOND_HORIZON` | travel or return date after today + `MAX_BOOKING_HORIZON_DAYS` (330)                                                                    |
-| 422     | `GROUP_FULL`                 | `seats` > default target size                                                                                                           |
-| 422     | `TOO_MANY_SEATS`             | `seats` above the per-member cap (see §4.7)                                                                                             |
-| 422     | `TOO_MANY_ACTIVE_GROUPS`     | the creator is already an active member of `MAX_ACTIVE_GROUPS_PER_USER` (3) open groups                                                 |
-| 422     | `TRAVEL_TOO_SOON`            | no valid booking deadline (see §1.8)                                                                                                    |
-| 409     | `MATCHING_GROUP_EXISTS`      | a non-demo open group with the same route, exact date, same return date and enough free seats exists; `details: { groupIds: string[] }` |
-| 409/422 | `IDEMPOTENCY_*`              | see §1.6                                                                                                                                |
+| HTTP    | reason                        | When                                                                                                                                    |
+| ------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 422     | `TRAVEL_DATE_IN_PAST`         | travel date before today (IST)                                                                                                          |
+| 422     | `TRAVEL_DATE_BEYOND_HORIZON`  | travel or return date after today + `MAX_BOOKING_HORIZON_DAYS` (330)                                                                    |
+| 422     | `GROUP_FULL`                  | `seats` > default target size                                                                                                           |
+| 422     | `TOO_MANY_SEATS`              | `seats` above the per-member cap (see §4.7)                                                                                             |
+| 422     | `TOO_MANY_ACTIVE_GROUPS`      | the creator is already an active member of `MAX_ACTIVE_GROUPS_PER_USER` (3) open groups                                                 |
+| 403     | `PHONE_VERIFICATION_REQUIRED` | the token has no `pv: true` (no verified mobile number, §3.13) while `REQUIRE_PHONE_VERIFICATION` is on (default)                       |
+| 422     | `TRAVEL_TOO_SOON`             | no valid booking deadline (see §1.8)                                                                                                    |
+| 409     | `MATCHING_GROUP_EXISTS`       | a non-demo open group with the same route, exact date, same return date and enough free seats exists; `details: { groupIds: string[] }` |
+| 409/422 | `IDEMPOTENCY_*`               | see §1.6                                                                                                                                |
 
 ### 4.7 `POST /api/groups/{id}/join`: signed-in (`group:join`), Idempotency-Key supported
 
@@ -486,7 +541,8 @@ concurrent joins cannot overbook. May move the group `GATHERING → MIN_REACHED`
 history without an event, so join/leave loops cannot notify every member (security review F7). Admin-made transitions
 always emit. A user who left this group cannot join it again for `REJOIN_COOLDOWN_HOURS` (default 24).
 
-Errors: `404`; `409 ALREADY_MEMBER`; `422 GROUP_CLOSED` (status not joinable), `422 DEADLINE_PASSED`, `422 GROUP_FULL`;
+Errors: `403 PHONE_VERIFICATION_REQUIRED` (as for §4.6; checked first); `404`; `409 ALREADY_MEMBER`;
+`422 GROUP_CLOSED` (status not joinable), `422 DEADLINE_PASSED`, `422 GROUP_FULL`;
 `422 TOO_MANY_SEATS`; `422 TOO_MANY_ACTIVE_GROUPS`; `422 REJOIN_COOLDOWN` (left this group less than
 `REJOIN_COOLDOWN_HOURS` ago); idempotency errors.
 
@@ -500,8 +556,9 @@ Anti-squatting limits (security review F6; they apply to the creator at `POST /g
 
 The effective seat cap is `min(MAX_SEATS_PER_MEMBER, max(2, floor(targetSize × MAX_MEMBER_SHARE_BPS / 10000)))`: 6 seats
 in a 40-seat group, 2 in an 8-seat group. A user's joins and creations take a per-user advisory lock, so parallel
-requests cannot pass the active-groups cap. These limits only slow abuse down: phone/OTP verification and a refundable
-deposit are needed before launch.
+requests cannot pass the active-groups cap. Creating and joining also need a verified mobile number (one per active
+account, §3.13), so seats cannot be spread over throwaway accounts. A refundable deposit (which needs a real payment
+gateway) is still open; until then a verified person can still hold up to the caps above without paying.
 
 > **Note:** the domain also defines `INVALID_SEATS`, but zod rejects bad `seats` with `400` first, so that reason is
 > unreachable through the API.

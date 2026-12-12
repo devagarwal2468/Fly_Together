@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { BookingStatusBadge } from '@/components/dashboard/booking-status';
 import { DashboardSkeleton } from '@/components/dashboard/page-skeleton';
+import { VerifyPhoneCallout } from '@/components/phone/verify-phone-callout';
 import { RouteLine } from '@/components/groups/route-line';
 import { SeatProgress } from '@/components/groups/seat-progress';
 import { StatusTimeline } from '@/components/groups/status-timeline';
@@ -119,6 +120,8 @@ async function Overview() {
           Start a group
         </ButtonLink>
       </div>
+
+      {user.phoneVerifiedAt ? null : <VerifyPhoneCallout next="/dashboard" purpose="dashboard" />}
 
       {urgent ? (
         <div className="flex flex-col gap-4 rounded-xl border border-warning-200 bg-warning-50 p-5 sm:flex-row sm:items-center sm:justify-between">

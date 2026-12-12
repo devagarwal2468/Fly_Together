@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import {
   deleteAccountAction,
@@ -10,17 +11,26 @@ import {
 import { idle, type ActionState } from '@/lib/actions/state';
 import { CityCombobox } from '@/components/search/city-combobox';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, fieldAria, Input, PhoneInput } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
+import { verifyPhoneHref } from '@/lib/phone-verification';
 
 const localPhone = (p: string | null) => (p ? p.replace(/^\+91/, '') : '');
 
 export function ProfileForm({
   initial,
 }: {
-  initial: { name: string; email: string; phone: string | null; homeCityCode: string | null };
+  initial: {
+    name: string;
+    email: string;
+    phone: string | null;
+    /** Set (masked, e.g. "+91 98xxxxxx10") only when the number is verified. */
+    verifiedPhoneMasked: string | null;
+    homeCityCode: string | null;
+  };
 }) {
   const toast = useToast();
   const [state, action, pending] = useActionState(updateProfileAction, idle);
@@ -60,14 +70,47 @@ export function ProfileForm({
           {...fieldAria('profile-email', { hint: true })}
         />
       </Field>
-      <Field id="profile-phone" label="Mobile number" optional error={fe.phone}>
-        <PhoneInput
-          name="phone"
-          defaultValue={v.phone ?? localPhone(initial.phone)}
-          maxLength={14}
-          {...fieldAria('profile-phone', { error: fe.phone })}
-        />
-      </Field>
+      {initial.verifiedPhoneMasked ? (
+        // A verified number changes only by verifying the new one (F6); shown masked.
+        <div className="space-y-1.5">
+          <p className="text-sm font-semibold text-navy-900">Mobile number</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-medium text-navy-950">{initial.verifiedPhoneMasked}</span>
+            <Badge tone="success">Verified</Badge>
+            <Link
+              href={verifyPhoneHref('/dashboard/profile', { change: true })}
+              className="text-sm font-semibold text-navy-600 underline underline-offset-2"
+            >
+              Change number
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <Field
+          id="profile-phone"
+          label="Mobile number"
+          optional
+          error={fe.phone}
+          hint={
+            <>
+              Not verified yet. You need a verified number to start or join a group.{' '}
+              <Link
+                href={verifyPhoneHref('/dashboard/profile')}
+                className="font-semibold text-navy-600 underline underline-offset-2"
+              >
+                Verify a number
+              </Link>
+            </>
+          }
+        >
+          <PhoneInput
+            name="phone"
+            defaultValue={v.phone ?? localPhone(initial.phone)}
+            maxLength={14}
+            {...fieldAria('profile-phone', { hint: true, error: fe.phone })}
+          />
+        </Field>
+      )}
       <div className="space-y-1.5">
         <CityCombobox
           label="Home city"

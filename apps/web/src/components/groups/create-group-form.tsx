@@ -14,6 +14,7 @@ import { Stepper } from '@/components/ui/stepper';
 import { cn } from '@/lib/cn';
 import { useNow } from '@/lib/hooks/use-now';
 import { todayIst } from '@/lib/format';
+import { verifyPhoneHref } from '@/lib/phone-verification';
 
 const BOOKING_HORIZON_DAYS = 330;
 
@@ -124,6 +125,11 @@ export function CreateGroupForm({ defaults }: { defaults: CreateDefaults }) {
               </li>
             ))}
           </ul>
+        </Alert>
+      ) : state.reason === 'PHONE_VERIFICATION_REQUIRED' ? (
+        <Alert tone="info" role="alert" title={state.message}>
+          <Link href={verifyPhoneHref('/groups/new')}>Verify your mobile number</Link>, then come
+          back to start your group.
         </Alert>
       ) : state.status === 'error' && state.message ? (
         <Alert tone="danger" role="alert" title={state.message}>

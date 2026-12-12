@@ -11,6 +11,7 @@ export function toUserDto(u: UserRow): UserDto {
     homeCityCode: u.homeCityCode,
     role: u.role,
     createdAt: u.createdAt.toISOString(),
+    phoneVerifiedAt: u.phoneVerifiedAt ? u.phoneVerifiedAt.toISOString() : null,
   };
 }
 

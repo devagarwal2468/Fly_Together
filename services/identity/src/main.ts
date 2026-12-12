@@ -13,6 +13,11 @@ import { createDrizzleStore } from './repositories/drizzle';
 import { ensureAdmin } from './services/bootstrap-admin';
 import { createIpHasher } from './services/ip-hash';
 import { createArgon2Hasher } from './services/password-hasher';
+import {
+  createPhoneVerificationService,
+  DEFAULT_PHONE_VERIFICATION_POLICY,
+} from './services/phone-verification';
+import { createSmsSetup } from './services/sms';
 
 /** Same relative location from src/main.ts (tsx) and dist/main.js (bundled). */
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../drizzle', import.meta.url));
@@ -49,6 +54,17 @@ async function main(): Promise<void> {
     );
   }
 
+  // Log-only adapter: in production every send fails with 503 (no DLT-registered provider yet);
+  // the dev outbox (and its loopback-only route) exists only outside production.
+  const sms = createSmsSetup({ nodeEnv: config.NODE_ENV, logger });
+  if (config.NODE_ENV === 'production') {
+    logger.warn('no SMS provider configured: phone verification codes cannot be delivered');
+  }
+  const phonePolicy = {
+    ...DEFAULT_PHONE_VERIFICATION_POLICY,
+    maxSendsPerIp: config.PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY,
+  };
+
   const app = await buildApp({
     logger,
     store,
@@ -66,6 +82,10 @@ async function main(): Promise<void> {
     // HKDF with its own label inside createThrottleKeys, so this key differs from the IP-hash key.
     throttleSecret: config.EVENT_SIGNING_SECRET,
     trustProxy: config.TRUST_PROXY,
+    sms: sms.sender,
+    ...(sms.devOutbox ? { devSmsOutbox: sms.devOutbox } : {}),
+    phoneOtpSecret: config.PHONE_OTP_SECRET,
+    phonePolicy,
     readinessCheck: () => database.ping(),
   });
 
@@ -82,12 +102,23 @@ async function main(): Promise<void> {
   if (config.EVENT_SUBSCRIBERS.length > 0) relay.start();
   else logger.warn('EVENT_SUBSCRIBERS is empty: events stay in the outbox until one is configured');
 
-  // Throttle rows untouched for a day hold no useful state; delete them hourly.
+  // Throttle rows untouched for a day hold no useful state; delete them hourly. Expired phone
+  // codes and finished SMS counter windows go at the same time.
+  const phoneMaintenance = createPhoneVerificationService({
+    store,
+    sms: sms.sender,
+    clock: () => new Date(),
+    secret: config.PHONE_OTP_SECRET,
+    policy: phonePolicy,
+  });
   const throttlePurge = setInterval(() => {
     const now = new Date();
     store.loginThrottle
       .purgeStale(new Date(now.getTime() - 24 * 3_600_000), now)
       .catch((err: unknown) => logger.error({ err }, 'login throttle purge failed'));
+    phoneMaintenance
+      .purgeExpired()
+      .catch((err: unknown) => logger.error({ err }, 'phone verification purge failed'));
   }, 3_600_000).unref();
 
   installGracefulShutdown(app, async () => {

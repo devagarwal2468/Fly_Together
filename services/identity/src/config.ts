@@ -5,6 +5,8 @@ import { Email, Password } from '@ft/contracts';
 
 /** Development-only default so `npm run dev` works without setup. Refused in production. */
 export const DEV_EVENT_SIGNING_SECRET = 'dev-only-event-signing-secret-do-not-use-in-prod';
+/** Development-only key for phone verification code hashes (F6). Refused in production. */
+export const DEV_PHONE_OTP_SECRET = 'dev-only-phone-otp-secret-do-not-use-in-production';
 
 /**
  * Values published in the repository (`.env.example`, current and earlier versions). Anyone can
@@ -12,6 +14,7 @@ export const DEV_EVENT_SIGNING_SECRET = 'dev-only-event-signing-secret-do-not-us
  */
 export const PUBLIC_PLACEHOLDERS: ReadonlySet<string> = new Set([
   DEV_EVENT_SIGNING_SECRET,
+  DEV_PHONE_OTP_SECRET,
   'change-me-to-a-long-random-string-of-48-chars',
   'change-me-admin-password',
   'change-me-before-first-start',
@@ -50,6 +53,13 @@ export const identityConfigSchema = baseConfigSchema
     EVENT_SIGNING_SECRET: secret(32).default(DEV_EVENT_SIGNING_SECRET),
     ADMIN_EMAIL: Email.optional(),
     ADMIN_PASSWORD: Password.optional(),
+    /** HMAC key (via HKDF) for phone verification code hashes and SMS counter keys (F6). */
+    PHONE_OTP_SECRET: secret(32).default(DEV_PHONE_OTP_SECRET),
+    /**
+     * Daily cap on verification SMS per client IP (F6, SMS pumping). Shared IPs (carrier CGNAT,
+     * campus NAT) need headroom; local dev raises it because seed and E2E all come from 127.0.0.1.
+     */
+    PHONE_OTP_MAX_SENDS_PER_IP_PER_DAY: z.coerce.number().int().min(1).max(100_000).default(30),
     /** Version of the terms/privacy notice recorded with each consent. */
     POLICY_VERSION: z.string().min(1).max(40).default('2026-12-12'),
     /** Published outbox events are deleted after this many days (their payloads hold names). */
@@ -82,6 +92,14 @@ export const identityConfigSchema = baseConfigSchema
         ctx.addIssue({
           code: 'custom',
           path: ['EVENT_SIGNING_SECRET'],
+          message:
+            'required in production (the development default and the .env.example value are not allowed)',
+        });
+      }
+      if (isPublicPlaceholder(c.PHONE_OTP_SECRET)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PHONE_OTP_SECRET'],
           message:
             'required in production (the development default and the .env.example value are not allowed)',
         });
