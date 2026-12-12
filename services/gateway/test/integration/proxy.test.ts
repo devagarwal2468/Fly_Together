@@ -270,6 +270,59 @@ describe('header forwarding', () => {
   });
 });
 
+describe('rate limits behind the web BFF', () => {
+  // The Next.js BFF calls the gateway from the server, so every visitor arrives from the web
+  // server's address. With the web server trusted, each visitor must get their own bucket.
+  it('gives each forwarded client its own bucket when the web server is a trusted proxy', async () => {
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { TRUST_PROXY: 'loopback', RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+    });
+    try {
+      const fromWeb = (client: string) =>
+        g.inject({
+          method: 'GET',
+          url: '/api/groups',
+          headers: { 'x-forwarded-for': client },
+          remoteAddress: '127.0.0.1',
+        });
+      expect((await fromWeb('198.51.100.1')).statusCode).toBe(200);
+      expect((await fromWeb('198.51.100.1')).statusCode).toBe(200);
+      expect((await fromWeb('198.51.100.1')).statusCode).toBe(429);
+      // a different visitor through the same web server is unaffected
+      expect((await fromWeb('198.51.100.2')).statusCode).toBe(200);
+      expect(groups.calls.at(-1)!.headers['x-forwarded-for']).toBe('198.51.100.2, 127.0.0.1');
+    } finally {
+      await g.close();
+    }
+  });
+
+  it('an untrusted caller cannot pick its bucket by sending X-Forwarded-For', async () => {
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { TRUST_PROXY: 'loopback', RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+    });
+    try {
+      const spoof = (client: string) =>
+        g.inject({
+          method: 'GET',
+          url: '/api/groups',
+          headers: { 'x-forwarded-for': client },
+          remoteAddress: '203.0.113.50',
+        });
+      expect((await spoof('1.1.1.1')).statusCode).toBe(200);
+      expect((await spoof('2.2.2.2')).statusCode).toBe(200);
+      expect((await spoof('3.3.3.3')).statusCode).toBe(429);
+    } finally {
+      await g.close();
+    }
+  });
+});
+
 describe('upstream failures', () => {
   it('upstream down → 503 UPSTREAM_UNAVAILABLE envelope', async () => {
     const down = await buildGateway({

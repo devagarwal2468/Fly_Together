@@ -21,6 +21,19 @@ because the gateway drops client-supplied forwarding headers and rebuilds `X-For
 and identity is unreachable except through the gateway. The gateway itself must list the load balancer's
 addresses/CIDRs in `TRUST_PROXY` (production refuses `true`).
 
+**The web app is a proxy too.** Pages and Server Actions call the gateway from the web server, so without help the
+gateway would see the web server's address for every visitor: one shared rate-limit bucket and one login-throttle
+key for the whole site. The web app therefore sends the visitor's address as a single `X-Forwarded-For` entry
+(`apps/web/src/lib/server/client-ip.ts`), and the gateway must trust the web server's address:
+
+- gateway `TRUST_PROXY` = the web server's address/CIDR **plus** the load balancer's, if it also sits in front of
+  the gateway (dev: `loopback`; compose: `172.28.0.10`, the web container's fixed address).
+- web `WEB_TRUSTED_PROXY_HOPS` = how many proxies in front of the web app append to `X-Forwarded-For` (usually `1`).
+  The visitor is the N-th entry from the right; anything further left was written by the client and is ignored.
+  With `0` (local only) Next.js uses the socket address, but a client reaching Next.js directly could supply its
+  own header, so production must keep the web app behind a proxy and set `1` or more.
+- Invalid or missing addresses are not forwarded; the gateway then falls back to the web server's address.
+
 ## 2. Configuration and secrets
 
 Every variable is documented in `.env.example` and validated at start-up (a service refuses to start with an

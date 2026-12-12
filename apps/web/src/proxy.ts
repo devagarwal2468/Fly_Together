@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { forwardedForHeader } from '@/lib/server/client-ip';
 import { refreshSession } from '@/lib/server/refresh';
 import {
   clearedSessionCookieSpecs,
@@ -56,7 +57,7 @@ export async function proxy(request: NextRequest) {
   const refresh = request.cookies.get(COOKIE_NAMES.refresh)?.value;
   const ttl = access ? secondsUntilExpiry(access) : null;
   if (refresh && (!access || (ttl !== null && ttl < REFRESH_LEEWAY_SECONDS))) {
-    const outcome = await refreshSession(refresh);
+    const outcome = await refreshSession(refresh, forwardedForHeader(request.headers));
     if (outcome.kind === 'ok') {
       setCookies.push(...sessionCookieSpecs(outcome.tokens));
       request.cookies.set(COOKIE_NAMES.access, outcome.tokens.accessToken);
