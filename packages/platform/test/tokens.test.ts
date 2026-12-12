@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { createLocalJWKSet, type JWK } from 'jose';
 import {
   createTokenIssuer,
+  createJwksVerifier,
   createLocalVerifier,
   TOKEN_AUDIENCE,
   TOKEN_ISSUER,
@@ -95,6 +97,7 @@ describe('access tokens', () => {
         .setSubject('u')
         .setIssuer(TOKEN_ISSUER)
         .setAudience(TOKEN_AUDIENCE)
+        .setIssuedAt()
         .setExpirationTime('5m')
         .sign(k.privateKey);
     const verify = createLocalVerifier(k.publicKey);
@@ -104,6 +107,38 @@ describe('access tokens', () => {
       sub: 'u',
       role: 'USER',
       name: 'x',
+    });
+  });
+
+  // F14: a token signed with the real key but missing a registered claim must not verify,
+  // whichever verifier checks it (local key or JWKS).
+  describe.each(['exp', 'iat', 'sub', 'iss', 'aud'] as const)('without %s', (claim) => {
+    async function tokenWithout(privateKey: Parameters<SignJWT['sign']>[0]) {
+      const now = Math.floor(Date.now() / 1000);
+      const jwt = new SignJWT({ role: 'ADMIN', name: 'x' }).setProtectedHeader({
+        alg: 'EdDSA',
+        kid: 'k1',
+        typ: 'at+jwt',
+      });
+      if (claim !== 'sub') jwt.setSubject('u');
+      if (claim !== 'iss') jwt.setIssuer(TOKEN_ISSUER);
+      if (claim !== 'aud') jwt.setAudience(TOKEN_AUDIENCE);
+      if (claim !== 'iat') jwt.setIssuedAt(now);
+      if (claim !== 'exp') jwt.setExpirationTime(now + 300);
+      return jwt.sign(privateKey);
+    }
+
+    it('is rejected by the local verifier', async () => {
+      const k = await keys();
+      await expect(
+        createLocalVerifier(k.publicKey)(await tokenWithout(k.privateKey)),
+      ).rejects.toThrow();
+    });
+
+    it('is rejected by the JWKS verifier', async () => {
+      const k = await keys();
+      const jwks = createLocalJWKSet({ keys: [{ ...k.jwk, kid: 'k1', alg: 'EdDSA' } as JWK] });
+      await expect(createJwksVerifier(jwks)(await tokenWithout(k.privateKey))).rejects.toThrow();
     });
   });
 });
