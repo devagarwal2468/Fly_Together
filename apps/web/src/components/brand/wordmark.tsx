@@ -35,7 +35,6 @@ export function Wordmark({
     <Link
       href="/"
       className={cn('inline-flex min-h-11 items-center gap-2.5 rounded-md', className)}
-      aria-label="FlyTogether India, home"
     >
       <Mark inverted={inverted} />
       <span className="flex items-baseline gap-1 font-display">
@@ -46,7 +45,7 @@ export function Wordmark({
           )}
         >
           FlyTogether
-        </span>
+        </span>{' '}
         <span
           className={cn(
             'text-xs font-bold tracking-[0.08em] uppercase',
@@ -56,6 +55,8 @@ export function Wordmark({
           India
         </span>
       </span>
+      {/* Name comes from the visible text (WCAG 2.5.3), so voice users can say what they see. */}
+      <span className="sr-only">, home</span>
     </Link>
   );
 }
