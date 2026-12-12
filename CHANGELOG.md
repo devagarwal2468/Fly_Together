@@ -82,6 +82,9 @@ versioning: [SemVer](https://semver.org/).
 
 ### Fixed
 
+- "Invite family" did nothing on plain http (e.g. the same-WiFi demo): the Web Share and Clipboard APIs exist only
+  in secure contexts and the error was swallowed. It now falls back from share sheet to clipboard to a read-only,
+  pre-selected link field; closing the share sheet still does nothing more.
 - CI end-to-end job installed only Chromium, but Firefox is always a Playwright project, so the first CI run failed
   its E2E step. CI now installs Chromium, Firefox and WebKit and runs the same four browser projects as local runs.
 - Round-trip groups could never be found: the search form had no return date and matching required the same
