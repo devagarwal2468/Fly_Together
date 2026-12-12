@@ -11,7 +11,7 @@ import type { GroupPatch, Repositories } from '../repositories/types';
 import type { GroupRow } from '../db/schema';
 import type { Actor, ServiceContext } from './context';
 import { addDays, istEndOfDay } from './dates';
-import { toGroupDto, toPassengerDto } from './mappers';
+import { activeQuotesFor, toGroupDto, toPassengerDto } from './mappers';
 import { releaseAll, retireActiveQuote } from './quote.service';
 import { applyHeadcountRule, changeStatus, recipients } from './workflow';
 
@@ -66,8 +66,9 @@ export class AdminService {
     });
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
+    const quoteOf = await activeQuotesFor(this.ctx.uow.read, page);
     return {
-      groups: page.map((grp) => toGroupDto(grp, this.ctx.rules)),
+      groups: page.map((grp) => toGroupDto(grp, this.ctx.rules, { activeQuote: quoteOf(grp) })),
       nextCursor: rows.length > q.limit && last ? encodeCursor(last) : null,
     };
   }

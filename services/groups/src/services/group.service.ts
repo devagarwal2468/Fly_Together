@@ -5,7 +5,7 @@ import type { GroupRow } from '../db/schema';
 import type { Repositories } from '../repositories/types';
 import type { Actor, ServiceContext } from './context';
 import { addDays, assertTravelDatesAllowed, computeBookingDeadline, istToday } from './dates';
-import { coTravellerName, defaultTitle, routeCode, toGroupDto } from './mappers';
+import { activeQuotesFor, coTravellerName, defaultTitle, routeCode, toGroupDto } from './mappers';
 import { lockActor } from './actor-lock';
 import { assertCanTakeAnotherGroup, assertSeatsAllowed } from './limits';
 import { applyHeadcountRule } from './workflow';
@@ -60,10 +60,15 @@ export class GroupService {
     return (grp: GroupRow) => byGroup.get(grp.id) ?? null;
   }
 
+  /** List DTOs carry the active quote, so fareEstimate matches the detail endpoint. */
   private async listDtos(groups: GroupRow[], viewer: Actor | undefined): Promise<GroupDto[]> {
     const membership = await this.membershipsFor(viewer);
+    const quoteOf = await activeQuotesFor(this.ctx.uow.read, groups);
     return groups.map((grp) =>
-      toGroupDto(grp, this.ctx.rules, membership ? { membership: membership(grp) } : {}),
+      toGroupDto(grp, this.ctx.rules, {
+        activeQuote: quoteOf(grp),
+        ...(membership ? { membership: membership(grp) } : {}),
+      }),
     );
   }
 
@@ -231,19 +236,16 @@ export class GroupService {
     const r = this.ctx.uow.read;
     const memberships = await r.members.listActiveForUser(actor.userId);
     const ids = memberships.map((mm) => mm.groupId);
-    const [groups, quotes] = await Promise.all([
-      r.groups.findByIds(ids),
-      r.quotes.findActiveForGroups(ids),
-    ]);
+    const groups = await r.groups.findByIds(ids);
+    const quoteOf = await activeQuotesFor(r, groups);
     const groupById = new Map(groups.map((grp) => [grp.id, grp]));
-    const quoteByGroup = new Map(quotes.map((qt) => [qt.groupId, qt]));
     return memberships.flatMap((mm) => {
       const grp = groupById.get(mm.groupId);
       if (!grp) return [];
       return [
         toGroupDto(grp, this.ctx.rules, {
           membership: mm,
-          activeQuote: quoteByGroup.get(grp.id) ?? null,
+          activeQuote: quoteOf(grp),
         }),
       ];
     });

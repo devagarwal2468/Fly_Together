@@ -371,10 +371,10 @@ Query `AdminUserListQuery`: `cursor?` (≤ 200 chars), `limit` (1–100, default
 `FareBreakdownDto`: `{ seats, individualFareTotal, groupFareTotal, platformFeeTotal, feeTax, totalPayable,
 estimatedSaving, isSaving }` (paise).
 
-> **Note:** `activeQuote` is loaded (and therefore used for `fareEstimate`) only by `GET /groups/{id}`, `GET /me/groups`,
-> create, join, leave and the admin `PATCH`/`status` responses. In **search, featured and the admin list** the active quote
-> is not loaded, so `fareEstimate`/`fareBasis` there use `targetGroupFare` (`ESTIMATE`) even when an airline quote exists.
-> The same group can therefore show different fares in a list and on its detail page.
+Every groups endpoint that returns `GroupDto` loads the active quote, including search, featured and the admin list, so
+`fareEstimate`/`fareBasis` are the same for a group in a list and on its detail page (`QUOTE` when an airline quote is
+active, else `ESTIMATE` from `targetGroupFare`). List items therefore also carry `activeQuote`. (Search and featured only
+return joinable groups, which normally have no active quote.)
 
 **`QuoteDto`**: `{ id, groupId, airline, flightDetails, farePerSeat, seatsOffered, validUntil, conditions,
 baseFarePerSeat, taxesAndFeesPerSeat, depositPercentBps, balanceDueAt, nameSubmissionDeadline, cancellationTerms,
@@ -542,7 +542,7 @@ was `REFUND_POLICY_OFFLINE` before 2026-12-12); `422 BOOKING_NOT_ACTIVE` (e.g. `
 ### 4.13 `GET /api/admin/groups`: ADMIN (`group:update`)
 
 Query `ListGroupsQuery`: `status?` (one of the seven statuses), `cursor?`, `limit` (1–100, default 20).
-**200** `AdminGroupsPage`: `{ groups: GroupDto[], nextCursor: string|null }` (no `myMembership`/`activeQuote`).
+**200** `AdminGroupsPage`: `{ groups: GroupDto[], nextCursor: string|null }` (with `activeQuote`, no `myMembership`).
 
 ### 4.14 `PATCH /api/admin/groups/{id}`: ADMIN (`group:update`)
 
