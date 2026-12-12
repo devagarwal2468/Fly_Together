@@ -37,6 +37,23 @@ export function annotation(title: string, error: ReportedError, root: string): s
   return `::error ${props.join(',')}::${escapeData(stack ? `${head}\n${stack}` : head)}`;
 }
 
+/** Counts per test state, plus which files had skipped tests (e.g. real-database-only suites). */
+export function summaryNotice(testModules: ReadonlyArray<TestModule>, root: string): string {
+  const counts = { passed: 0, failed: 0, skipped: 0 };
+  const skippedFiles = new Set<string>();
+  for (const mod of testModules) {
+    for (const test of mod.children.allTests()) {
+      const state = test.result().state;
+      if (state === 'passed' || state === 'failed' || state === 'skipped') counts[state] += 1;
+      if (state === 'skipped') skippedFiles.add(mod.moduleId.replace(`${root}/`, ''));
+    }
+  }
+  const head = `passed ${counts.passed}, failed ${counts.failed}, skipped ${counts.skipped}`;
+  const files = [...skippedFiles].sort();
+  const body = files.length ? `${head}\nskipped in: ${files.join(', ')}` : head;
+  return `::notice title=${escapeProperty('Vitest summary')}::${escapeData(body)}`;
+}
+
 /** Writes failed tests, failed files and unhandled errors as GitHub annotations. */
 export default class GithubAnnotationsReporter implements Reporter {
   private root = process.cwd();
@@ -63,6 +80,7 @@ export default class GithubAnnotationsReporter implements Reporter {
         }
       }
     }
-    if (lines.length) process.stdout.write(`\n${lines.join('\n')}\n`);
+    lines.push(summaryNotice(testModules, this.root));
+    process.stdout.write(`\n${lines.join('\n')}\n`);
   }
 }
