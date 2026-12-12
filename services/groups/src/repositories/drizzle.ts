@@ -1,0 +1,449 @@
+import { and, asc, desc, eq, gt, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { enqueueEvent, rowsOf, type Executor } from '@ft/platform';
+import { ALL_STATUSES, isOpenForJoining } from '@ft/domain';
+import {
+  airlineQuotes,
+  bookingRequests,
+  groupMembers,
+  groupStatusHistory,
+  travelGroups,
+  type BookingRow,
+} from '../db/schema';
+import type {
+  BookingRepository,
+  BookingWithGroup,
+  EventPublisher,
+  GroupRepository,
+  HistoryRepository,
+  MemberRepository,
+  QuoteRepository,
+  Repositories,
+  StatsRepository,
+} from './types';
+
+export const EVENT_SOURCE = 'groups';
+export const JOINABLE_STATUSES = ALL_STATUSES.filter(isOpenForJoining);
+
+const g = travelGroups;
+const m = groupMembers;
+const q = airlineQuotes;
+const b = bookingRequests;
+
+function first<T>(rows: T[], what: string): T {
+  const row = rows[0];
+  if (row === undefined) throw new Error(`${what}: no row returned`);
+  return row;
+}
+
+export function groupRepository(db: Executor): GroupRepository {
+  return {
+    async insert(values) {
+      return first(await db.insert(g).values(values).returning(), 'insert group');
+    },
+    async findById(id) {
+      return (await db.select().from(g).where(eq(g.id, id)).limit(1))[0];
+    },
+    async findByIdForUpdate(id) {
+      return (await db.select().from(g).where(eq(g.id, id)).limit(1).for('update'))[0];
+    },
+    async findByIds(ids) {
+      if (ids.length === 0) return [];
+      return db
+        .select()
+        .from(g)
+        .where(inArray(g.id, [...ids]));
+    },
+    async findOpenInWindow(w) {
+      return db
+        .select()
+        .from(g)
+        .where(
+          and(
+            eq(g.originCode, w.originCode),
+            eq(g.destinationCode, w.destinationCode),
+            gte(g.travelDate, w.fromDate),
+            lte(g.travelDate, w.toDate),
+            inArray(g.status, JOINABLE_STATUSES),
+            gt(g.bookingDeadline, w.now),
+          ),
+        )
+        .limit(200);
+    },
+    async featured(limit, now) {
+      return db
+        .select()
+        .from(g)
+        .where(
+          and(
+            inArray(g.status, JOINABLE_STATUSES),
+            gt(g.bookingDeadline, now),
+            sql`${g.seatsTaken} < ${g.targetSize}`,
+          ),
+        )
+        .orderBy(desc(g.seatsTaken), asc(g.travelDate), asc(g.createdAt))
+        .limit(limit);
+    },
+    async takeSeats(id, seats, now) {
+      const rows = await db
+        .update(g)
+        .set({
+          seatsTaken: sql`${g.seatsTaken} + ${seats}`,
+          memberCount: sql`${g.memberCount} + 1`,
+          version: sql`${g.version} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(g.id, id),
+            sql`${g.seatsTaken} + ${seats} <= ${g.targetSize}`,
+            inArray(g.status, JOINABLE_STATUSES),
+            gt(g.bookingDeadline, now),
+          ),
+        )
+        .returning();
+      return rows[0];
+    },
+    async releaseSeats(id, seats, members, now) {
+      return first(
+        await db
+          .update(g)
+          .set({
+            seatsTaken: sql`${g.seatsTaken} - ${seats}`,
+            memberCount: sql`${g.memberCount} - ${members}`,
+            version: sql`${g.version} + 1`,
+            updatedAt: now,
+          })
+          .where(eq(g.id, id))
+          .returning(),
+        'release seats',
+      );
+    },
+    async update(id, patch, now) {
+      return first(
+        await db
+          .update(g)
+          .set({ ...patch, version: sql`${g.version} + 1`, updatedAt: now })
+          .where(eq(g.id, id))
+          .returning(),
+        'update group',
+      );
+    },
+    async listPage({ status, after, limit }) {
+      // Millisecond precision so the cursor (a JS Date) round-trips exactly.
+      const createdMs = sql`date_trunc('milliseconds', ${g.createdAt})`;
+      const conds: SQL[] = [];
+      if (status) conds.push(eq(g.status, status));
+      if (after) {
+        conds.push(
+          sql`(${createdMs}, ${g.id}) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`,
+        );
+      }
+      return db
+        .select()
+        .from(g)
+        .where(conds.length ? and(...conds) : undefined)
+        .orderBy(desc(createdMs), desc(g.id))
+        .limit(limit);
+    },
+    async lockRouteForCreation(key) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+    },
+  };
+}
+
+export function memberRepository(db: Executor): MemberRepository {
+  const active = (groupId: string) => and(eq(m.groupId, groupId), eq(m.status, 'ACTIVE'));
+  return {
+    async insert(values) {
+      return first(await db.insert(m).values(values).returning(), 'insert member');
+    },
+    async findActive(groupId, userId) {
+      return (
+        await db
+          .select()
+          .from(m)
+          .where(and(active(groupId), eq(m.userId, userId)))
+          .limit(1)
+      )[0];
+    },
+    async findById(id) {
+      return (await db.select().from(m).where(eq(m.id, id)).limit(1))[0];
+    },
+    async listActive(groupId) {
+      return db.select().from(m).where(active(groupId)).orderBy(asc(m.joinedAt), asc(m.id));
+    },
+    async listAll(groupId) {
+      return db.select().from(m).where(eq(m.groupId, groupId)).orderBy(asc(m.joinedAt), asc(m.id));
+    },
+    async listActiveForUser(userId) {
+      return db
+        .select()
+        .from(m)
+        .where(and(eq(m.userId, userId), eq(m.status, 'ACTIVE')))
+        .orderBy(desc(m.joinedAt));
+    },
+    async activeUserIds(groupId) {
+      const rows = await db
+        .select({ userId: m.userId })
+        .from(m)
+        .where(active(groupId))
+        .orderBy(asc(m.joinedAt), asc(m.id));
+      return rows.map((r) => r.userId);
+    },
+    async markLeft(id, now) {
+      const rows = await db
+        .update(m)
+        .set({ status: 'LEFT', leftAt: now })
+        .where(and(eq(m.id, id), eq(m.status, 'ACTIVE')))
+        .returning();
+      return rows[0];
+    },
+    async markDropped(ids, now) {
+      if (ids.length === 0) return [];
+      return db
+        .update(m)
+        .set({ status: 'DROPPED', leftAt: now })
+        .where(and(inArray(m.id, [...ids]), eq(m.status, 'ACTIVE')))
+        .returning();
+    },
+    async setDecision(id, decision, now) {
+      await db.update(m).set({ quoteDecision: decision, decidedAt: now }).where(eq(m.id, id));
+    },
+    async resetDecisions(groupId) {
+      await db
+        .update(m)
+        .set({ quoteDecision: null, decidedAt: null })
+        .where(and(eq(m.groupId, groupId), eq(m.status, 'ACTIVE')));
+    },
+  };
+}
+
+export function quoteRepository(db: Executor): QuoteRepository {
+  return {
+    async insert(values) {
+      return first(await db.insert(q).values(values).returning(), 'insert quote');
+    },
+    async findActive(groupId) {
+      return (
+        await db
+          .select()
+          .from(q)
+          .where(and(eq(q.groupId, groupId), eq(q.status, 'ACTIVE')))
+          .limit(1)
+      )[0];
+    },
+    async findActiveForGroups(groupIds) {
+      if (groupIds.length === 0) return [];
+      return db
+        .select()
+        .from(q)
+        .where(and(inArray(q.groupId, [...groupIds]), eq(q.status, 'ACTIVE')));
+    },
+    async supersedeActive(groupId) {
+      const rows = await db
+        .update(q)
+        .set({ status: 'SUPERSEDED' })
+        .where(and(eq(q.groupId, groupId), eq(q.status, 'ACTIVE')))
+        .returning();
+      return rows[0];
+    },
+  };
+}
+
+const groupSummary = {
+  title: g.title,
+  originCode: g.originCode,
+  destinationCode: g.destinationCode,
+  travelDate: g.travelDate,
+  status: g.status,
+};
+
+export function bookingRepository(db: Executor): BookingRepository {
+  const cancelWhere = async (where: SQL | undefined, now: Date) =>
+    db
+      .update(b)
+      .set({ status: 'CANCELLED', updatedAt: now })
+      .where(and(where, eq(b.status, 'CONFIRMED')))
+      .returning();
+  const withGroups = async (where: SQL | undefined, limit: number): Promise<BookingWithGroup[]> => {
+    const rows = await db
+      .select({ booking: b, group: groupSummary })
+      .from(b)
+      .innerJoin(g, eq(g.id, b.groupId))
+      .where(where)
+      .orderBy(desc(b.createdAt), desc(b.id))
+      .limit(limit);
+    return rows.map((r) => ({ ...r.booking, group: r.group }));
+  };
+  return {
+    async findById(id) {
+      return (await db.select().from(b).where(eq(b.id, id)).limit(1))[0];
+    },
+    async findForMemberAndQuote(memberId, quoteId) {
+      return (
+        await db
+          .select()
+          .from(b)
+          .where(and(eq(b.memberId, memberId), eq(b.quoteId, quoteId)))
+          .limit(1)
+      )[0];
+    },
+    async insert({ now, ...values }) {
+      return first(
+        await db
+          .insert(b)
+          .values({ ...values, createdAt: now, updatedAt: now })
+          .returning(),
+        'insert booking',
+      );
+    },
+    async replace({ now, id, ...values }) {
+      return first(
+        await db
+          .update(b)
+          .set({ ...values, updatedAt: now })
+          .where(eq(b.id, id))
+          .returning(),
+        'replace booking',
+      );
+    },
+    async setStatus(id, status, now) {
+      return first(
+        await db.update(b).set({ status, updatedAt: now }).where(eq(b.id, id)).returning(),
+        'booking status',
+      );
+    },
+    cancelConfirmedForMember: (memberId, now) => cancelWhere(eq(b.memberId, memberId), now),
+    cancelConfirmedForQuote: (quoteId, now) => cancelWhere(eq(b.quoteId, quoteId), now),
+    cancelConfirmedForGroup: (groupId, now) => cancelWhere(eq(b.groupId, groupId), now),
+    async listConfirmedForQuote(quoteId) {
+      return db
+        .select()
+        .from(b)
+        .where(and(eq(b.quoteId, quoteId), eq(b.status, 'CONFIRMED')));
+    },
+    async markBooked(ids, now) {
+      if (ids.length === 0) return;
+      await db
+        .update(b)
+        .set({ status: 'BOOKED', updatedAt: now })
+        .where(inArray(b.id, [...ids]));
+    },
+    async listForQuote(quoteId) {
+      return db.select().from(b).where(eq(b.quoteId, quoteId));
+    },
+    listForUser: (userId) => withGroups(eq(b.userId, userId), 200),
+    listAdmin: ({ status, groupId, limit }) =>
+      withGroups(
+        and(
+          status ? eq(b.status, status) : undefined,
+          groupId ? eq(b.groupId, groupId) : undefined,
+        ),
+        limit,
+      ),
+    async withGroup(row: BookingRow) {
+      const [grp] = await db.select(groupSummary).from(g).where(eq(g.id, row.groupId)).limit(1);
+      if (!grp) throw new Error('booking without group');
+      return { ...row, group: grp };
+    },
+  };
+}
+
+export function historyRepository(db: Executor): HistoryRepository {
+  return {
+    async insert(v) {
+      return first(await db.insert(groupStatusHistory).values(v).returning(), 'insert history');
+    },
+    async listForGroup(groupId) {
+      return db
+        .select()
+        .from(groupStatusHistory)
+        .where(eq(groupStatusHistory.groupId, groupId))
+        .orderBy(asc(groupStatusHistory.changedAt));
+    },
+  };
+}
+
+export function eventPublisher(db: Executor, clock: () => Date): EventPublisher {
+  return {
+    async publish(type, payload) {
+      await enqueueEvent(db, EVENT_SOURCE, type, payload, clock());
+    },
+  };
+}
+
+export function repositories(db: Executor, clock: () => Date): Repositories {
+  return {
+    groups: groupRepository(db),
+    members: memberRepository(db),
+    quotes: quoteRepository(db),
+    bookings: bookingRepository(db),
+    history: historyRepository(db),
+    events: eventPublisher(db, clock),
+  };
+}
+
+export function statsRepository(db: Executor): StatsRepository {
+  const demoFilter = (includeDemo: boolean) => (includeDemo ? sql`true` : sql`g.is_demo = false`);
+  return {
+    async countsByStatus(includeDemo) {
+      const rows = rowsOf<{ status: string; n: number }>(
+        await db.execute(
+          sql`select g.status, count(*)::int as n from travel_groups g where ${demoFilter(includeDemo)} group by g.status`,
+        ),
+      );
+      return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
+    },
+    async passengersGrouped(includeDemo) {
+      const rows = rowsOf<{ n: number }>(
+        await db.execute(sql`select coalesce(sum(m.seats), 0)::int as n
+          from group_members m join travel_groups g on g.id = m.group_id
+          where m.status = 'ACTIVE' and ${demoFilter(includeDemo)}`),
+      );
+      return Number(rows[0]?.n ?? 0);
+    },
+    async popularRoutes(includeDemo, limit) {
+      const rows = rowsOf<{
+        origin_code: string;
+        destination_code: string;
+        groups: number;
+        seats: number;
+      }>(
+        await db.execute(sql`select g.origin_code, g.destination_code, count(*)::int as groups,
+            coalesce(sum(g.seats_taken), 0)::int as seats
+          from travel_groups g
+          where g.status <> 'CANCELLED' and ${demoFilter(includeDemo)}
+          group by g.origin_code, g.destination_code
+          order by seats desc, groups desc, g.origin_code, g.destination_code
+          limit ${limit}`),
+      );
+      return rows.map((r) => ({
+        originCode: r.origin_code,
+        destinationCode: r.destination_code,
+        groups: Number(r.groups),
+        seats: Number(r.seats),
+      }));
+    },
+    async countEverReached(statuses, includeDemo) {
+      const list = sql.join(
+        statuses.map((s) => sql`${s}`),
+        sql`, `,
+      );
+      const rows = rowsOf<{ n: number }>(
+        await db.execute(sql`select count(*)::int as n from travel_groups g
+          where ${demoFilter(includeDemo)} and (
+            g.status in (${list})
+            or exists (select 1 from group_status_history h where h.group_id = g.id and h.to_status in (${list}))
+          )`),
+      );
+      return Number(rows[0]?.n ?? 0);
+    },
+    async createdSince(since, includeDemo) {
+      const rows = await db
+        .select({ createdAt: g.createdAt })
+        .from(g)
+        .where(and(gte(g.createdAt, since), includeDemo ? undefined : eq(g.isDemo, false)));
+      return rows.map((r) => r.createdAt);
+    },
+  };
+}

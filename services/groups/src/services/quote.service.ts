@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto';
+import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '@ft/platform';
+import type {
+  BookingRequestDto,
+  CreateQuoteInput,
+  QuoteDto,
+  RespondToQuoteInput,
+} from '@ft/contracts';
+import type { GroupStatus } from '@ft/domain';
+import type { BookingRow } from '../db/schema';
+import type { Repositories } from '../repositories/types';
+import type { Actor, ServiceContext } from './context';
+import { fareSnapshot } from './fares';
+import { routeCode, toBookingDto, toQuoteDto } from './mappers';
+import { changeStatus, recipients } from './workflow';
+
+const QUOTABLE: readonly GroupStatus[] = [
+  'REQUESTING_QUOTES',
+  'QUOTE_RECEIVED',
+  'PASSENGER_CONFIRMATION',
+];
+const RESPONDABLE: readonly GroupStatus[] = ['QUOTE_RECEIVED', 'PASSENGER_CONFIRMATION'];
+
+const date = (s: string | undefined) => (s === undefined ? null : new Date(s));
+
+/**
+ * Retires the group's active quote (SUPERSEDED): members must decide again and open
+ * confirmations for it are cancelled (their simulated commitments released).
+ */
+export async function retireActiveQuote(
+  r: Repositories,
+  ctx: ServiceContext,
+  groupId: string,
+  now: Date,
+): Promise<void> {
+  const old = await r.quotes.supersedeActive(groupId);
+  if (!old) return;
+  await r.members.resetDecisions(groupId);
+  await releaseAll(ctx, await r.bookings.cancelConfirmedForQuote(old.id, now));
+}
+
+export async function releaseAll(ctx: ServiceContext, rows: BookingRow[]): Promise<void> {
+  for (const row of rows) {
+    if (row.paymentReference) await ctx.payments.releaseCommitment(row.paymentReference);
+  }
+}
+
+export class QuoteService {
+  constructor(private readonly ctx: ServiceContext) {}
+
+  /** Admin enters an airline quote. Replaces any active quote. */
+  async addQuote(groupId: string, input: CreateQuoteInput, actor: Actor): Promise<QuoteDto> {
+    const now = this.ctx.clock();
+    return this.ctx.uow.transaction(async (r) => {
+      let grp = await r.groups.findByIdForUpdate(groupId);
+      if (!grp) throw new NotFoundError('Group not found');
+      if (!QUOTABLE.includes(grp.status as GroupStatus)) {
+        throw new BusinessRuleError(
+          'QUOTE_NOT_ALLOWED',
+          'Quotes can be added once the group is requesting quotes, and before booking',
+        );
+      }
+      const validUntil = new Date(input.validUntil);
+      if (validUntil.getTime() <= now.getTime()) {
+        throw new BusinessRuleError(
+          'QUOTE_ALREADY_EXPIRED',
+          'This quote is already past its validity',
+        );
+      }
+      await retireActiveQuote(r, this.ctx, groupId, now);
+      const quote = await r.quotes.insert({
+        groupId,
+        airline: input.airline,
+        flightDetails: input.flightDetails ?? null,
+        farePerSeat: input.farePerSeat,
+        seatsOffered: input.seatsOffered ?? null,
+        validUntil,
+        conditions: input.conditions ?? null,
+        baseFarePerSeat: input.baseFarePerSeat ?? null,
+        taxesAndFeesPerSeat: input.taxesAndFeesPerSeat ?? null,
+        depositPercentBps: input.depositPercentBps ?? null,
+        balanceDueAt: date(input.balanceDueAt),
+        nameSubmissionDeadline: date(input.nameSubmissionDeadline),
+        cancellationTerms: input.cancellationTerms ?? null,
+        flightNumber: input.flightNumber ?? null,
+        bestIndividualFareAtQuote: input.bestIndividualFareAtQuote ?? null,
+        bestIndividualFareObservedAt: date(input.bestIndividualFareObservedAt),
+        createdBy: actor.userId,
+        createdAt: now,
+      });
+      const to = await recipients(r, groupId);
+      if (grp.status === 'REQUESTING_QUOTES') {
+        grp = await changeStatus(r, grp, 'QUOTE_RECEIVED', {
+          note: `Quote received from ${input.airline}`,
+          changedBy: actor.userId,
+          now,
+          recipientUserIds: to,
+        });
+      }
+      await r.events.publish('group.quote_added', {
+        groupId,
+        route: routeCode(grp),
+        recipientUserIds: to,
+        quoteId: quote.id,
+        airline: quote.airline,
+        farePerSeat: quote.farePerSeat,
+        validUntil: quote.validUntil.toISOString(),
+      });
+      return toQuoteDto(quote);
+    });
+  }
+
+  /** A member confirms (with names as on government ID) or rejects the active quote. */
+  async respond(
+    groupId: string,
+    input: RespondToQuoteInput,
+    actor: Actor,
+  ): Promise<BookingRequestDto> {
+    const now = this.ctx.clock();
+    return this.ctx.uow.transaction(async (r) => {
+      const grp = await r.groups.findByIdForUpdate(groupId);
+      if (!grp) throw new NotFoundError('Group not found');
+      if (grp.status === 'BOOKING_CONFIRMED') {
+        throw new BusinessRuleError(
+          'NAMES_LOCKED',
+          'The booking is confirmed; decisions and passenger names are locked',
+        );
+      }
+      if (!RESPONDABLE.includes(grp.status as GroupStatus)) {
+        throw new BusinessRuleError(
+          'QUOTE_RESPONSE_CLOSED',
+          'This group is not collecting responses to a quote right now',
+        );
+      }
+      const member = await r.members.findActive(groupId, actor.userId);
+      if (!member) throw new ForbiddenError('Only members of this group can respond to its quote');
+      const quote = await r.quotes.findActive(groupId);
+      if (!quote) throw new BusinessRuleError('NO_ACTIVE_QUOTE', 'There is no open quote');
+      if (quote.validUntil.getTime() <= now.getTime()) {
+        throw new BusinessRuleError('QUOTE_EXPIRED', 'This quote has expired');
+      }
+      if (input.decision === 'CONFIRM' && input.passengers.length !== member.seats) {
+        throw new ValidationError('Some fields are invalid', [
+          {
+            path: 'passengers',
+            message: `Enter exactly ${member.seats} passenger name(s), one per seat`,
+          },
+        ]);
+      }
+
+      const snapshot = fareSnapshot(
+        quote.farePerSeat,
+        grp.estimatedIndividualFare,
+        member.seats,
+        this.ctx.rules,
+      );
+      const existing = await r.bookings.findForMemberAndQuote(member.id, quote.id);
+      if (existing?.paymentReference && existing.status === 'CONFIRMED') {
+        await this.ctx.payments.releaseCommitment(existing.paymentReference);
+      }
+      const id = existing?.id ?? randomUUID();
+      let payment: { paymentStatus: 'NONE' | 'SIMULATED'; paymentReference: string | null } = {
+        paymentStatus: 'NONE',
+        paymentReference: null,
+      };
+      if (input.decision === 'CONFIRM') {
+        const c = await this.ctx.payments.recordCommitment({
+          bookingRequestId: id,
+          userId: actor.userId,
+          amountPaise: snapshot.totalPayable,
+        });
+        payment = { paymentStatus: c.paymentStatus, paymentReference: c.reference };
+      }
+      const write = {
+        id,
+        groupId,
+        memberId: member.id,
+        userId: actor.userId,
+        quoteId: quote.id,
+        ...snapshot,
+        status: input.decision === 'CONFIRM' ? 'CONFIRMED' : 'DECLINED',
+        ...payment,
+        passengerNames:
+          input.decision === 'CONFIRM' ? input.passengers.map((p) => p.fullName) : null,
+        now,
+      };
+      const row = existing ? await r.bookings.replace(write) : await r.bookings.insert(write);
+      await r.members.setDecision(member.id, input.decision, now);
+      await r.events.publish('group.quote_responded', {
+        groupId,
+        route: routeCode(grp),
+        recipientUserIds: await recipients(r, groupId),
+        quoteId: quote.id,
+        userId: actor.userId,
+        decision: input.decision,
+      });
+      return toBookingDto(await r.bookings.withGroup(row));
+    });
+  }
+}
