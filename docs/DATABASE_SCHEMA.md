@@ -114,8 +114,9 @@ changes an already-set `withdrawn_at`, or sets it back to `NULL`. So the only pe
 > event key, which consumers also held). Rotating it changes the hash of the same IP, so old and new consent records
 > can no longer be correlated by IP. Hashes written before the switch do not match new ones (nothing was deployed).
 
-> **Note:** in `docker-compose.yml` identity runs with the default `TRUST_PROXY=false` behind the gateway, so `req.ip` (and
-> therefore `ip_hash`) is the gateway container's address, not the client's.
+> **Note:** in `docker-compose.yml` identity runs with `TRUST_PROXY: 'true'` (it is reachable only from the gateway on the
+> internal network), and the gateway trusts only the web container (`172.28.0.10`), so `req.ip` and therefore
+> `ip_hash` are the visitor's address forwarded by the web BFF, not a container address.
 
 ### 2.3a `login_throttle`
 

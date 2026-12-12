@@ -2,12 +2,15 @@
 // Verifies the platform never oversells seats under real concurrency.
 // Setup creates N users and one group; each VU joins once. Afterwards the group must
 // show seatsTaken <= targetSize and every non-201 response must be a clean 409/422.
+// Creating or joining needs a verified mobile number (F6), so setup verifies every user through
+// identity's development-only SMS outbox (loopback only; run the stack with npm run dev).
 // Run: k6 run -e BASE_URL=http://localhost:4000 -e USERS=60 tests/performance/join-race.js
 import http from 'k6/http';
 import { check } from 'k6';
 import exec from 'k6/execution';
 
 const BASE = __ENV.BASE_URL || 'http://localhost:4000';
+const IDENTITY = __ENV.IDENTITY_URL || 'http://localhost:4001';
 const USERS = Number(__ENV.USERS || 60);
 const json = { headers: { 'content-type': 'application/json' } };
 const auth = (t) => ({
@@ -36,7 +39,31 @@ function register(i, run) {
     json,
   );
   if (res.status !== 201) throw new Error(`register failed ${res.status} ${res.body}`);
-  return res.json('accessToken');
+  return verifyPhone(res.json('accessToken'), res.json('refreshToken'), mobileFor(i, run));
+}
+
+/** A distinct Indian mobile per user and run (verified numbers are unique across accounts). */
+const mobileFor = (i, run) => `9${String(run % 1e6).padStart(6, '0')}${String(i).padStart(3, '0')}`;
+
+/** Sends a code, reads it from the dev outbox, confirms, and returns a token with pv: true. */
+function verifyPhone(accessToken, refreshToken, phone) {
+  const sent = http.post(
+    `${BASE}/api/me/phone/verification`,
+    JSON.stringify({ phone }),
+    auth(accessToken),
+  );
+  if (sent.status !== 202) throw new Error(`phone code failed ${sent.status} ${sent.body}`);
+  const dev = http.get(`${IDENTITY}/dev/sms-outbox/latest?phone=${encodeURIComponent(phone)}`);
+  if (dev.status !== 200) throw new Error(`dev SMS outbox unavailable (${dev.status})`);
+  const ok = http.post(
+    `${BASE}/api/me/phone/verification/confirm`,
+    JSON.stringify({ code: dev.json('code') }),
+    auth(accessToken),
+  );
+  if (ok.status !== 200) throw new Error(`phone confirm failed ${ok.status} ${ok.body}`);
+  const refreshed = http.post(`${BASE}/api/auth/refresh`, JSON.stringify({ refreshToken }), json);
+  if (refreshed.status !== 200) throw new Error(`refresh failed ${refreshed.status}`);
+  return refreshed.json('accessToken');
 }
 
 export function setup() {

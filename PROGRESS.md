@@ -31,11 +31,11 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 | Level                                                        | Result                                                                                                                           |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Unit (Vitest)                                                | 72 files, 595 tests passed                                                                                                       |
-| Integration (Vitest + PGlite + 4-process system test)        | 32 files, 333 tests passed (system test 8/8)                                                                                     |
-| E2E (Playwright)                                             | 16/16: 4 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit                                                             |
-| Load (k6, dev machine under other load)                      | 916 req/s, p95 52 ms, 0 errors in 73,296 requests                                                                                |
-| Concurrency (k6)                                             | 60 users on a 40-seat group: 40/40 seats, never oversold                                                                         |
+| Unit + integration (Vitest, PGlite)                          | 109 files, 1,042 tests passed                                                                                                    |
+| Cross-service system test (4 real processes)                 | 10/10                                                                                                                            |
+| E2E (Playwright)                                             | 20/20: 5 journeys × Firefox, Chrome, mobile Chrome (Pixel 7), WebKit; 0 hydration errors                                         |
+| Load (k6, dev machine under heavy other load)                | 287 req/s, p95 217 ms, 0 errors in 23,014 requests (916 req/s, p95 52 ms earlier with less load; read path unchanged)            |
+| Concurrency (k6, phones verified via dev SMS outbox)         | 60 users on a 40-seat group: 40/40 seats, never oversold, 61/61 checks                                                           |
 | Old-browser simulation                                       | Popover API deleted in Firefox: polyfill loads, account menu opens/closes                                                        |
 | Static gates                                                 | `typecheck`, `lint`, `format:check` all exit 0                                                                                   |
 | Mobile audit vs MakeMyTrip, ixigo, Cleartrip, Google Flights | `docs/research/04-measured-benchmark.md`: our JS 172–184 KB vs 0.9–2.2 MB; CLS 0; axe WCAG A/AA 0 violations (theirs 2–11 rules) |

@@ -81,6 +81,20 @@ desktop programs using about 3 CPU cores at the same time, so not directly compa
 | 60 users join one 40-seat group                                  | 40/40 seats, never oversold, 61/61 checks         |
 | Web JS per public page (production build, gzip, HTML-referenced) | 185–197 KB (was 218–232 KB before removing Radix) |
 
+Final run on 2026-12-12 after phone verification (F6) and Ed25519 event signatures (F9) were merged. Another
+job was using about 14 of the 20 CPU cores (load average 16–25), so throughput is not comparable with the tables
+above; the search read path did not change between the runs (`git diff 1babf04` touches only create/join and the
+auth route list).
+
+| Scenario                                                   | Result                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| Search + featured, no think time                           | 287 req/s, 0 errors in 23,014 requests, p95 217 ms (< 300)   |
+| 60 users (phones verified in setup) join one 40-seat group | 40/40 seats, never oversold, 61/61 checks, 21 clean refusals |
+
+`join-race.js` verifies each user's phone in `setup()`: it requests a code through the gateway, reads it from
+identity's development-only SMS outbox (`IDENTITY_URL`, default `http://localhost:4001`, loopback only, absent in
+production) and refreshes the session to get a token with `pv: true`.
+
 These numbers describe one laptop-class machine, not production capacity.
 
 ## What the tests do **not** prove yet

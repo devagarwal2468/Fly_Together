@@ -27,6 +27,13 @@ versioning: [SemVer](https://semver.org/).
   SP 800-63B-4 length policy and blocklist), login lockout.
 - DPDP-minded consent records (append-only), account erasure propagated to groups and notifications.
 - Admin analytics: active groups, passengers grouped, popular routes, conversion funnel, weekly creations.
+- Phone verification by one-time SMS code before creating or joining a group (F6): `POST /api/me/phone/verification`
+  (`/resend`, `/confirm`), `pv` token claim, `403 PHONE_VERIFICATION_REQUIRED`; codes expire in 10 minutes, 5 tries,
+  60 s resend cooldown, daily caps per number, account and IP. The production SMS adapter is a placeholder that
+  answers `503 SMS_UNAVAILABLE` until a DLT-registered provider is configured.
+- Cross-browser E2E: Firefox, system Chrome, mobile Chrome (Pixel 7) and WebKit.
+- Measured mobile benchmark against MakeMyTrip, ixigo, Cleartrip and Google Flights
+  (`docs/research/04-measured-benchmark.md`, `scripts/audit-mobile.mjs`).
 - Demo seed script, k6 load and concurrency tests, cross-service system test, GitHub Actions CI/CD, Docker
   Compose stack, documentation set.
 
@@ -53,6 +60,10 @@ versioning: [SemVer](https://semver.org/).
   instead of shared by the whole site.
 - Account erasure keeps seats already ticketed with the airline and never makes an erased user an event recipient.
 - Members can no longer change or leave a BOOKED request (`BOOKING_LOCKED`).
+- Hydration error on the mobile bottom navigation after a fast client navigation (server snapshot of the path).
+- Layout shift on search (CLS 0.305 → 0) by loading Inter with `display: optional`; logo accessible name now
+  contains its visible text (axe `label-in-name`).
+- k6 join-race verifies phones in setup, so it still measures seat races after F6.
 
 ### Security
 
