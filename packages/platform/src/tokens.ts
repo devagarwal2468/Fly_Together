@@ -28,6 +28,8 @@ const ClaimsSchema = z.object({
   sub: z.string().min(1),
   role: z.enum(['USER', 'ADMIN']),
   name: z.string(),
+  /** Phone verified (F6); optional so tokens issued before it existed still verify (as false). */
+  pv: z.boolean().optional(),
 });
 
 export interface TokenIssuer {
@@ -45,7 +47,11 @@ export function createTokenIssuer(opts: {
       const now = opts.now?.() ?? new Date();
       const iat = Math.floor(now.getTime() / 1000);
       const exp = iat + opts.ttlSeconds;
-      const token = await new SignJWT({ role: claims.role, name: claims.name })
+      const token = await new SignJWT({
+        role: claims.role,
+        name: claims.name,
+        ...(claims.pv !== undefined ? { pv: claims.pv } : {}),
+      })
         .setProtectedHeader({ alg: 'EdDSA', kid: opts.kid, typ: ACCESS_TOKEN_TYP })
         .setSubject(claims.sub)
         .setIssuer(TOKEN_ISSUER)

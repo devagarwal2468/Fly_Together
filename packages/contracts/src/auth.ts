@@ -41,6 +41,8 @@ export const UserDto = z.object({
   homeCityCode: z.string().nullable(),
   role: Role,
   createdAt: z.string(),
+  /** When the current `phone` was verified by a one-time code; null when it is not verified. */
+  phoneVerifiedAt: z.string().nullable(),
 });
 export type UserDto = z.infer<typeof UserDto>;
 
@@ -75,6 +77,48 @@ export interface AccessClaims {
   sub: string;
   role: 'USER' | 'ADMIN';
   name: string;
+  /**
+   * Phone verified (F6). Identity always sets it; a token without it counts as not verified.
+   * Services that require a verified number check `pv === true`.
+   */
+  pv?: boolean;
+}
+
+/**
+ * POST /me/phone/verification: send a one-time code to an Indian mobile number (+91 only, so
+ * no international SMS can be triggered: toll-fraud / SMS-pumping guard).
+ */
+export const PhoneVerificationRequest = z.object({ phone: IndianMobile });
+export type PhoneVerificationRequest = z.infer<typeof PhoneVerificationRequest>;
+
+/** POST /me/phone/verification/confirm: the 6-digit code from the SMS. */
+export const PhoneVerificationConfirm = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6}$/, 'Enter the 6-digit code'),
+});
+export type PhoneVerificationConfirm = z.infer<typeof PhoneVerificationConfirm>;
+
+/** A pending code: where it was sent (masked) and when it expires / may be resent. */
+export const PhoneVerificationChallengeDto = z.object({
+  maskedPhone: z.string(),
+  expiresAt: z.string(),
+  resendAvailableAt: z.string(),
+});
+export type PhoneVerificationChallengeDto = z.infer<typeof PhoneVerificationChallengeDto>;
+
+/** Error reasons of the phone verification endpoints and of the groups gate. */
+export const PHONE_VERIFICATION_REQUIRED = 'PHONE_VERIFICATION_REQUIRED';
+
+/**
+ * +919876543210 → "+91 98xxxxxx10": the first two and last two digits, so a person can recognise
+ * their own number without it being readable over a shoulder or in a screenshot.
+ */
+export function maskIndianMobile(phone: string): string {
+  const digits = phone.replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return '+91 xxxxxxxxxx';
+  return `+91 ${digits.slice(0, 2)}xxxxxx${digits.slice(-2)}`;
 }
 
 /** GET /admin/users: keyset pagination (newest first); cursor is opaque. */

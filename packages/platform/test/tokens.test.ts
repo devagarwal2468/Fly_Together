@@ -26,6 +26,29 @@ describe('access tokens', () => {
     expect(await verify(token)).toEqual({ sub: 'u1', role: 'ADMIN', name: 'Asha' });
   });
 
+  it('carries the phone-verified claim `pv` when the issuer sets it (F6)', async () => {
+    const k = await keys();
+    const issuer = createTokenIssuer({ privateKey: k.privateKey, kid: 'k1', ttlSeconds: 900 });
+    const verify = createLocalVerifier(k.publicKey);
+    const yes = await issuer.issue({ sub: 'u1', role: 'USER', name: 'Asha', pv: true });
+    const no = await issuer.issue({ sub: 'u2', role: 'USER', name: 'Ravi', pv: false });
+    expect(await verify(yes.token)).toEqual({ sub: 'u1', role: 'USER', name: 'Asha', pv: true });
+    expect(await verify(no.token)).toEqual({ sub: 'u2', role: 'USER', name: 'Ravi', pv: false });
+  });
+
+  it('rejects a token whose pv claim is not a boolean', async () => {
+    const k = await keys();
+    const token = await new SignJWT({ role: 'USER', name: 'x', pv: 'yes' })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt' })
+      .setSubject('u')
+      .setIssuer(TOKEN_ISSUER)
+      .setAudience(TOKEN_AUDIENCE)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(k.privateKey);
+    await expect(createLocalVerifier(k.publicKey)(token)).rejects.toThrow();
+  });
+
   it('rejects tokens signed by another key', async () => {
     const a = await keys();
     const b = await keys();
