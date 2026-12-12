@@ -46,5 +46,8 @@ export default defineConfig({
     stdout: 'ignore',
     stderr: 'pipe',
     env: { PGLITE_DIR: process.env.PGLITE_DIR },
+    // dev.mjs puts each service in its own process group and stops them on SIGTERM;
+    // Playwright's default SIGKILL would leave them running.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
   },
 });

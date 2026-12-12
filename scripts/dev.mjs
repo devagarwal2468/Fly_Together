@@ -77,4 +77,5 @@ const stop = () => {
   setTimeout(() => process.exit(0), 3000).unref();
 };
 process.on('SIGINT', stop);
+process.on('SIGHUP', stop);
 process.on('SIGTERM', stop);
