@@ -22,6 +22,13 @@ describe('<Countdown>', () => {
     expect(text).toContain('23:59 IST');
   });
 
+  it('shows only the date when the deadline is more than a week away', () => {
+    vi.setSystemTime(new Date('2026-12-10T06:30:00.000Z'));
+    render(<Countdown deadline="2027-10-05T18:29:00.000Z" />);
+    const text = screen.getByText(/Pool closes/).textContent ?? '';
+    expect(text).toBe('Pool closes Tue, 5 Oct 2027, 23:59 IST');
+  });
+
   it('says "today" when the real deadline is within the day', () => {
     vi.setSystemTime(new Date('2026-12-16T10:00:00.000Z'));
     render(<Countdown deadline="2026-12-16T18:29:00.000Z" />);

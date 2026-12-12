@@ -115,7 +115,7 @@ export default function AdminOverviewPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Overview"
-        description="Counts as reported by the identity and groups services. They can include groups marked as demo data."
+        description="Counts as reported by the identity and groups services. Group figures leave out groups marked as demo data; user counts include seeded demo accounts."
       />
       <Suspense fallback={<AdminSkeleton />}>
         <Overview />

@@ -58,7 +58,7 @@ export function QuoteForm({ groupId }: { groupId: string }) {
           {text('q-flightno', 'flightNumber', 'Flight number', { optional: true, hint: 'e.g. 6E 2134' })}
         </div>
         {text('q-details', 'flightDetails', 'Flight details', { optional: true, hint: 'Departure and arrival times, as quoted.' })}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-2">
           {text('q-fare', 'farePerSeat', 'Fare per seat (₹)', { inputMode: 'decimal', hint: 'All-inclusive airline fare.' })}
           {text('q-base', 'baseFarePerSeat', 'Base fare per seat (₹)', { optional: true, inputMode: 'decimal' })}
           {text('q-taxes', 'taxesAndFeesPerSeat', 'Taxes and fees per seat (₹)', { optional: true, inputMode: 'decimal' })}
@@ -67,7 +67,7 @@ export function QuoteForm({ groupId }: { groupId: string }) {
           {text('q-deposit', 'depositPercent', 'Deposit (% of fare)', { optional: true, inputMode: 'decimal' })}
           {text('q-seats', 'seatsOffered', 'Seats offered', { optional: true, inputMode: 'numeric' })}
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           {text('q-valid', 'validUntil', 'Valid until', { type: 'datetime-local', hint: 'IST' })}
           {text('q-balance', 'balanceDueAt', 'Balance due', { type: 'datetime-local', optional: true, hint: 'IST' })}
           {text('q-names', 'nameSubmissionDeadline', 'Names needed by', { type: 'datetime-local', optional: true, hint: 'IST' })}

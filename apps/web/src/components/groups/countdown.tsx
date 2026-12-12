@@ -11,6 +11,9 @@ import { useNow } from '@/lib/hooks/use-now';
  * IST time, ticks once a minute (never seconds), and switches to `closedText` after expiry.
  * The first render shows only the absolute time so server and client markup agree.
  */
+/** Beyond a week a day/hour countdown is noise; show the date alone. */
+const FAR_MS = 7 * 86_400_000;
+
 export function Countdown({
   deadline,
   label = 'Pool closes',
@@ -47,7 +50,7 @@ export function Countdown({
           <>
             {label} today {info.timeOfDay} IST
           </>
-        ) : info ? (
+        ) : info && info.msLeft <= FAR_MS ? (
           <>
             {label} in <span className="font-semibold tabular-nums">{info.relative}</span>
             <span className="text-gray-600"> · {absolute}</span>
