@@ -10,10 +10,15 @@ import {
   uniquePhone,
 } from './helpers';
 
-/** Set E2E_SCREENSHOT_DIR to keep screenshots of each step (not stored in the repository). */
+/**
+ * Set E2E_SCREENSHOT_DIR to keep screenshots of each step, one folder per browser project (not
+ * stored in the repository).
+ */
 const SHOTS = process.env.E2E_SCREENSHOT_DIR;
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  if (!SHOTS) return;
+  const dir = `${SHOTS}/${test.info().project.name}`;
+  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
 test('F6: a new traveller must verify a mobile number to join, then returns to the group', async ({
