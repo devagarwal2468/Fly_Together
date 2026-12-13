@@ -86,6 +86,14 @@ export const identityConfigSchema = baseConfigSchema
     OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
     /** Dead-lettered outbox events are kept this long as evidence, then deleted (logged first). */
     DEAD_LETTER_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    /**
+     * A public demo site with no SMS provider: verification codes are shown to the signed-in
+     * person instead of sent. Must never be set on a deployment real customers use.
+     */
+    PUBLIC_DEMO: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     /** Trust X-Forwarded-For (only when behind the gateway/load balancer). */
     TRUST_PROXY: z
       .enum(['true', 'false'])

@@ -38,8 +38,8 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    // Operator CLI scripts print to the terminal by design.
-    files: ['scripts/**/*.mjs'],
+    // Operator CLI scripts and the container launcher print to the terminal by design.
+    files: ['scripts/**/*.mjs', 'deploy/**/*.mjs'],
     rules: { 'no-console': 'off' },
   },
 );

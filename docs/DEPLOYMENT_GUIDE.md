@@ -171,3 +171,56 @@ The MVP simulates bookings and payments. Before taking real travellers or money:
 escrow, airline group-desk or accredited-agent arrangement, legal review of terms/refund/privacy copy, a named
 grievance officer, DPDP consent and breach runbooks, Redis-backed gateway rate limiting for multiple replicas,
 centralised logs/metrics/alerts, and a penetration test. See `docs/research/01-market-and-competitors.md` §6.
+
+## 9. Free public demo: Vercel + Render + Neon
+
+For showing the MVP (TBI demo, friends), not for customers. Everything below runs on free plans.
+
+| Part          | Where                   | What runs                                                                       |
+| ------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| Web app (BFF) | Vercel, root `apps/web` | Next.js; functions in `sin1` (Singapore, `apps/web/vercel.json`)                |
+| API           | Render free web service | `deploy/render/Dockerfile`: all four services in one container                  |
+| Database      | Neon free Postgres      | one server; the launcher creates `ft_identity`, `ft_groups`, `ft_notifications` |
+
+**Why one container on Render.** Render's free web services cannot receive private-network traffic
+(render.com/docs/free), so four separate services would all be public, and identity must be reachable only
+through the gateway (§1). `deploy/render/launch.mjs` starts identity, groups and notifications on `127.0.0.1`
+and only the gateway on `$PORT`. Each child gets only its own settings (no master secret, no other service's
+keys). If one exits, the launcher stops the rest and Render restarts the container.
+
+**Secrets.** Render generates `FT_MASTER_SECRET`, `EDGE_PROXY_SECRET` and `ADMIN_PASSWORD` (`render.yaml`).
+Every key the services need (JWT key, both event key pairs, identity hash and OTP secrets) is derived from
+`FT_MASTER_SECRET` with HKDF-SHA256, one label each: stable across restarts, never typed or committed.
+`tests/deploy/launch.test.ts` checks the derived settings pass each service's own production config.
+
+**Visitor addresses.** Vercel calls the gateway from changing public addresses, so `TRUST_PROXY` has nothing to
+list. With `EDGE_PROXY_SECRET` set to the same value on both sides, the web app sends the visitor's address in
+`x-ft-client-ip` together with the secret, and the gateway uses it (constant-time check) for rate limits and for
+identity's login throttle. Without the secret those headers are ignored and never forwarded.
+
+**Public demo mode.** `PUBLIC_DEMO=true` (identity) shows phone verification codes on screen because no SMS
+provider is integrated, and the launcher seeds the labelled demo groups and 50 demo travellers once. The site
+banner already says it is a demo. Remove `PUBLIC_DEMO` before any real use (§8).
+
+### Steps
+
+1. **Neon**: create a project (region: AWS Asia Pacific, Singapore), then copy the connection string from
+   _Connect_. Keep it to paste in step 2; do not commit it or send it in chat.
+2. **Render**: _New → Blueprint_, pick this repository; Render reads `render.yaml`. Paste the Neon string as
+   `DATABASE_URL` when asked. The first build takes several minutes. Check `https://<service>.onrender.com/health/ready`.
+3. **Vercel**: _Add New → Project_, import this repository, set **Root Directory** to `apps/web` (framework:
+   Next.js). Environment variables (Production):
+   - `GATEWAY_URL` = `https://<service>.onrender.com`
+   - `EDGE_PROXY_SECRET` = the value Render generated (Render → Environment)
+   - `WEB_TRUSTED_PROXY_HOPS` = `1` (Vercel sets `X-Forwarded-For` to the visitor)
+4. Open the Vercel URL. Sign in as a demo traveller (README) or register; the verification code appears on screen.
+   The ops console uses `admin@flytogether.local` and the `ADMIN_PASSWORD` shown in the Render dashboard.
+
+### Limits of the free demo (measured or from the providers' docs)
+
+- Render free spins the service down after 15 minutes without traffic; the next request waits about a minute.
+  750 free instance hours a month are enough for one service running all month.
+- Render free has 512 MB of memory for all four processes. Each service has a heap cap (`SERVICE_HEAP_MB`,
+  default 96). CI boots the image with `--memory 512m` and reports its memory use (job "All-in-one image").
+- One instance: no horizontal scaling, in-process rate-limit counters (no Redis needed).
+- Neon free scales an idle database to zero; the first query after that is slower.

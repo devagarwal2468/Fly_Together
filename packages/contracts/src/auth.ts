@@ -105,6 +105,14 @@ export const PhoneVerificationChallengeDto = z.object({
   maskedPhone: z.string(),
   expiresAt: z.string(),
   resendAvailableAt: z.string(),
+  /**
+   * PUBLIC DEMO deployments only (identity PUBLIC_DEMO=true): the code itself, shown on screen
+   * because no SMS is sent. Never present on a real deployment.
+   */
+  demoCode: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
 });
 export type PhoneVerificationChallengeDto = z.infer<typeof PhoneVerificationChallengeDto>;
 

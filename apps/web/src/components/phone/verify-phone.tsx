@@ -59,11 +59,14 @@ export function PhoneCodeForm({
   maskedPhone,
   expiresAt,
   resendAvailableAt,
+  demoCode,
 }: {
   next: string;
   maskedPhone: string;
   expiresAt: string;
   resendAvailableAt: string;
+  /** Public demo deployments only: no SMS is sent, so identity returns the code to show. */
+  demoCode?: string | undefined;
 }) {
   const [state, action, pending] = useActionState(confirmPhoneCodeAction, idle);
   const [resent, resendAction, resending] = useActionState(resendPhoneCodeAction, idle);
@@ -76,6 +79,12 @@ export function PhoneCodeForm({
 
   return (
     <div className="space-y-5">
+      {demoCode ? (
+        <Alert tone="info" title="Demo site: no text message is sent">
+          Your code is <strong className="font-mono tracking-widest">{demoCode}</strong>. On the
+          real service it arrives by SMS.
+        </Alert>
+      ) : null}
       <p className="text-sm text-gray-700">
         We sent a 6-digit code to <strong className="text-navy-950">{maskedPhone}</strong>. It works
         until {formatTimeOfDay(expiresAt)} IST.

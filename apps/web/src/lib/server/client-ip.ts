@@ -57,10 +57,29 @@ export function clientIpFrom(
 }
 
 /** Headers to add to a gateway request: one X-Forwarded-For entry, or nothing. */
+/**
+ * EDGE_PROXY_SECRET (same value as the gateway's): lets the gateway believe the visitor address
+ * when this web server has no fixed address for gateway TRUST_PROXY to list, e.g. on Vercel.
+ * Sent only to the gateway, as x-ft-edge-auth with the address in x-ft-client-ip.
+ */
+export function parseEdgeSecret(raw: string | undefined): string | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  if (raw.length < 32 || /^(change-me|dev-only)/i.test(raw.trim())) {
+    throw new Error('EDGE_PROXY_SECRET must be a random value of at least 32 characters');
+  }
+  return raw;
+}
+
+export const EDGE_PROXY_SECRET = parseEdgeSecret(process.env.EDGE_PROXY_SECRET);
+
 export function forwardedForHeader(
   headers: Headers,
   hops: number = TRUSTED_PROXY_HOPS,
+  edgeSecret: string | undefined = EDGE_PROXY_SECRET,
 ): Record<string, string> {
   const ip = clientIpFrom(headers, hops);
-  return ip ? { 'x-forwarded-for': ip } : {};
+  if (!ip) return {};
+  return edgeSecret
+    ? { 'x-forwarded-for': ip, 'x-ft-edge-auth': edgeSecret, 'x-ft-client-ip': ip }
+    : { 'x-forwarded-for': ip };
 }

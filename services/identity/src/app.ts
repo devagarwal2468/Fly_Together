@@ -53,6 +53,8 @@ export interface AppDeps {
    * main.ts never passes it in production.
    */
   devSmsOutbox?: DevSmsOutbox;
+  /** PUBLIC_DEMO=true only: verification codes returned on screen (see services/sms.ts). */
+  demoCodes?: DevSmsOutbox;
   /** Secret the phone code hashes and SMS counter keys are derived from (PHONE_OTP_SECRET). */
   phoneOtpSecret?: string;
   phonePolicy?: PhoneVerificationPolicy;
@@ -103,6 +105,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     clock,
     ...(deps.phoneOtpSecret ? { secret: deps.phoneOtpSecret } : {}),
     ...(deps.phonePolicy ? { policy: deps.phonePolicy } : {}),
+    ...(deps.demoCodes ? { demoCodes: deps.demoCodes } : {}),
   });
   const authenticate = requireAuth(createLocalVerifier(deps.publicKey));
 

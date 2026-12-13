@@ -4,6 +4,7 @@ import { NotFoundError } from '@ft/platform';
 import { resolveRoute } from './route-table';
 import { upstreamRequestHeaders } from '../services/upstream-headers';
 import type { UpstreamMap } from '../services/upstreams';
+import type { EdgeClientResolver } from '../services/edge-client';
 
 /**
  * Credential endpoints, each with its own per-IP budget of AUTH_RATE_LIMIT_MAX a minute. The
@@ -22,6 +23,8 @@ export const AUTH_PATHS = [
 export interface ProxyOptions {
   upstreams: UpstreamMap;
   trustProxy: boolean;
+  /** The visitor address our web server vouches for (EDGE_PROXY_SECRET), if any. */
+  edgeClient?: EdgeClientResolver;
   timeoutMs: number;
   authRateLimitMax: number;
 }
@@ -59,7 +62,13 @@ export function proxyRoutes(app: FastifyInstance, o: ProxyOptions): void {
       maxRetriesOn503: 0,
       rewriteRequestHeaders: (r, headers) =>
         upstreamRequestHeaders(
-          { id: r.id, ips: r.ips ?? [r.ip], protocol: r.protocol, host: r.host },
+          {
+            id: r.id,
+            ips: r.ips ?? [r.ip],
+            edgeClient: o.edgeClient?.(req),
+            protocol: r.protocol,
+            host: r.host,
+          },
           headers,
           { trustProxy: o.trustProxy },
         ),

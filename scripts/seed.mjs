@@ -15,7 +15,8 @@
  * Phone verification (F6): creating or joining a group needs a verified mobile number, so every
  * demo traveller verifies a made-up number through the real flow. The code is read from
  * identity's development-only SMS outbox (GET /dev/sms-outbox/latest), which exists only when
- * NODE_ENV is not production and answers only this machine; no SMS is ever sent.
+ * NODE_ENV is not production and answers only this machine; no SMS is ever sent. On a public
+ * demo deployment (identity PUBLIC_DEMO=true) the code comes back in the challenge instead.
  */
 const IDENTITY = process.env.IDENTITY_URL ?? 'http://127.0.0.1:4001';
 const GROUPS = process.env.GROUPS_URL ?? 'http://127.0.0.1:4002';
@@ -108,6 +109,19 @@ async function verifyPhone(session, phone) {
     phone,
   });
   if (sent.status !== 202) throw new Error(`phone code for ${phone}: ${JSON.stringify(sent.body)}`);
+  const ok = await call(IDENTITY, 'POST', '/me/phone/verification/confirm', session.accessToken, {
+    code: sent.body.demoCode ?? (await devOutboxCode(phone)),
+  });
+  if (ok.status !== 200) throw new Error(`phone confirm for ${phone}: ${JSON.stringify(ok.body)}`);
+  const refreshed = await call(IDENTITY, 'POST', '/auth/refresh', undefined, {
+    refreshToken: session.refreshToken,
+  });
+  if (refreshed.status !== 200) throw new Error(`refresh: ${JSON.stringify(refreshed.body)}`);
+  return refreshed.body.accessToken;
+}
+
+/** Development: identity's loopback-only outbox. A public demo returns the code as demoCode. */
+async function devOutboxCode(phone) {
   const dev = await call(
     IDENTITY,
     'GET',
@@ -117,15 +131,7 @@ async function verifyPhone(session, phone) {
     throw new Error(
       `the development SMS outbox is unavailable (${dev.status}); run the stack with npm run dev`,
     );
-  const ok = await call(IDENTITY, 'POST', '/me/phone/verification/confirm', session.accessToken, {
-    code: dev.body.code,
-  });
-  if (ok.status !== 200) throw new Error(`phone confirm for ${phone}: ${JSON.stringify(ok.body)}`);
-  const refreshed = await call(IDENTITY, 'POST', '/auth/refresh', undefined, {
-    refreshToken: session.refreshToken,
-  });
-  if (refreshed.status !== 200) throw new Error(`refresh: ${JSON.stringify(refreshed.body)}`);
-  return refreshed.body.accessToken;
+  return dev.body.code;
 }
 
 async function signIn(email, password, name, phone) {

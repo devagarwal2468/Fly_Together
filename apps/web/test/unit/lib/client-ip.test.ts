@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { clientIpFrom, forwardedForHeader, parseProxyHops } from '@/lib/server/client-ip';
+import {
+  clientIpFrom,
+  forwardedForHeader,
+  parseEdgeSecret,
+  parseProxyHops,
+} from '@/lib/server/client-ip';
 
 const h = (xff?: string) => new Headers(xff === undefined ? {} : { 'x-forwarded-for': xff });
 
@@ -41,6 +46,25 @@ describe('forwardedForHeader', () => {
   });
   it('sends nothing when no client address is known', () => {
     expect(forwardedForHeader(h(), 1)).toEqual({});
+    expect(forwardedForHeader(h(), 1, 'e'.repeat(32))).toEqual({});
+  });
+  it('vouches for the visitor with EDGE_PROXY_SECRET (hosts without a fixed address)', () => {
+    expect(forwardedForHeader(h('6.6.6.6, 198.51.100.4'), 1, 'e'.repeat(32))).toEqual({
+      'x-forwarded-for': '198.51.100.4',
+      'x-ft-edge-auth': 'e'.repeat(32),
+      'x-ft-client-ip': '198.51.100.4',
+    });
+  });
+});
+
+describe('parseEdgeSecret', () => {
+  it('is optional', () => {
+    expect(parseEdgeSecret(undefined)).toBeUndefined();
+    expect(parseEdgeSecret('')).toBeUndefined();
+    expect(parseEdgeSecret('k'.repeat(32))).toBe('k'.repeat(32));
+  });
+  it.each(['short', 'change-me-to-a-long-random-string-of-48-chars'])('refuses %s', (v) => {
+    expect(() => parseEdgeSecret(v)).toThrow(/EDGE_PROXY_SECRET/);
   });
 });
 

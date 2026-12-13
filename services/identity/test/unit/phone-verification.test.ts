@@ -329,6 +329,38 @@ describe('pending challenge', () => {
   });
 });
 
+describe('public demo (PUBLIC_DEMO=true)', () => {
+  it('returns the code in the challenge only when demo codes are wired in', async () => {
+    const sent = await phone.request(asha.user.id, { phone: NUMBER }, IP);
+    expect(sent).not.toHaveProperty('demoCode');
+
+    const store = createDrizzleStore(db, clock);
+    const latest = new Map<string, string>();
+    const demo = createPhoneVerificationService({
+      store,
+      sms: {
+        async sendVerificationCode(msg) {
+          latest.set(msg.to, msg.code);
+        },
+      },
+      clock,
+      secret: 'test-phone-otp-secret-0123456789abcdef',
+      demoCodes: {
+        latest: (to) => {
+          const code = latest.get(to);
+          return code ? { code, sentAt: clock().toISOString() } : undefined;
+        },
+      },
+    });
+    const shown = await demo.request(ravi.user.id, { phone: OTHER_NUMBER }, IP);
+    expect(shown.demoCode).toMatch(/^\d{6}$/);
+    expect((await demo.pending(ravi.user.id))?.demoCode).toBe(shown.demoCode);
+    // the shown code is the real one: it verifies the number
+    const ok = await demo.confirm(ravi.user.id, { code: shown.demoCode! });
+    expect(ok).toBeTruthy();
+  });
+});
+
 describe('confirm the code', () => {
   it('verifies the number: phone and phoneVerifiedAt are set, the code is single-use', async () => {
     const code = await send(asha.user.id);
