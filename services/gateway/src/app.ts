@@ -16,6 +16,7 @@ import { hasUnsafePath } from './routes/route-table';
 import { proxyRoutes } from './routes/proxy';
 import { overviewRoute } from './routes/overview';
 import { cachedCheck, upstreamMap, upstreamsLive } from './services/upstreams';
+import { edgeClientResolver, type EdgeClientResolver } from './services/edge-client';
 
 export interface GatewayDeps {
   config: GatewayConfig;
@@ -31,6 +32,7 @@ const isHealth = (req: FastifyRequest) => req.url.startsWith('/health/');
 export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
   const { config } = deps;
   const upstreams = upstreamMap(config);
+  const edgeClient = edgeClientResolver(config.EDGE_PROXY_SECRET);
 
   const app = await createHttpServer({
     serviceName: 'gateway',
@@ -66,7 +68,7 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
     global: true,
     max: config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
-    keyGenerator: rateLimitKey(deps.verifyToken),
+    keyGenerator: rateLimitKey(deps.verifyToken, edgeClient),
     allowList: (req) => isHealth(req),
     errorResponseBuilder: () => new AppError(429, 'RATE_LIMITED', 'Too many requests, slow down'),
   });
@@ -81,6 +83,7 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
   proxyRoutes(app, {
     upstreams,
     trustProxy: Boolean(config.TRUST_PROXY),
+    edgeClient,
     timeoutMs: config.UPSTREAM_TIMEOUT_MS,
     authRateLimitMax: config.AUTH_RATE_LIMIT_MAX,
   });
@@ -92,9 +95,13 @@ export async function buildApp(deps: GatewayDeps): Promise<FastifyInstance> {
  * Rate-limit bucket for a request. A verified access token gets the person their own bucket, so
  * people who share one public IPv4 address (carrier-grade NAT on mobile networks, a college
  * network) do not use up each other's budget. Anything else, including a token that fails
- * verification, counts against the client IP, so made-up tokens cannot buy fresh buckets.
+ * verification, counts against the client IP, so made-up tokens cannot buy fresh buckets. The
+ * client IP is the one our web server vouches for (EDGE_PROXY_SECRET) or else Fastify's req.ip.
  */
-export function rateLimitKey(verifyToken: TokenVerifier) {
+export function rateLimitKey(
+  verifyToken: TokenVerifier,
+  edgeClient: EdgeClientResolver = () => undefined,
+) {
   return async (req: FastifyRequest): Promise<string> => {
     const token = bearerToken(req);
     if (token) {
@@ -104,6 +111,6 @@ export function rateLimitKey(verifyToken: TokenVerifier) {
         // fall through to the IP bucket
       }
     }
-    return `ip:${req.ip}`;
+    return `ip:${edgeClient(req) ?? req.ip}`;
   };
 }

@@ -77,4 +77,15 @@ describe('gateway config', () => {
       /REDIS_URL/,
     );
   });
+  it('takes an optional EDGE_PROXY_SECRET of at least 32 characters, never a placeholder', () => {
+    expect(loadGatewayConfig(env).EDGE_PROXY_SECRET).toBeUndefined();
+    const ok = 'x'.repeat(32);
+    expect(loadGatewayConfig({ ...env, EDGE_PROXY_SECRET: ok }).EDGE_PROXY_SECRET).toBe(ok);
+    expect(() => loadGatewayConfig({ ...env, EDGE_PROXY_SECRET: 'short' })).toThrow(
+      /EDGE_PROXY_SECRET/,
+    );
+    expect(() =>
+      loadGatewayConfig({ ...env, EDGE_PROXY_SECRET: 'change-me-to-a-long-random-string-here' }),
+    ).toThrow(/EDGE_PROXY_SECRET: is a placeholder/);
+  });
 });

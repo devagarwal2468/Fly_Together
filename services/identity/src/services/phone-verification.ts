@@ -12,7 +12,7 @@ import type { IdentityStore } from '../repositories/types';
 import type { ClientContext } from './auth-service';
 import type { Clock } from './clock';
 import { toUserDto } from './dto';
-import type { SmsSender } from './sms';
+import type { DevSmsOutbox, SmsSender } from './sms';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -90,6 +90,8 @@ export function createPhoneVerificationService(deps: {
   /** Server secret the code and counter keys are derived from (PHONE_OTP_SECRET). */
   secret?: string;
   policy?: PhoneVerificationPolicy;
+  /** Public demo only (PUBLIC_DEMO=true): codes to show the person instead of sending them. */
+  demoCodes?: DevSmsOutbox;
 }): PhoneVerificationService {
   const { store, sms, clock } = deps;
   const policy = deps.policy ?? DEFAULT_PHONE_VERIFICATION_POLICY;
@@ -113,7 +115,13 @@ export function createPhoneVerificationService(deps: {
     maskedPhone: maskIndianMobile(row.phone),
     expiresAt: row.expiresAt.toISOString(),
     resendAvailableAt: new Date(row.sentAt.getTime() + policy.resendCooldownMs).toISOString(),
+    ...demoCode(row.phone),
   });
+
+  function demoCode(phone: string): { demoCode?: string } {
+    const code = deps.demoCodes?.latest(phone)?.code;
+    return code ? { demoCode: code } : {};
+  }
 
   function phoneInUse(): ConflictError {
     // Says that some account holds the number, never which one.

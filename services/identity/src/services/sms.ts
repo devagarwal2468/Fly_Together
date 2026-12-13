@@ -41,6 +41,8 @@ export interface SmsSetup {
   sender: SmsSender;
   /** Present only outside production. */
   devOutbox?: DevSmsOutbox;
+  /** Present only on a public demo: codes are shown to the person on screen instead of sent. */
+  demoCodes?: DevSmsOutbox;
 }
 
 /**
@@ -50,14 +52,23 @@ export interface SmsSetup {
  * - development: the code is printed in the local terminal (so a person can complete the demo)
  *   and kept in a bounded in-memory outbox for the loopback-only dev route.
  * - test: kept in the outbox, never logged.
+ * - production with publicDemo (PUBLIC_DEMO=true): nothing is sent; the code is kept in memory
+ *   and returned to the signed-in person in the challenge (demoCode), so a demo site works with
+ *   no SMS provider. Never logged. The web app labels every page as a demo.
  */
 export function createSmsSetup(opts: {
   nodeEnv: 'development' | 'test' | 'production';
   logger: Logger;
   /** Most numbers kept in the dev outbox (oldest dropped first). */
   outboxLimit?: number;
+  /** PUBLIC_DEMO=true: show codes on screen instead of sending them (see above). */
+  publicDemo?: boolean;
 }): SmsSetup {
   const { logger } = opts;
+  if (opts.nodeEnv === 'production' && opts.publicDemo) {
+    const outbox = boundedOutbox(opts.outboxLimit ?? 1000);
+    return { sender: { sendVerificationCode: async (msg) => outbox.put(msg) }, demoCodes: outbox };
+  }
   if (opts.nodeEnv === 'production') {
     return {
       sender: {
@@ -72,14 +83,11 @@ export function createSmsSetup(opts: {
     };
   }
 
-  const limit = opts.outboxLimit ?? 1000;
-  const outbox = new Map<string, { code: string; sentAt: string }>();
+  const outbox = boundedOutbox(opts.outboxLimit ?? 1000);
   return {
     sender: {
       async sendVerificationCode(msg) {
-        outbox.delete(msg.to); // re-insert so Map order is "least recently sent first"
-        outbox.set(msg.to, { code: msg.code, sentAt: new Date().toISOString() });
-        while (outbox.size > limit) outbox.delete(outbox.keys().next().value!);
+        outbox.put(msg);
         if (opts.nodeEnv === 'development') {
           logger.info(
             { to: maskIndianMobile(msg.to), channel: 'sms' },
@@ -88,6 +96,19 @@ export function createSmsSetup(opts: {
         }
       },
     },
-    devOutbox: { latest: (phone) => outbox.get(phone) },
+    devOutbox: outbox,
+  };
+}
+
+/** The last code per number, in memory, oldest numbers dropped first beyond `limit`. */
+function boundedOutbox(limit: number): DevSmsOutbox & { put(msg: VerificationSms): void } {
+  const outbox = new Map<string, { code: string; sentAt: string }>();
+  return {
+    put(msg) {
+      outbox.delete(msg.to); // re-insert so Map order is "least recently sent first"
+      outbox.set(msg.to, { code: msg.code, sentAt: new Date().toISOString() });
+      while (outbox.size > limit) outbox.delete(outbox.keys().next().value!);
+    },
+    latest: (phone) => outbox.get(phone),
   };
 }

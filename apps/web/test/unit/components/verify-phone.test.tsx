@@ -53,6 +53,17 @@ describe('<PhoneCodeForm>', () => {
     expect(screen.getByText(/15:40 IST/)).toBeInTheDocument(); // expiry, in IST
   });
 
+  it('shows no code on a real deployment', () => {
+    render(<PhoneCodeForm {...props} />);
+    expect(screen.queryByText(/Demo site/)).not.toBeInTheDocument();
+  });
+
+  it('shows the code on a public demo deployment, where no SMS is sent', () => {
+    render(<PhoneCodeForm {...props} demoCode="482913" />);
+    expect(screen.getByText('Demo site: no text message is sent')).toBeInTheDocument();
+    expect(screen.getByText('482913')).toBeInTheDocument();
+  });
+
   it('counts down real seconds before a resend is allowed, then announces it', () => {
     render(<PhoneCodeForm {...props} />);
     const resend = screen.getByRole('button', { name: /Resend code/ });

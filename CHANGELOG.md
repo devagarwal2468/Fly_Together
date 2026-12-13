@@ -7,6 +7,18 @@ versioning: [SemVer](https://semver.org/).
 
 ### Added
 
+- Free public demo deployment: web app on Vercel, API on one Render free web service, database on Neon
+  (`render.yaml`, `apps/web/vercel.json`, guide §9). `deploy/render/launch.mjs` runs identity, groups and
+  notifications on 127.0.0.1 and only the gateway on `$PORT`, so identity stays reachable only through the gateway
+  even though Render's free services cannot use the private network. Every key is derived from one Render-generated
+  `FT_MASTER_SECRET` (HKDF-SHA256, one label each); each child process gets only its own settings. The launcher
+  creates the three databases on first boot. CI builds this image and boots it against PostgreSQL in 512 MB.
+- `EDGE_PROXY_SECRET` (gateway and web): a web app with no fixed address (Vercel) vouches for each visitor's address
+  with a shared secret, so rate limits and identity's login throttle stay per visitor. Without the secret the
+  headers are ignored and never forwarded.
+- `PUBLIC_DEMO=true` (identity, production only): no SMS provider, so the phone verification code is returned to the
+  signed-in person and shown on screen; the demo seed uses it. Off by default.
+
 - Optional shared rate limits: with `REDIS_URL` set, every gateway replica counts against one budget per person / IP
   (`@fastify/rate-limit` Redis store). Unset keeps per-process counters. If Redis is unreachable, requests pass
   (logged) instead of the site failing. CI runs a two-replica test against a Redis service container.

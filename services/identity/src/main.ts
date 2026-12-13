@@ -58,8 +58,14 @@ async function main(): Promise<void> {
 
   // Log-only adapter: in production every send fails with 503 (no DLT-registered provider yet);
   // the dev outbox (and its loopback-only route) exists only outside production.
-  const sms = createSmsSetup({ nodeEnv: config.NODE_ENV, logger });
-  if (config.NODE_ENV === 'production') {
+  const sms = createSmsSetup({
+    nodeEnv: config.NODE_ENV,
+    logger,
+    publicDemo: config.PUBLIC_DEMO,
+  });
+  if (config.NODE_ENV === 'production' && config.PUBLIC_DEMO) {
+    logger.warn('PUBLIC_DEMO: no SMS is sent; verification codes are shown on screen');
+  } else if (config.NODE_ENV === 'production') {
     logger.warn('no SMS provider configured: phone verification codes cannot be delivered');
   }
   const phonePolicy = {
@@ -86,6 +92,7 @@ async function main(): Promise<void> {
     trustProxy: config.TRUST_PROXY,
     sms: sms.sender,
     ...(sms.devOutbox ? { devSmsOutbox: sms.devOutbox } : {}),
+    ...(sms.demoCodes ? { demoCodes: sms.demoCodes } : {}),
     phoneOtpSecret: config.PHONE_OTP_SECRET,
     phonePolicy,
     readinessCheck: () => database.ping(),

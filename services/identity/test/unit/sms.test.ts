@@ -68,4 +68,19 @@ describe('log-only SMS adapter', () => {
     expect(setup.devOutbox!.latest('+919876543211')).toBeUndefined();
     expect(setup.devOutbox!.latest('+919876543214')).toBeDefined();
   });
+  it('production + publicDemo: keeps the code for the person to see, never logs or refuses', async () => {
+    const { logger, lines } = recordingLogger();
+    const setup = createSmsSetup({ nodeEnv: 'production', logger, publicDemo: true });
+    await setup.sender.sendVerificationCode(MSG);
+    expect(setup.devOutbox).toBeUndefined(); // no dev route on a demo either
+    expect(setup.demoCodes!.latest('+919876543210')?.code).toBe('482913');
+    expect(lines.join('\n')).not.toContain('482913');
+  });
+
+  it('publicDemo changes nothing outside production', async () => {
+    const { logger } = recordingLogger();
+    const setup = createSmsSetup({ nodeEnv: 'development', logger, publicDemo: true });
+    expect(setup.demoCodes).toBeUndefined();
+    expect(setup.devOutbox).toBeDefined();
+  });
 });

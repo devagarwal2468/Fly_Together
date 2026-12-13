@@ -323,6 +323,76 @@ describe('rate limits behind the web BFF', () => {
   });
 });
 
+describe('rate limits behind a web server without a fixed address (EDGE_PROXY_SECRET)', () => {
+  // On Vercel the BFF reaches the gateway from changing public addresses, so TRUST_PROXY has
+  // nothing to list. The web server vouches for the visitor with a shared secret instead.
+  const SECRET = 'integration-edge-secret-0123456789abcdef';
+  const edge = (g: FastifyInstance, client: string, secret = SECRET, url = '/api/groups') =>
+    g.inject({
+      method: url === '/api/groups' ? 'GET' : 'POST',
+      url,
+      headers: { 'x-ft-edge-auth': secret, 'x-ft-client-ip': client },
+      remoteAddress: '198.51.100.99',
+      ...(url === '/api/groups' ? {} : { payload: {} }),
+    });
+
+  it('gives each vouched-for visitor their own bucket and forwards their address', async () => {
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { EDGE_PROXY_SECRET: SECRET, RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+    });
+    try {
+      expect((await edge(g, '203.0.113.1')).statusCode).toBe(200);
+      expect((await edge(g, '203.0.113.1')).statusCode).toBe(200);
+      expect((await edge(g, '203.0.113.1')).statusCode).toBe(429);
+      expect((await edge(g, '203.0.113.2')).statusCode).toBe(200);
+      const h = groups.calls.at(-1)!.headers;
+      expect(h['x-forwarded-for']).toBe('203.0.113.2, 198.51.100.99');
+      expect(h).not.toHaveProperty('x-ft-edge-auth');
+      expect(h).not.toHaveProperty('x-ft-client-ip');
+    } finally {
+      await g.close();
+    }
+  });
+
+  it('applies the per-visitor budget to sign-in too', async () => {
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { EDGE_PROXY_SECRET: SECRET, RATE_LIMIT_MAX: '100', AUTH_RATE_LIMIT_MAX: '1' },
+    });
+    try {
+      expect((await edge(g, '203.0.113.1', SECRET, '/api/auth/login')).statusCode).toBe(200);
+      expect((await edge(g, '203.0.113.1', SECRET, '/api/auth/login')).statusCode).toBe(429);
+      expect((await edge(g, '203.0.113.2', SECRET, '/api/auth/login')).statusCode).toBe(200);
+      expect(identity.calls.at(-1)!.headers['x-forwarded-for']).toBe('203.0.113.2, 198.51.100.99');
+    } finally {
+      await g.close();
+    }
+  });
+
+  it('a caller without the secret cannot pick its bucket or its forwarded address', async () => {
+    const g = await buildGateway({
+      identity: identity.url,
+      groups: groups.url,
+      notifications: notifications.url,
+      env: { EDGE_PROXY_SECRET: SECRET, RATE_LIMIT_MAX: '2', AUTH_RATE_LIMIT_MAX: '100' },
+    });
+    try {
+      const wrong = 'not-the-secret-but-also-long-enough-000';
+      expect((await edge(g, '1.1.1.1', wrong)).statusCode).toBe(200);
+      expect(groups.calls.at(-1)!.headers['x-forwarded-for']).toBe('198.51.100.99');
+      expect((await edge(g, '2.2.2.2', wrong)).statusCode).toBe(200);
+      expect((await edge(g, '3.3.3.3', wrong)).statusCode).toBe(429);
+    } finally {
+      await g.close();
+    }
+  });
+});
+
 describe('rate limits for signed-in people', () => {
   // Mobile carriers often put many subscribers behind one public IPv4 address (carrier-grade NAT),
   // so a per-IP budget would let one busy neighbour lock out everyone else on that address.

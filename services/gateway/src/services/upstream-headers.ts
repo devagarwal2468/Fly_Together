@@ -15,6 +15,8 @@ export interface ProxiedRequestInfo {
   id: string;
   /** Fastify's req.ips: socket address first, then hops it was configured to trust. */
   ips: readonly string[];
+  /** Visitor address vouched for by our web server (EDGE_PROXY_SECRET); becomes the first hop. */
+  edgeClient?: string | undefined;
   protocol: 'http' | 'https';
   host: string;
 }
@@ -39,7 +41,9 @@ export function upstreamRequestHeaders(
     if (typeof v === 'string' || typeof v === 'number') out[name] = String(v);
   }
   out['x-request-id'] = req.id;
-  out['x-forwarded-for'] = [...req.ips].reverse().join(', ');
+  const chain = [...req.ips].reverse();
+  // Identity trusts the gateway's chain and takes its left-most entry as the client.
+  out['x-forwarded-for'] = (req.edgeClient ? [req.edgeClient, ...chain] : chain).join(', ');
   if (opts.trustProxy) {
     out['x-forwarded-proto'] = req.protocol;
     out['x-forwarded-host'] = req.host;

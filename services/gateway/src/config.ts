@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ConfigError, baseConfigSchema, csv } from '@ft/platform';
+import { ConfigError, baseConfigSchema, csv, isPlaceholderSecret, secret } from '@ft/platform';
 
 const httpUrl = z
   .string()
@@ -54,8 +54,21 @@ export const gatewayConfigSchema = baseConfigSchema
       .string()
       .regex(/^rediss?:\/\/\S+$/, 'must be a redis:// or rediss:// URL')
       .optional(),
+    /**
+     * Shared with the web server (its EDGE_PROXY_SECRET). Requests that carry it may name the
+     * visitor's address in x-ft-client-ip (see services/edge-client.ts). Needed when the web
+     * server has no fixed address to list in TRUST_PROXY, e.g. on Vercel.
+     */
+    EDGE_PROXY_SECRET: secret(32).optional(),
   })
   .superRefine((c, ctx) => {
+    if (c.EDGE_PROXY_SECRET !== undefined && isPlaceholderSecret(c.EDGE_PROXY_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EDGE_PROXY_SECRET'],
+        message: 'is a placeholder; generate one with: openssl rand -base64 48',
+      });
+    }
     if (c.NODE_ENV === 'production' && c.TRUST_PROXY === true) {
       // With "trust every hop" Fastify takes the left-most X-Forwarded-For entry, which the
       // client controls, so per-IP rate limits could be bypassed by spoofing it.

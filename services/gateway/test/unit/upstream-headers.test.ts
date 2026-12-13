@@ -88,4 +88,14 @@ describe('upstreamRequestHeaders', () => {
     );
     expect(h).not.toHaveProperty('accept');
   });
+  it('puts the visitor our web server vouches for first, and never forwards the edge headers', () => {
+    const h = upstreamRequestHeaders(
+      req({ ips: ['10.0.0.5'], edgeClient: '203.0.113.7' }),
+      { ...hostile, 'x-ft-edge-auth': 'secret', 'x-ft-client-ip': '203.0.113.7' },
+      { trustProxy: false },
+    );
+    expect(h['x-forwarded-for']).toBe('203.0.113.7, 10.0.0.5');
+    expect(h).not.toHaveProperty('x-ft-edge-auth');
+    expect(h).not.toHaveProperty('x-ft-client-ip');
+  });
 });
