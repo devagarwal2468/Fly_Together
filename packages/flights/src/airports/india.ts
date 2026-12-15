@@ -133,3 +133,9 @@ export const IATA_SUPPLEMENT: Readonly<Record<string, string>> = {
   VEPU: 'PXN',
   VIDF: 'NNS',
 };
+
+/** Short airport names for cities with two airports, used where a list shows the city name. */
+export const DISAMBIGUATION: Readonly<Record<string, string>> = {
+  GOI: 'Dabolim',
+  GOX: 'Mopa',
+};
