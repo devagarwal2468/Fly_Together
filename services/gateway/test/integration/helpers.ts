@@ -64,6 +64,8 @@ export async function buildGateway(opts: {
   identity: string;
   groups: string;
   notifications: string;
+  /** Defaults to the notifications fake: most tests never call the flights routes. */
+  flights?: string;
   env?: Record<string, string>;
   verifyToken?: TokenVerifier;
   rateLimitRedis?: Redis;
@@ -73,6 +75,7 @@ export async function buildGateway(opts: {
     IDENTITY_URL: opts.identity,
     GROUPS_URL: opts.groups,
     NOTIFICATIONS_URL: opts.notifications,
+    FLIGHTS_URL: opts.flights ?? opts.notifications,
     JWKS_URL: `${opts.identity}/.well-known/jwks.json`,
     CORS_ORIGINS: 'http://localhost:3000',
     ...opts.env,

@@ -28,7 +28,7 @@ const notificationsUrl = 'http://127.0.0.1:4003/internal/events';
 const groupsUrl = 'http://127.0.0.1:4002/internal/events';
 
 const only = process.argv.includes('--api')
-  ? ['identity', 'notifications', 'groups', 'gateway']
+  ? ['identity', 'notifications', 'groups', 'flights', 'gateway']
   : null;
 const procs = [
   [
@@ -67,6 +67,14 @@ const procs = [
     },
   ],
   [
+    'flights',
+    '31',
+    {
+      SERVICE_NAME: 'flights',
+      PORT: '4004',
+    },
+  ],
+  [
     'gateway',
     '36',
     {
@@ -75,6 +83,7 @@ const procs = [
       IDENTITY_URL: 'http://127.0.0.1:4001',
       GROUPS_URL: 'http://127.0.0.1:4002',
       NOTIFICATIONS_URL: 'http://127.0.0.1:4003',
+      FLIGHTS_URL: 'http://127.0.0.1:4004',
       CORS_ORIGINS: 'http://localhost:3000',
       // The web BFF on this machine forwards each visitor's IP; trust only loopback to send it.
       TRUST_PROXY: 'loopback',

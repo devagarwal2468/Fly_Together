@@ -317,5 +317,6 @@ describe('searchItineraries matches brute force on random networks', () => {
     expect(compared).toBe(300 * 30);
     // The networks are dense enough that most pairs need the connection logic.
     expect(withConnections).toBeGreaterThan(3000);
-  });
+    // About 1 s alone; the full suite runs many files in parallel on the same cores.
+  }, 60_000);
 });

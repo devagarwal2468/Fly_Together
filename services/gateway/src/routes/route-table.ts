@@ -1,4 +1,4 @@
-export type UpstreamName = 'identity' | 'groups' | 'notifications';
+export type UpstreamName = 'identity' | 'groups' | 'notifications' | 'flights';
 
 export interface ResolvedRoute {
   upstream: UpstreamName;
@@ -37,6 +37,9 @@ const RULES: readonly Rule[] = [
   { match: 'tree', from: '/api/admin/bookings', upstream: 'groups' },
   { match: 'exact', from: '/api/admin/group-stats', upstream: 'groups', to: '/admin/stats' },
   { match: 'tree', from: '/api/notifications', upstream: 'notifications' },
+  // Public reference data: airport type-ahead and flight connections (read-only, no sign-in).
+  { match: 'children', from: '/api/airports', upstream: 'flights' },
+  { match: 'children', from: '/api/flights', upstream: 'flights' },
 ];
 
 function matches(rule: Rule, path: string): boolean {

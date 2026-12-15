@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * All-in-one launcher for small hosts (Render's free web service): one container runs identity,
- * groups and notifications on 127.0.0.1 and only the gateway on the public $PORT.
+ * groups, notifications and flights on 127.0.0.1 and only the gateway on the public $PORT.
  *
  * Why one container: Render's free web services cannot receive private-network traffic, so four
  * separate services would all have to be public. Identity trusts X-Forwarded-For (TRUST_PROXY)
@@ -27,6 +27,7 @@ export const INTERNAL_PORTS = Object.freeze({
   identity: 14001,
   groups: 14002,
   notifications: 14003,
+  flights: 14004,
 });
 export const DATABASES = Object.freeze({
   identity: 'ft_identity',
@@ -108,6 +109,7 @@ export const PASSTHROUGH = Object.freeze({
     'MAX_ACTIVE_GROUPS_PER_USER',
   ],
   notifications: ['NOTIFY_EMAIL_LOG', 'NOTIFY_SMS_LOG'],
+  flights: ['SEARCH_CACHE_SIZE', 'PUBLIC_CACHE_SECONDS'],
   gateway: [
     'CORS_ORIGINS',
     'EDGE_PROXY_SECRET',
@@ -135,7 +137,7 @@ export function serviceEnvs(env) {
     server
       ? { DATABASE_URL: databaseUrl(server, DATABASES[name]) }
       : { PGLITE_DIR: `${pgliteRoot}/${name}` };
-  const { identity, groups, notifications } = INTERNAL_PORTS;
+  const { identity, groups, notifications, flights } = INTERNAL_PORTS;
   const jwks = `${local(identity)}/.well-known/jwks.json`;
   const internal = { HOST: '127.0.0.1', JWKS_URL: jwks };
   const own = (name) => ({ ...pick(env, COMMON), ...pick(env, PASSTHROUGH[name]) });
@@ -177,6 +179,13 @@ export function serviceEnvs(env) {
       ...db('notifications'),
       EVENT_VERIFY_KEYS: `identity:${s.identityEventPublic},groups:${s.groupsEventPublic}`,
     },
+    // Read-only reference data in memory: no database, no keys.
+    flights: {
+      ...own('flights'),
+      HOST: '127.0.0.1',
+      SERVICE_NAME: 'flights',
+      PORT: String(flights),
+    },
     gateway: {
       ...own('gateway'),
       SERVICE_NAME: 'gateway',
@@ -185,6 +194,7 @@ export function serviceEnvs(env) {
       IDENTITY_URL: local(identity),
       GROUPS_URL: local(groups),
       NOTIFICATIONS_URL: local(notifications),
+      FLIGHTS_URL: local(flights),
       JWKS_URL: jwks,
     },
   };
@@ -252,7 +262,7 @@ async function main() {
   process.on('SIGINT', () => stopAll(0));
 
   const start = (name) => {
-    // A heap cap per service keeps four processes inside a small instance (Render free: 512 MB).
+    // A heap cap per service keeps five processes inside a small instance (Render free: 512 MB).
     const heap = `--max-old-space-size=${env.SERVICE_HEAP_MB ?? '96'}`;
     const child = spawn(process.execPath, [heap, `services/${name}/dist/main.js`], {
       env: envs[name],
@@ -268,7 +278,7 @@ async function main() {
   };
 
   // Identity first: the others fetch its JWKS. Groups before notifications is not required.
-  for (const name of ['identity', 'groups', 'notifications']) {
+  for (const name of ['identity', 'groups', 'notifications', 'flights']) {
     await waitForLive(name, INTERNAL_PORTS[name], start(name));
   }
   start('gateway');

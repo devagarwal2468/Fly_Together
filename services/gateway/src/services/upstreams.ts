@@ -10,6 +10,7 @@ export function upstreamMap(config: GatewayConfig): UpstreamMap {
     identity: trim(config.IDENTITY_URL),
     groups: trim(config.GROUPS_URL),
     notifications: trim(config.NOTIFICATIONS_URL),
+    flights: trim(config.FLIGHTS_URL),
   });
 }
 
