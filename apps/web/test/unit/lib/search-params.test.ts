@@ -36,10 +36,18 @@ describe('parseSearchParams', () => {
       parseSearchParams({ from: 'Atlantis', to: 'DEL', date: '2026-10-27' }).errors[0],
     ).toMatch(/Atlantis/);
     expect(parseSearchParams({ from: 'DEL', to: 'delhi', date: '2026-10-27' }).errors).toContain(
-      'From and To must be different cities.',
+      'From and To must be different places.',
     );
     expect(parseSearchParams({ from: 'DEL', to: 'PAT', date: '2026-02-30' }).errors).toContain(
       'The travel date is not valid.',
+    );
+  });
+  it('keeps airport code lists for cities with several airports, and old city-name links', () => {
+    const p = parseSearchParams({ from: 'GOI,GOX,GOI', to: 'LHR', date: '2027-01-20' });
+    expect([p.from, p.to, p.errors]).toEqual(['GOI,GOX', 'LHR', []]);
+    expect(parseSearchParams({ from: 'patna', to: 'DEL', date: '2027-01-20' }).from).toBe('PAT');
+    expect(parseSearchParams({ from: 'GOI,gox', to: 'DEL', date: '2027-01-20' }).errors[0]).toMatch(
+      /GOI,gox/,
     );
   });
   it('treats an empty query as the blank search form', () => {

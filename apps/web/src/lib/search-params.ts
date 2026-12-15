@@ -1,6 +1,8 @@
-import { MAX_SEATS_PER_BOOKING, resolveCity } from '@ft/domain';
+import { MAX_SEATS_PER_BOOKING } from '@ft/domain';
+import { parseCodes } from './places';
 
 export interface ParsedSearch {
+  /** IATA codes, comma-separated when a city has several airports ("GOI,GOX"). */
   from: string | null;
   to: string | null;
   date: string | null;
@@ -26,11 +28,11 @@ export function parseSearchParams(sp: Record<string, string | string[] | undefin
   const rawTo = first(sp.to);
   const rawDate = first(sp.date);
   const errors: string[] = [];
-  const from = rawFrom ? (resolveCity(rawFrom)?.code ?? null) : null;
-  const to = rawTo ? (resolveCity(rawTo)?.code ?? null) : null;
-  if (rawFrom && !from) errors.push(`We don't serve "${rawFrom}" yet.`);
-  if (rawTo && !to) errors.push(`We don't serve "${rawTo}" yet.`);
-  if (from && to && from === to) errors.push('From and To must be different cities.');
+  const from = parseCodes(rawFrom);
+  const to = parseCodes(rawTo);
+  if (rawFrom && !from) errors.push(`We couldn't find the airport "${rawFrom}".`);
+  if (rawTo && !to) errors.push(`We couldn't find the airport "${rawTo}".`);
+  if (from && to && from === to) errors.push('From and To must be different places.');
   const date = rawDate && isDate(rawDate) ? rawDate : null;
   if (rawDate && !date) errors.push('The travel date is not valid.');
   const rawReturn = first(sp.returnDate);

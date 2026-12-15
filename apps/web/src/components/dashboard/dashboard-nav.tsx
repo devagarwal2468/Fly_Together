@@ -27,7 +27,7 @@ export function DashboardNav() {
                   'relative inline-flex h-11 items-center px-3 text-sm font-medium whitespace-nowrap',
                   active ? 'text-navy-950' : 'text-gray-600 hover:text-navy-900',
                   active &&
-                    'after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-orange-600',
+                    'after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-blue-600',
                 )}
               >
                 {t.label}

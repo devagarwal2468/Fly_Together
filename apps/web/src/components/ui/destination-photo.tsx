@@ -56,7 +56,7 @@ export function DestinationPhoto({
       )}
     >
       <div className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.12)_1px,transparent_1px)] [background-size:18px_18px]" />
-      <div className="absolute -top-1/3 -right-1/4 size-[85%] rounded-full bg-orange-500/25 blur-3xl" />
+      <div className="absolute -top-1/3 -right-1/4 size-[85%] rounded-full bg-blue-500/25 blur-3xl" />
       <span className="absolute top-8 right-3 font-display text-[4.5rem] leading-none font-extrabold tracking-tight text-white/10 select-none">
         {code}
       </span>

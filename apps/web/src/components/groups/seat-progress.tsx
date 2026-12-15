@@ -49,7 +49,7 @@ export function SeatProgress({
           <div
             className={cn(
               'h-full w-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-[var(--ft-dur-slower)] motion-safe:ease-[var(--ease-out)]',
-              reached ? 'bg-success-500' : 'bg-orange-500',
+              reached ? 'bg-success-500' : 'bg-blue-500',
             )}
             style={{ transform: `scaleX(${pct})` }}
           />

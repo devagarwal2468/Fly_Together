@@ -22,7 +22,7 @@ export function SectionHeading({
     >
       <div className="max-w-2xl">
         {eyebrow ? (
-          <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
+          <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">
             {eyebrow}
           </p>
         ) : null}

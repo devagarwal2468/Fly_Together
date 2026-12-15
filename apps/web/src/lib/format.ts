@@ -146,3 +146,10 @@ export function pluralize(n: number, one: string, many = `${one}s`): string {
 export function todayIst(now: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
 }
+
+/** Adds whole days to an ISO date ("2026-12-15" + 14 -> "2026-12-29"), calendar-exact. */
+export function addDaysIso(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

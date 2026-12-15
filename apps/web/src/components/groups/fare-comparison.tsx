@@ -78,7 +78,7 @@ export function FareComparison({ group, size = 'md' }: { group: FareGroup; size?
         </div>
       </dl>
       {f.saving != null && f.isSaving ? (
-        <p className="inline-flex items-center gap-1.5 rounded-md bg-orange-50 px-2.5 py-1.5 text-sm font-semibold text-orange-700">
+        <p className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-sm font-semibold text-blue-700">
           <TrendingDown aria-hidden className="size-4" />
           <span>
             You could save ~
@@ -86,7 +86,7 @@ export function FareComparison({ group, size = 'md' }: { group: FareGroup; size?
               amount={f.saving}
               kind="plain"
               size="sm"
-              className="[&>[data-money]]:text-orange-700"
+              className="[&>[data-money]]:text-blue-700"
             />{' '}
             / person{' '}
             <span className="font-medium">

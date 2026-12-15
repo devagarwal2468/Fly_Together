@@ -328,7 +328,7 @@ async function GroupDetail({
           </div>
           <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white">
             <li className="flex items-center gap-2">
-              <CalendarDays aria-hidden className="size-4 text-orange-300" />
+              <CalendarDays aria-hidden className="size-4 text-blue-300" />
               <time dateTime={group.travelDate}>{formatTravelDateLong(group.travelDate)}</time>
               {group.returnDate ? (
                 <span className="text-white/80">
@@ -340,12 +340,12 @@ async function GroupDetail({
               )}
             </li>
             <li className="flex items-center gap-2">
-              <Users aria-hidden className="size-4 text-orange-300" />
+              <Users aria-hidden className="size-4 text-blue-300" />
               Minimum {group.minGroupSize}, up to {group.targetSize} travellers
             </li>
             {group.preferredAirline ? (
               <li className="flex items-center gap-2">
-                <Plane aria-hidden className="size-4 text-orange-300" />
+                <Plane aria-hidden className="size-4 text-blue-300" />
                 Preference: {group.preferredAirline} (not a partnership)
               </li>
             ) : null}

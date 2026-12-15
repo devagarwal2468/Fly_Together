@@ -7,6 +7,46 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 "Verified" below means the command was run on the development machine on 2026-12-12 and the result was read.
 
+## Status 2026-12-15 (session reopened)
+
+- Verified: `develop` = `ab1d2d0`, in sync with `origin/develop`; local and `origin/main` = `1b0918a` (merge of the
+  free-demo deployment work). Working tree clean before this note.
+- Verified at session start: nothing was running locally (`localhost:3000` and gateway `:4000` refused; no listeners on
+  3000/4000–4003). Later the owner asked to see it: `npm run dev` restarted, web 200, gateway ready 200, 6 featured
+  groups served (verified).
+- Deploy (Vercel + Render + Neon): prepared and CI-tested (see §4), **not deployed**, no public link exists.
+- Waiting on the owner: (a) choose A = Vercel + Render (recommended, always on) or B = Vercel only with the
+  backend tunnelled from this PC; (b) run `/mcp` in Claude Code and log in to "claude.ai Vercel" (and
+  "claude.ai Render" for A). The database URL is pasted by the owner in the Render dashboard, never in chat.
+
+## Flight search work (2026-12-15, branch `feat/flight-search`, not pushed)
+
+Owner asked: all airports (India + world), how many flights between two cities, connections when there is
+no direct flight (shortest / timing / price), and a calm minimal redesign with better photos. Owner chose
+**real data only** (no invented flights or prices), white + soft blue, very small home page.
+
+| Step                                                                                                                                                                       | State                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Airports: OurAirports (public domain) → 4,150 airports, 131 in India; Goa/Mumbai/Delhi NCR + 20 world metros                                                               | Done, tested (verified)                                                                                         |
+| DGCA Winter Schedule 2026 (9 airline PDFs, published 22 Oct 2026): parser 13,642 rows, 0 unreadable → 8,739 legs; 395 departures dropped (DGCA lists no arrival for them)  | Done, tested (verified)                                                                                         |
+| Cross-check: Goa→Hyderabad 36 (GOI) + 42 (GOX) a week, same as an independent text count                                                                                   | Verified                                                                                                        |
+| Connection search (round-based, after RAPTOR; Pareto bags; connection times 0/75/180 min; self-transfer flag; detour limit; 24 h journey cap)                              | Done; equals brute force on 300 random networks (9,000 pairs) (verified)                                        |
+| Flights service + gateway routes `/api/airports/*`, `/api/flights/*`; dev, Render launcher, Dockerfile, compose, CI                                                        | Done; full suite 1,170 passed (verified); Docker images not built locally (no Docker)                           |
+| Prices                                                                                                                                                                     | Not shown: needs a fare source (SerpApi, owner signup). International schedules need AeroDataBox (owner signup) |
+| UI sample: white + soft blue theme (orange accent → blue, softer navy, blue logo, light footer)                                                                            | Done (verified by screenshots, desktop 1440 + phone 390)                                                        |
+| UI sample: minimal home (hero + search, one "groups forming now" line, 8 popular-route photo cards, 3 steps)                                                               | Done; route-card counts equal an independent count from the data file, 8/8 (verified)                           |
+| UI sample: search page = flights (summary, Best/Fastest/Earliest/Departure, Direct only, airline filter, expandable legs, self-transfer warning, no prices) + groups panel | Done (verified in browser: GOI,GOX→HYD 11 direct; DBR→TRV 1-stop via HYD/DEL; DEL→LHR "international" note)     |
+| Airport type-ahead for every airport (India + world, "all airports" for metros) via `/api/airports`; falls back to the bundled Indian list                                 | Done, unit-tested (verified)                                                                                    |
+| Photos: 16 city + hero + 3 festival photos replaced (15 Unsplash License from the free CDN, 5 Wikimedia CC); credits updated; licence test now allows Unsplash License     | Done (Unsplash pages block scripted checks; free-CDN URL checked, page licence not re-read: claimed)            |
+| FAQ moved from home to `/how-it-works#faq`                                                                                                                                 | Done                                                                                                            |
+| Gates after the sample: typecheck, lint, format 0; full suite 130 files, 1,184 passed, 3 skipped; web production build OK                                                  | Verified                                                                                                        |
+| E2E (local, reusing dev server): desktop Chrome 5/5 incl. the new search journey; Firefox not installed here; mobile-chrome 2 failed on sign-up rate limit, re-run below   | Partly verified                                                                                                 |
+| Other pages (group, dashboard, admin, legal) not restyled beyond the theme colours                                                                                         | Waiting for owner approval of the sample                                                                        |
+
+Known limits: DGCA's approved schedule is not what is actually flown (cancellations, retimings); reuse terms
+of the DGCA PDFs are not stated (only "for information of general public"); connection margins are our
+planning values, not airline minimum connection times.
+
 ## 1. Features (product brief)
 
 | Feature                                                                                  | Status               | Where                                                |

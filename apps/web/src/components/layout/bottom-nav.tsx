@@ -79,7 +79,7 @@ export function BottomNav({
                 {active ? (
                   <span
                     aria-hidden
-                    className="absolute top-0 h-[3px] w-10 rounded-b-full bg-orange-600"
+                    className="absolute top-0 h-[3px] w-10 rounded-b-full bg-blue-600"
                   />
                 ) : null}
                 {icons[href]}

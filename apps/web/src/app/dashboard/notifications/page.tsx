@@ -21,7 +21,7 @@ const ICONS: Record<string, { icon: typeof Bell; tint: string }> = {
   MEMBER_JOINED: { icon: UserPlus, tint: 'bg-success-50 text-success-700' },
   MEMBER_LEFT: { icon: UserMinus, tint: 'bg-gray-100 text-gray-700' },
   STATUS_CHANGED: { icon: Megaphone, tint: 'bg-info-50 text-info-700' },
-  QUOTE_ADDED: { icon: CircleCheck, tint: 'bg-orange-50 text-orange-700' },
+  QUOTE_ADDED: { icon: CircleCheck, tint: 'bg-blue-50 text-blue-700' },
   QUOTE_RESPONDED: { icon: CircleCheck, tint: 'bg-success-50 text-success-700' },
 };
 
@@ -112,7 +112,7 @@ async function Inbox({
                           {unread ? (
                             <span
                               aria-hidden
-                              className="size-2 shrink-0 rounded-full bg-orange-600"
+                              className="size-2 shrink-0 rounded-full bg-blue-600"
                             />
                           ) : null}
                           {unread ? <span className="sr-only">Unread: </span> : null}

@@ -27,13 +27,13 @@ export function Hero() {
         />
         <div className="relative container-page pt-14 pb-24 sm:pt-20 sm:pb-28 lg:pt-28 lg:pb-32">
           <div className="max-w-[40rem]">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-[0.08em] text-orange-200 uppercase ring-1 ring-white/20 backdrop-blur-sm">
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-[0.08em] text-blue-200 uppercase ring-1 ring-white/20 backdrop-blur-sm">
               Group fares for festival travel
             </p>
             <h1 id="hero-title" className="mt-5 text-display text-white">
               Go Home for the Festivals.
               <br />
-              <span className="text-orange-300">Not Broke.</span>
+              <span className="text-blue-300">Not Broke.</span>
             </h1>
             <p className="mt-5 max-w-[34rem] text-lg text-navy-100">
               Join travellers flying your route on your date. When the group is big enough, we ask

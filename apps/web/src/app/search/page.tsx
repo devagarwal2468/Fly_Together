@@ -1,180 +1,187 @@
+import { resolveCity } from '@ft/domain';
+import type { AirportDto, GroupDto } from '@ft/contracts';
 import { io } from 'next/cache';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
-import { CalendarSearch, Plus } from 'lucide-react';
-import { GroupCard, GroupCardSkeleton } from '@/components/groups/group-card';
+import { Plus, Users } from 'lucide-react';
+import {
+  FlightResults,
+  parseFlightView,
+  type FlightView,
+} from '@/components/flights/flight-results';
+import { GroupCard } from '@/components/groups/group-card';
 import { FeaturedGroups, FeaturedGroupsSkeleton } from '@/components/landing/featured-groups';
-import { SearchAside } from '@/components/search/search-aside';
 import { SearchCard } from '@/components/search/search-card';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
-import { cityShortName } from '@/lib/cities';
-import { cn } from '@/lib/cn';
-import { formatTravelDate, pluralize } from '@/lib/format';
-import { parseSearchParams, searchHref, type ParsedSearch } from '@/lib/search-params';
+import { formatTravelDateLong, pluralize } from '@/lib/format';
+import { localPlace, type Place } from '@/lib/places';
+import { parseSearchParams, type ParsedSearch } from '@/lib/search-params';
+import { searchFlights } from '@/lib/server/api/flights';
 import { searchGroups } from '@/lib/server/api/groups';
 
 export const metadata: Metadata = {
-  title: 'Find a travel group',
-  description: 'Search groups of travellers flying your route on your date.',
+  title: 'Search flights and groups',
+  description: 'Scheduled flights on your route, direct and with connections, and groups to join.',
 };
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
+type Ready = ParsedSearch & { from: string; to: string; date: string };
 
-const TOL_LABEL = ['Exact date', '± 1 day', '± 2 days', '± 3 days'];
-
-function ToleranceLinks({ p }: { p: ParsedSearch & { from: string; to: string; date: string } }) {
-  return (
-    <nav aria-label="Date flexibility" className="flex flex-wrap gap-1.5">
-      {TOL_LABEL.map((label, t) => (
-        <Link
-          key={t}
-          href={searchHref({ ...p, tolerance: t })}
-          aria-current={p.tolerance === t ? 'true' : undefined}
-          scroll={false}
-          className={cn(
-            'inline-flex h-9 items-center rounded-full border px-3 text-sm font-medium transition-colors',
-            p.tolerance === t
-              ? 'border-navy-900 bg-navy-900 text-white'
-              : 'border-gray-300 bg-white text-navy-800 hover:border-gray-400',
-          )}
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
+function placeOf(list: AirportDto[]): Place {
+  const codes = list.map((a) => a.code).join(',');
+  const first = list[0]!;
+  if (list.length === 1) {
+    return { codes, label: first.city, detail: first.name, badge: first.code };
+  }
+  // Several airports: one metro area ("Delhi NCR" lists Delhi, Noida, Ghaziabad) is named by its
+  // main airport's city; unrelated airports are listed.
+  const oneMetro = first.metro !== undefined && list.every((a) => a.metro === first.metro);
+  return {
+    codes,
+    label: oneMetro ? first.city : [...new Set(list.map((a) => a.city))].join(' / '),
+    detail: `All airports · ${codes.replace(/,/g, ', ')}`,
+    badge: 'ALL',
+  };
 }
 
-async function Results({ p }: { p: ParsedSearch & { from: string; to: string; date: string } }) {
-  const res = await searchGroups({
-    from: p.from,
-    to: p.to,
+function pageHref(p: Ready, v: FlightView): string {
+  const q = new URLSearchParams({ from: p.from, to: p.to, date: p.date, seats: String(p.seats) });
+  if (p.tolerance) q.set('tolerance', String(p.tolerance));
+  if (v.sort !== 'best') q.set('sort', v.sort);
+  if (v.maxStops === 0) q.set('stops', '0');
+  if (v.airline) q.set('airline', v.airline);
+  if (v.showAll) q.set('all', '1');
+  return `/search?${q.toString()}`;
+}
+
+/**
+ * Groups exist only between Indian airports with scheduled flights (the bundled list), one airport
+ * at each end. A city with several airports searches its listed ones, at most 4 pairs.
+ */
+function groupRoutes(p: Ready): { from: string; to: string }[] {
+  const listed = (codes: string) => codes.split(',').filter((c) => resolveCity(c)?.code === c);
+  const from = listed(p.from);
+  const to = listed(p.to);
+  return from.flatMap((f) => to.map((t) => ({ from: f, to: t }))).slice(0, 4);
+}
+
+async function Groups({ p, route }: { p: Ready; route: string }) {
+  const routes = groupRoutes(p);
+  const startHref = `/groups/new?${new URLSearchParams({
+    ...(routes[0] ?? { from: '', to: '' }),
     date: p.date,
-    returnDate: p.returnDate,
-    seats: p.seats,
-    toleranceDays: p.tolerance,
-  });
-  const route = `${cityShortName(p.from)} → ${cityShortName(p.to)}`;
-  if (!res.ok) {
+    seats: String(p.seats),
+  })}`;
+  if (routes.length === 0) {
+    return (
+      <Panel>
+        <p className="text-sm text-gray-600">
+          Groups are for flights within India for now, so there are none on this route.
+        </p>
+      </Panel>
+    );
+  }
+  const answers = await Promise.all(
+    routes.map((r) =>
+      searchGroups({
+        ...r,
+        date: p.date,
+        returnDate: p.returnDate,
+        seats: p.seats,
+        toleranceDays: p.tolerance,
+      }),
+    ),
+  );
+  const failed = answers.find((a) => !a.ok);
+  if (failed && !failed.ok) {
     return (
       <ServiceUnavailable
-        title="We couldn't search groups right now"
-        retryHref={searchHref(p)}
-        requestId={res.error.requestId}
+        title="Groups are not loading right now"
+        requestId={failed.error.requestId}
       >
-        <p>
-          The group service did not respond. Your search is saved in the address bar, so you can
-          retry.
-        </p>
+        <p>Flight results still work. Try again in a minute.</p>
       </ServiceUnavailable>
     );
   }
-  const groups = res.data.groups;
-  const startHref = `/groups/new?${new URLSearchParams({ from: p.from, to: p.to, date: p.date, seats: String(p.seats) })}`;
+  const seen = new Set<string>();
+  const groups: GroupDto[] = answers
+    .flatMap((a) => (a.ok ? a.data.groups : []))
+    .filter((g) => !seen.has(g.id) && seen.add(g.id))
+    .sort((a, b) => a.travelDate.localeCompare(b.travelDate));
   return (
-    <div className="space-y-5">
-      <p role="status" className="text-sm text-gray-700">
-        <span className="font-semibold text-navy-950">
-          {pluralize(groups.length, 'group')} found
-        </span>{' '}
-        for {route} · {formatTravelDate(p.date)}
-        {p.tolerance ? ` ± ${p.tolerance} ${p.tolerance === 1 ? 'day' : 'days'}` : ''}
-        {p.returnDate ? ` · return ${formatTravelDate(p.returnDate)}` : ''}
-        {groups.length > 0
-          ? p.returnDate
-            ? '. One-way groups are included too. Join one, or start your own if none fits.'
-            : '. Groups with a return date are included too. Join one, or start your own if none fits.'
-          : ''}
+    <Panel>
+      <p role="status" className="text-sm text-gray-600">
+        {groups.length
+          ? `${pluralize(groups.length, 'group')} for ${route} on ${p.tolerance ? 'these dates' : 'this date'}.`
+          : `No group for ${route} on this date yet. Start one; others on this route can join.`}
       </p>
-      {groups.length === 0 ? (
-        <EmptyState
-          icon={<CalendarSearch aria-hidden />}
-          title={`No group for ${route} on ${formatTravelDate(p.date)} yet`}
-          action={
-            <>
-              <ButtonLink
-                href={startHref}
-                variant="accent"
-                icon={<Plus aria-hidden className="size-5" />}
-              >
-                Start a group for this route
-              </ButtonLink>
-              {p.tolerance < 3 ? (
-                <ButtonLink href={searchHref({ ...p, tolerance: 3 })} variant="secondary">
-                  Look ± 3 days
-                </ButtonLink>
-              ) : null}
-            </>
-          }
-        >
-          Start one and other travellers on this route can find and join it. It&apos;s free, and
-          nobody pays anything unless they confirm an airline quote.
-        </EmptyState>
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <ul className="grid gap-4">
-            {groups.map((g, i) => (
-              <li key={g.id}>
-                <GroupCard
-                  group={g}
-                  headingLevel="h2"
-                  layout="row"
-                  priorityPhoto={i === 0}
-                  className="h-full"
-                />
-              </li>
-            ))}
-          </ul>
-          <SearchAside route={route} startHref={startHref} />
-        </div>
-      )}
-    </div>
+      {groups.length ? (
+        <ul className="mt-4 space-y-4">
+          {groups.map((g) => (
+            <li key={g.id}>
+              <GroupCard group={g} headingLevel="h3" />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ButtonLink
+        href={startHref}
+        variant={groups.length ? 'secondary' : 'accent'}
+        block
+        className="mt-4"
+        icon={<Plus aria-hidden className="size-5" />}
+      >
+        Start a group
+      </ButtonLink>
+      <p className="mt-3 text-xs text-gray-500">
+        Free to start or join. You pay only if you accept the airline&apos;s group quote.
+      </p>
+    </Panel>
+  );
+}
+
+function Panel({ children }: { children: React.ReactNode }) {
+  return (
+    <section
+      aria-labelledby="groups-title"
+      className="rounded-2xl border border-gray-200 bg-white p-5"
+    >
+      <h2 id="groups-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900">
+        <Users aria-hidden className="size-5 text-blue-600" />
+        Fly together
+      </h2>
+      <div className="mt-2">{children}</div>
+    </section>
   );
 }
 
 async function SearchBody({ searchParams }: { searchParams: SP }) {
   await io(); // dates are formatted relative to today
-  const p = parseSearchParams(await searchParams);
-  const ready = p.from && p.to && p.date && p.errors.length === 0;
+  const sp = await searchParams;
+  const p = parseSearchParams(sp);
+  const ready = Boolean(p.from && p.to && p.date && p.errors.length === 0);
+  const flights = ready ? await searchFlights({ from: p.from!, to: p.to!, date: p.date! }) : null;
+  const fromPlace = p.from ? (flights?.ok ? placeOf(flights.data.from) : localPlace(p.from)) : null;
+  const toPlace = p.to ? (flights?.ok ? placeOf(flights.data.to) : localPlace(p.to)) : null;
+  const route = fromPlace && toPlace ? `${fromPlace.label} → ${toPlace.label}` : '';
+  const view = parseFlightView(sp);
+
   return (
     <>
-      <div className="border-b border-gray-200 bg-navy-50/60">
-        <div className="container-page py-6 sm:py-8">
-          <h1 className="text-h2 sm:text-h1">
-            {ready ? (
-              <>
-                {p.from} <span className="text-navy-400">→</span> {p.to}
-              </>
-            ) : (
-              'Find a travel group'
-            )}
-          </h1>
-          <p className="mt-1 text-gray-600">
-            {ready
-              ? `${cityShortName(p.from!)} to ${cityShortName(p.to!)} · ${formatTravelDate(p.date!)}${p.returnDate ? ` · return ${formatTravelDate(p.returnDate)}` : ''} · ${pluralize(p.seats, 'traveller')}`
-              : 'Search by route and date. Groups within a few days of your date can be included.'}
-          </p>
-          <div className="mt-5">
-            <SearchCard
-              key={`${p.from}-${p.to}-${p.date}-${p.seats}-${p.tolerance}`}
-              defaults={{
-                from: p.from,
-                to: p.to,
-                date: p.date,
-                returnDate: p.returnDate,
-                seats: p.seats,
-                tolerance: p.tolerance,
-              }}
-              ctaLabel="Search groups"
-              ctaVariant="primary"
-              showTolerance={!ready}
-              compact
-            />
-          </div>
+      <div className="border-b border-gray-100 bg-gray-50/60">
+        <div className="container-page py-5 sm:py-6">
+          <SearchCard
+            key={`${p.from}-${p.to}-${p.date}-${p.seats}`}
+            defaults={{
+              from: fromPlace,
+              to: toPlace,
+              date: p.date,
+              seats: p.seats,
+              tolerance: p.tolerance,
+            }}
+          />
         </div>
       </div>
       <div className="container-page py-8 sm:py-10">
@@ -188,35 +195,47 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
           </Alert>
         ) : null}
         {ready ? (
-          <div className="space-y-6">
-            <ToleranceLinks p={p as ParsedSearch & { from: string; to: string; date: string }} />
-            <Suspense
-              key={searchHref(p as ParsedSearch & { from: string; to: string; date: string })}
-              fallback={
-                <div
-                  className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
-                  aria-busy="true"
-                  aria-label="Searching groups"
-                >
-                  <div className="grid gap-4">
-                    <GroupCardSkeleton layout="row" />
-                    <GroupCardSkeleton layout="row" />
-                  </div>
-                  <div
-                    aria-hidden
-                    className="hidden h-72 rounded-2xl border border-gray-200 bg-navy-50/60 lg:block"
+          <>
+            <header className="mb-6">
+              <h1 className="text-h2 text-gray-900">{route}</h1>
+              <p className="mt-1 text-gray-600">
+                {formatTravelDateLong(p.date!)} · {pluralize(p.seats, 'traveller')}
+              </p>
+            </header>
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+              <div>
+                {flights?.ok ? (
+                  <FlightResults
+                    data={flights.data}
+                    view={view}
+                    hrefFor={(v) => pageHref(p as Ready, { ...view, showAll: false, ...v })}
                   />
-                </div>
-              }
-            >
-              <Results p={p as ParsedSearch & { from: string; to: string; date: string }} />
-            </Suspense>
-          </div>
+                ) : (
+                  <ServiceUnavailable
+                    title="Flights are not loading right now"
+                    requestId={flights?.ok === false ? flights.error.requestId : undefined}
+                  >
+                    <p>
+                      The flight service did not answer. Your search is in the address bar; try
+                      again.
+                    </p>
+                  </ServiceUnavailable>
+                )}
+              </div>
+              <div className="lg:sticky lg:top-24">
+                <Suspense
+                  fallback={<div aria-busy="true" className="h-64 rounded-2xl bg-gray-50" />}
+                >
+                  <Groups p={p as Ready} route={route} />
+                </Suspense>
+              </div>
+            </div>
+          </>
         ) : (
           <section aria-labelledby="forming-title" className="space-y-5">
-            <h2 id="forming-title" className="text-h3">
+            <h1 id="forming-title" className="text-h3">
               Groups forming now
-            </h2>
+            </h1>
             <Suspense fallback={<FeaturedGroupsSkeleton />}>
               <FeaturedGroups />
             </Suspense>
@@ -232,8 +251,8 @@ export default function SearchPage({ searchParams }: PageProps<'/search'>) {
     <Suspense
       fallback={
         <div className="container-page py-10" aria-busy="true">
-          <div className="h-10 w-64 rounded-md bg-gray-100" />
-          <div className="mt-6 h-20 rounded-2xl bg-gray-100" />
+          <div className="h-20 rounded-2xl bg-gray-100" />
+          <div className="mt-8 h-10 w-64 rounded-md bg-gray-100" />
         </div>
       }
     >

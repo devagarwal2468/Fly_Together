@@ -9,11 +9,16 @@ const credits = JSON.parse(
   readFileSync(path.join(web, 'src/content/image-credits.json'), 'utf8'),
 ) as Array<{ file: string; license: string; author: string; sourceUrl: string }>;
 
-/** Licences we may use on a public site without asking anyone: no NC, no ND. */
-const ALLOWED = /^(CC0( 1\.0)?|Public domain|CC BY( \d\.\d)?|CC BY-SA( \d\.\d)?)$/i;
+/**
+ * Licences we may use on a public site without asking anyone: no NC, no ND. The Unsplash License
+ * allows use on a website without permission (it forbids selling unaltered copies and building a
+ * competing photo service, neither of which we do); Unsplash+ photos are not allowed.
+ */
+const ALLOWED =
+  /^(CC0( 1\.0)?|Public domain|CC BY( \d\.\d)?|CC BY-SA( \d\.\d)?|Unsplash License)$/i;
 
 describe('photo licences (every photo on the site)', () => {
-  it('uses only CC0, public domain, CC BY or CC BY-SA', () => {
+  it('uses only CC0, public domain, CC BY, CC BY-SA or the (free) Unsplash License', () => {
     const bad = credits.filter((c) => !ALLOWED.test(c.license.trim()));
     expect(bad.map((c) => `${c.file}: ${c.license}`)).toEqual([]);
   });
@@ -21,7 +26,11 @@ describe('photo licences (every photo on the site)', () => {
   it('names an author and a source page for every photo', () => {
     for (const c of credits) {
       expect(c.author.trim(), c.file).not.toBe('');
-      expect(c.sourceUrl, c.file).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(c.sourceUrl, c.file).toMatch(
+        c.license === 'Unsplash License'
+          ? /^https:\/\/unsplash\.com\/photos\/[\w-]+$/
+          : /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/,
+      );
     }
   });
 

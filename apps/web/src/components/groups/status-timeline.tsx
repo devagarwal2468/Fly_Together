@@ -17,7 +17,7 @@ function Node({ state, index }: { state: StageState; index: number }) {
       className={cn(
         'relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold',
         state === 'complete' && 'bg-navy-900 text-white',
-        state === 'current' && 'bg-white ring-2 ring-orange-600',
+        state === 'current' && 'bg-white ring-2 ring-blue-600',
         state === 'upcoming' && 'bg-white text-gray-600 ring-1 ring-gray-300',
         state === 'blocked' && 'bg-white text-danger-600 ring-2 ring-danger-600',
       )}
@@ -25,7 +25,7 @@ function Node({ state, index }: { state: StageState; index: number }) {
       {state === 'complete' ? (
         <Check className="size-4 motion-safe:animate-fade-in" strokeWidth={3} />
       ) : state === 'current' ? (
-        <span className="size-2.5 rounded-full bg-orange-600" />
+        <span className="size-2.5 rounded-full bg-blue-600" />
       ) : state === 'blocked' ? (
         <X className="size-4" strokeWidth={3} />
       ) : (
@@ -65,7 +65,7 @@ export function StatusTimeline({
               className={cn(
                 'h-1.5 w-5 rounded-full',
                 s.state === 'complete' && 'bg-navy-900',
-                s.state === 'current' && 'bg-orange-500',
+                s.state === 'current' && 'bg-blue-500',
                 s.state === 'upcoming' && 'bg-gray-200',
                 s.state === 'blocked' && 'bg-danger-500',
               )}
@@ -114,7 +114,7 @@ export function StatusTimeline({
                 <span className="sr-only">{SR[s.state]}: </span>
                 {s.label}
                 {s.state === 'current' ? (
-                  <span className="ml-2 inline-block rounded-xs bg-orange-50 px-1.5 py-px align-middle text-xs font-semibold text-orange-700">
+                  <span className="ml-2 inline-block rounded-xs bg-blue-50 px-1.5 py-px align-middle text-xs font-semibold text-blue-700">
                     Now
                   </span>
                 ) : null}

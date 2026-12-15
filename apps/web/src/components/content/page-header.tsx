@@ -22,7 +22,7 @@ export function PageHeader({
       <div className="container-page py-10 md:py-14">
         <div className="max-w-[42rem]">
           {eyebrow ? (
-            <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
+            <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">
               {eyebrow}
             </p>
           ) : null}

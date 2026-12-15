@@ -12,7 +12,7 @@ export default function CreditsPage() {
   const photos = allPhotos();
   return (
     <div className="container-page py-10 md:py-16">
-      <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">Credits</p>
+      <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">Credits</p>
       <h1 className="mt-2 text-h1">Photo credits</h1>
       <p className="mt-3 max-w-2xl text-lg text-gray-600">
         The photos on this site come from Wikimedia Commons and are used under the licence shown

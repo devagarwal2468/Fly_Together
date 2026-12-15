@@ -8,3 +8,4 @@ package-lock.json
 playwright-report
 test-results
 packages/flights/data/*.json
+packages/flights/data/IMPORT_REPORT.md

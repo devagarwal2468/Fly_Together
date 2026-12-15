@@ -2,6 +2,7 @@ import { STATUS_LABELS, STATUS_ORDER } from '@ft/domain';
 import { BadgeCheck, IdCard, Info, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { PageHeader } from '@/components/content/page-header';
+import { Faq } from '@/components/landing/faq';
 import { Prose } from '@/components/content/prose';
 import { StatusTimeline } from '@/components/groups/status-timeline';
 import { ButtonLink } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export default function HowItWorksPage() {
       <section aria-labelledby="stages-title" className="py-12 md:py-20">
         <div className="container-page">
           <div className="max-w-[42rem]">
-            <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
+            <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">
               Six stages
             </p>
             <h2 id="stages-title" className="mt-2 text-h2">
@@ -105,9 +106,7 @@ export default function HowItWorksPage() {
       >
         <div className="container-page grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
           <div>
-            <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
-              Fares
-            </p>
+            <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">Fares</p>
             <h2 id="fares-title" className="mt-2 text-h2">
               Every price says what it is.
             </h2>
@@ -201,6 +200,7 @@ export default function HowItWorksPage() {
           </aside>
         </div>
       </section>
+      <Faq />
     </>
   );
 }
