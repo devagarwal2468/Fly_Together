@@ -69,6 +69,8 @@ no direct flight (shortest / timing / price), and a calm minimal redesign with b
 - Checked by script in Chrome (verified): 15/15 clicks pass (sort, direct only, airline menu, row expand, cheapest
   tile scroll, offers links, phone jump); no horizontal overflow at 1440/1366/390 on 12 pages; no console errors.
 - SerpApi usage: 7 of 250 this month (verified via the free account API).
+- Gates (verified): typecheck, lint, format 0; 132 files, 1,210 passed, 3 skipped; web build OK; E2E chrome 5/5 and
+  mobile-chrome 5/5 (mobile first hit the sign-up rate limit "Too many attempts", passed on rerun 5 min later).
 - Commits on local `feat/flight-search` (not pushed): `83d272e` + the review fixes commit.
 
 Known limits: DGCA's approved schedule is not what is actually flown (cancellations, retimings); reuse terms
