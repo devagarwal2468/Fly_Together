@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FlightSearchResponse, PlaceDto } from '@ft/contracts';
 import { silentLogger } from '@ft/platform/testing';
 import { buildApp } from '../../src/app';
@@ -142,5 +142,45 @@ describe('health and source', () => {
       schedule: { publishedDate: '2026-10-22' },
     });
     expect((res.json() as { airports: number }).airports).toBeGreaterThan(4000);
+  });
+});
+
+describe('GET /flights/fares', () => {
+  it('says "not connected" when no fare source is configured', async () => {
+    const res = await get('/flights/fares?from=GOI,GOX&to=HYD&date=2099-01-01');
+    // Dates far ahead are refused before any fare search is spent.
+    expect(res.statusCode).toBe(400);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const ok = await get(`/flights/fares?from=GOI,GOX&to=HYD&date=${today}`);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ status: 'not-connected', offers: [] });
+    expect(ok.headers['cache-control']).toBe('no-store');
+  });
+
+  it('refuses unknown airports, same airports and past dates without searching', async () => {
+    expect((await get('/flights/fares?from=ZZZ&to=HYD&date=2027-01-20')).statusCode).toBe(400);
+    expect((await get('/flights/fares?from=HYD&to=HYD&date=2027-01-20')).statusCode).toBe(400);
+    expect((await get('/flights/fares?from=GOI&to=HYD&date=2020-01-01')).statusCode).toBe(400);
+  });
+
+  it('serves live prices from the configured source', async () => {
+    const quote = vi.fn(async () => ({
+      insights: { lowest: 4054, level: 'typical', typicalLow: 2850, typicalHigh: 5700 },
+      offers: [],
+    }));
+    const live = await buildApp({
+      logger: silentLogger(),
+      data: loadBundledData(),
+      fareSource: { quote, searchesLeft: async () => 200 },
+    });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const res = await live.inject({
+      method: 'GET',
+      url: `/flights/fares?from=GOI,GOX&to=HYD&date=${today}`,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'ok', insights: { lowest: 4054 } });
+    expect(quote).toHaveBeenCalledWith(['GOI', 'GOX'], ['HYD'], today);
+    await live.close();
   });
 });

@@ -4,6 +4,16 @@
 //        npm run dev -- --api   (backend only, no web)
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+
+// Optional provider keys from the git-ignored .env at the repo root. Each goes only to the service
+// that uses it (never to every process); values are never printed.
+const dotenv = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
+const pick = (...names) =>
+  Object.fromEntries(
+    names.filter((n) => dotenv[n] || process.env[n]).map((n) => [n, dotenv[n] ?? process.env[n]]),
+  );
 
 // One Ed25519 event key pair per producer (security review F9), fresh at every start: no event
 // key is committed. Producers get their private key, consumers only public keys (base64 DER).
@@ -72,6 +82,7 @@ const procs = [
     {
       SERVICE_NAME: 'flights',
       PORT: '4004',
+      ...pick('SERPAPI_API_KEY', 'FARE_CACHE_MINUTES', 'FARE_DAILY_LIMIT', 'FARE_SEARCH_RESERVE'),
     },
   ],
   [

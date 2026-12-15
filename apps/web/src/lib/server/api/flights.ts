@@ -1,5 +1,5 @@
 import 'server-only';
-import { FlightSearchResponse, PlaceDto } from '@ft/contracts';
+import { FareResponse, FlightSearchResponse, PlaceDto } from '@ft/contracts';
 import { z } from 'zod';
 import { api } from './client';
 
@@ -15,5 +15,13 @@ export function searchFlights(q: { from: string; to: string; date: string }) {
   return api('/api/flights/search', {
     query: { from: q.from, to: q.to, date: q.date },
     schema: FlightSearchResponse,
+  });
+}
+
+/** Live prices (Google Flights via SerpApi), cached and rationed by the flights service. */
+export function searchFares(q: { from: string; to: string; date: string }) {
+  return api('/api/flights/fares', {
+    query: { from: q.from, to: q.to, date: q.date },
+    schema: FareResponse,
   });
 }

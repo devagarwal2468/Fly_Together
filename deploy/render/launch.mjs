@@ -109,7 +109,14 @@ export const PASSTHROUGH = Object.freeze({
     'MAX_ACTIVE_GROUPS_PER_USER',
   ],
   notifications: ['NOTIFY_EMAIL_LOG', 'NOTIFY_SMS_LOG'],
-  flights: ['SEARCH_CACHE_SIZE', 'PUBLIC_CACHE_SECONDS'],
+  flights: [
+    'SEARCH_CACHE_SIZE',
+    'PUBLIC_CACHE_SECONDS',
+    'SERPAPI_API_KEY',
+    'FARE_CACHE_MINUTES',
+    'FARE_DAILY_LIMIT',
+    'FARE_SEARCH_RESERVE',
+  ],
   gateway: [
     'CORS_ORIGINS',
     'EDGE_PROXY_SECRET',

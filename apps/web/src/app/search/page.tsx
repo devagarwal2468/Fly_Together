@@ -1,5 +1,5 @@
 import { resolveCity } from '@ft/domain';
-import type { AirportDto, GroupDto } from '@ft/contracts';
+import type { AirportDto, FareResponse, FlightSearchResponse, GroupDto } from '@ft/contracts';
 import { io } from 'next/cache';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
@@ -18,7 +18,7 @@ import { ServiceUnavailable } from '@/components/ui/service-unavailable';
 import { formatTravelDateLong, pluralize } from '@/lib/format';
 import { localPlace, type Place } from '@/lib/places';
 import { parseSearchParams, type ParsedSearch } from '@/lib/search-params';
-import { searchFlights } from '@/lib/server/api/flights';
+import { searchFares, searchFlights } from '@/lib/server/api/flights';
 import { searchGroups } from '@/lib/server/api/groups';
 
 export const metadata: Metadata = {
@@ -142,6 +142,42 @@ async function Groups({ p, route }: { p: Ready; route: string }) {
   );
 }
 
+/** Fares never fail the page: a failed call reads as "unavailable". */
+async function loadFares(q: { from: string; to: string; date: string }): Promise<FareResponse> {
+  const res = await searchFares(q);
+  if (res.ok) return res.data;
+  return {
+    status: 'unavailable',
+    source: { name: 'Google Flights via SerpApi', url: 'https://www.google.com/travel/flights' },
+    currency: 'INR',
+    retrievedAt: null,
+    insights: null,
+    offers: [],
+  };
+}
+
+/** Streams in once prices arrive; until then the same list shows without prices. */
+async function PricedFlights({
+  data,
+  view,
+  p,
+  fares,
+}: {
+  data: FlightSearchResponse;
+  view: FlightView;
+  p: Ready;
+  fares: Promise<FareResponse>;
+}) {
+  return (
+    <FlightResults
+      data={data}
+      view={view}
+      hrefFor={(v) => pageHref(p, { ...view, showAll: false, ...v })}
+      fares={await fares}
+    />
+  );
+}
+
 function Panel({ children }: { children: React.ReactNode }) {
   return (
     <section
@@ -162,6 +198,8 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const p = parseSearchParams(sp);
   const ready = Boolean(p.from && p.to && p.date && p.errors.length === 0);
+  // Prices are slower (a live search): start them first and stream them in after the list.
+  const fares = ready ? loadFares({ from: p.from!, to: p.to!, date: p.date! }) : null;
   const flights = ready ? await searchFlights({ from: p.from!, to: p.to!, date: p.date! }) : null;
   const fromPlace = p.from ? (flights?.ok ? placeOf(flights.data.from) : localPlace(p.from)) : null;
   const toPlace = p.to ? (flights?.ok ? placeOf(flights.data.to) : localPlace(p.to)) : null;
@@ -204,12 +242,19 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
             </header>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div>
-                {flights?.ok ? (
-                  <FlightResults
-                    data={flights.data}
-                    view={view}
-                    hrefFor={(v) => pageHref(p as Ready, { ...view, showAll: false, ...v })}
-                  />
+                {flights?.ok && fares ? (
+                  <Suspense
+                    fallback={
+                      <FlightResults
+                        data={flights.data}
+                        view={view}
+                        hrefFor={(v) => pageHref(p as Ready, { ...view, showAll: false, ...v })}
+                        fares={null}
+                      />
+                    }
+                  >
+                    <PricedFlights data={flights.data} view={view} p={p as Ready} fares={fares} />
+                  </Suspense>
                 ) : (
                   <ServiceUnavailable
                     title="Flights are not loading right now"

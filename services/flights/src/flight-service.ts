@@ -92,6 +92,11 @@ export class FlightService {
     return toAirportDto(a);
   }
 
+  /** Catalogue airports for the codes; ValidationError naming any unknown code. */
+  airports(codes: readonly string[], field: 'from' | 'to'): Airport[] {
+    return this.resolve(codes, field);
+  }
+
   private resolve(codes: readonly string[], field: 'from' | 'to'): Airport[] {
     const unknown = codes.filter((c) => !this.index.get(c));
     if (unknown.length) {

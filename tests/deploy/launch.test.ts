@@ -94,10 +94,18 @@ describe('all-in-one launcher', () => {
     expect(envs.groups).not.toHaveProperty('IDENTITY_HASH_SECRET');
     expect(envs.identity).not.toHaveProperty('EDGE_PROXY_SECRET');
     expect(envs.identity.ADMIN_PASSWORD).toBe(hostEnv.ADMIN_PASSWORD);
-    // Flights holds public reference data only: no keys, no database, no admin account.
+    // Flights holds public reference data and, when set, only the fare-source key: no platform
+    // keys, no database, no admin account. Other services never get the fare-source key.
     expect(Object.keys(envs.flights).filter((k) => /KEY|SECRET|DATABASE|PASSWORD/.test(k))).toEqual(
       [],
     );
+    const withFares = serviceEnvs({ ...hostEnv, SERPAPI_API_KEY: 'a'.repeat(64) });
+    expect(
+      Object.keys(withFares.flights).filter((k) => /KEY|SECRET|DATABASE|PASSWORD/.test(k)),
+    ).toEqual(['SERPAPI_API_KEY']);
+    for (const name of ['identity', 'groups', 'notifications', 'gateway'] as const)
+      expect(withFares[name]).not.toHaveProperty('SERPAPI_API_KEY');
+    expect(loadFlightsConfig(withFares.flights).SERPAPI_API_KEY).toBe('a'.repeat(64));
   });
 
   it('gives local runs without DATABASE_URL one PGlite folder per service', () => {

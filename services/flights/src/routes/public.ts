@@ -1,12 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import { AirportSearchQuery, FlightSearchQuery } from '@ft/contracts';
+import { AirportSearchQuery, FareQuery, FlightSearchQuery } from '@ft/contracts';
+import { ValidationError } from '@ft/platform';
 import { z } from 'zod';
+import type { FareService } from '../fares/fare-service';
 import type { FlightService } from '../flight-service';
 
 const CodeParams = z.object({ code: z.string().regex(/^[A-Za-z]{3}$/, 'Use a 3-letter code') });
 
 export interface PublicRouteOptions {
   service: FlightService;
+  fares: FareService;
   /** Cache-Control max-age for answers that only change when the data files change. */
   cacheSeconds: number;
 }
@@ -30,6 +33,36 @@ export function publicRoutes(app: FastifyInstance, o: PublicRouteOptions): void 
   app.get('/flights/search', async (req, reply) => {
     const result = o.service.search(FlightSearchQuery.parse(req.query));
     reply.header('cache-control', cache);
+    return result;
+  });
+
+  /**
+   * Live prices. Codes are checked against the catalogue first, so a fare search is only ever
+   * spent on real airports. Cached privately for 10 minutes: prices move.
+   */
+  app.get('/flights/fares', async (req, reply) => {
+    const q = FareQuery.parse(req.query);
+    const from = o.service.airports(q.from, 'from');
+    const to = o.service.airports(q.to, 'to');
+    if (from.some((a) => to.some((b) => a.code === b.code))) {
+      throw new ValidationError('Origin and destination must differ', [
+        { path: 'to', message: 'Origin and destination must differ' },
+      ]);
+    }
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const last = new Date(`${today}T00:00:00Z`);
+    last.setUTCDate(last.getUTCDate() + 330);
+    if (q.date < today || q.date > last.toISOString().slice(0, 10)) {
+      throw new ValidationError('Fares are available from today to about 11 months ahead', [
+        { path: 'date', message: 'Choose a date from today to about 11 months ahead' },
+      ]);
+    }
+    const result = await o.fares.fares(
+      from.map((a) => a.code),
+      to.map((a) => a.code),
+      q.date,
+    );
+    reply.header('cache-control', result.status === 'ok' ? 'private, max-age=600' : 'no-store');
     return result;
   });
 

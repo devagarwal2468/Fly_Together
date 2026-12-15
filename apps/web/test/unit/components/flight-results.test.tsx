@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import type { FlightSearchResponse, ItineraryDto } from '@ft/contracts';
+import type { FareOfferDto, FareResponse, FlightSearchResponse, ItineraryDto } from '@ft/contracts';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   duration,
   filterFlights,
   FlightResults,
+  itineraryKey,
+  priceIndex,
   parseFlightView,
   sortFlights,
 } from '@/components/flights/flight-results';
@@ -126,9 +128,139 @@ const base: FlightSearchResponse = {
   fares: { status: 'not-connected' },
 };
 
+const fareSource = {
+  name: 'Google Flights via SerpApi',
+  url: 'https://www.google.com/travel/flights',
+};
+const notConnected: FareResponse = {
+  status: 'not-connected',
+  source: fareSource,
+  currency: 'INR',
+  retrievedAt: null,
+  insights: null,
+  offers: [],
+};
+const offer = (
+  key: string,
+  price: number | null,
+  dep: string,
+  arr: string,
+  stops = 0,
+): FareOfferDto => ({
+  key,
+  price,
+  stops,
+  durationMin: 60,
+  legs: key.split('+').map((k) => ({
+    flightNumber: `${k.slice(0, 2)} ${k.slice(2)}`,
+    airline: 'IndiGo',
+    from: 'GOI',
+    to: 'HYD',
+    departDate: '2027-01-20',
+    departTime: dep,
+    arriveDate: '2027-01-20',
+    arriveTime: arr,
+    durationMin: 60,
+    aircraft: '',
+  })),
+});
+const priced: FareResponse = {
+  ...notConnected,
+  status: 'ok',
+  retrievedAt: '2026-12-15T13:10:00Z',
+  insights: { lowest: 4054, level: 'typical', typicalLow: 2850, typicalHigh: 5700 },
+  offers: [
+    offer('6E1', 4582, '13:30', '14:30'), // scheduled itinerary "a" and "c"'s first leg share 6E 1
+    offer('6E6631', 4054, '09:00', '10:20'), // not in the timetable
+  ],
+};
+
+describe('prices', () => {
+  it('index prices by the flights of an itinerary', () => {
+    expect(itineraryKey(direct)).toBe('6E1');
+    expect(itineraryKey(oneStop)).toBe('6E1+AI1');
+    expect(priceIndex(priced).get('6E1')).toBe(4582);
+    expect(priceIndex(notConnected).size).toBe(0);
+  });
+  it('sorts cheapest first, unknown prices last', () => {
+    const prices = new Map([
+      ['AI1', 3000],
+      ['6E1', 4582],
+    ]);
+    expect(sortFlights([direct, late, oneStop], 'cheapest', prices).map((i) => i.id)).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+  });
+});
+
 describe('<FlightResults>', () => {
+  it('shows live prices, the price level, Google-only flights and timetable differences', () => {
+    render(
+      <FlightResults
+        data={base}
+        view={parseFlightView({})}
+        hrefFor={() => '/search'}
+        fares={priced}
+      />,
+    );
+    expect(screen.getByText('From ₹4,054.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Prices are typical for this route \(usually ₹2,850–₹5,700\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cheapest' })).toBeInTheDocument();
+    expect(screen.getAllByText('₹4,582').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('No price').length).toBe(2);
+    expect(screen.getByRole('heading', { name: 'More on Google Flights' })).toBeInTheDocument();
+    expect(screen.getByText('6E 6631')).toBeInTheDocument();
+    expect(screen.getByText(/Google Flights lists 6E 1 13:30–14:30/)).toBeInTheDocument();
+  });
+
+  it('says prices are loading, paused or unavailable, never guessed', () => {
+    render(
+      <FlightResults data={base} view={parseFlightView({})} hrefFor={() => '/'} fares={null} />,
+    );
+    expect(screen.getByText(/Checking today/)).toBeInTheDocument();
+    cleanup();
+    render(
+      <FlightResults
+        data={base}
+        view={parseFlightView({ sort: 'cheapest' })}
+        hrefFor={() => '/'}
+        fares={{ ...notConnected, status: 'limit-reached' }}
+      />,
+    );
+    expect(screen.getByText('Live prices are paused for today.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Cheapest' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Best' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('lists Google Flights options for a route abroad, cheapest first', () => {
+    const intl = { ...base, coverage: 'international' as const, itineraries: [] };
+    render(
+      <FlightResults data={intl} view={parseFlightView({})} hrefFor={() => '/'} fares={priced} />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '2 options on Google Flights, cheapest first',
+    );
+    // Row prices only: the ₹199 in the note is our own per-seat fee.
+    const prices = screen
+      .getAllByText(/^₹[\d,]+$/)
+      .map((e) => e.textContent)
+      .filter((t) => t !== '₹199');
+    expect(prices.slice(0, 2)).toEqual(['₹4,054', '₹4,582']);
+  });
+
   it('shows the summary, every option, a self-transfer warning and no prices', () => {
-    render(<FlightResults data={base} view={parseFlightView({})} hrefFor={() => '/search'} />);
+    render(
+      <FlightResults
+        data={base}
+        view={parseFlightView({})}
+        hrefFor={() => '/search'}
+        fares={notConnected}
+      />,
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       '2 direct flights this day · 14 a week (IndiGo 14) · 514 km',
     );
@@ -145,15 +277,17 @@ describe('<FlightResults>', () => {
         data={{ ...base, coverage: 'international', itineraries: [] }}
         view={parseFlightView({})}
         hrefFor={() => '/'}
+        fares={notConnected}
       />,
     );
-    expect(screen.getByText('International schedules are coming')).toBeInTheDocument();
+    expect(screen.getByText('International flights need live data')).toBeInTheDocument();
     cleanup();
     render(
       <FlightResults
         data={{ ...base, coverage: 'outside-dates', itineraries: [] }}
         view={parseFlightView({})}
         hrefFor={() => '/'}
+        fares={notConnected}
       />,
     );
     expect(screen.getByText(/covers .*25 October 2026/)).toBeInTheDocument();

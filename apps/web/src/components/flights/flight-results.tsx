@@ -1,12 +1,18 @@
-import type { FlightSearchResponse, ItineraryDto } from '@ft/contracts';
-import { AlertTriangle, ChevronDown, Info } from 'lucide-react';
+import {
+  flightKey,
+  type FareOfferDto,
+  type FareResponse,
+  type FlightSearchResponse,
+  type ItineraryDto,
+} from '@ft/contracts';
+import { AlertTriangle, ChevronDown, Info, LoaderCircle } from 'lucide-react';
 import Link from 'next/link';
 import { Money } from '@/components/ui/money';
 import { cn } from '@/lib/cn';
-import { formatTravelDateLong } from '@/lib/format';
+import { formatTimeOfDay, formatTravelDateLong, moneyText } from '@/lib/format';
 import { PLATFORM_FEE_PER_SEAT_PAISE } from '@/lib/savings';
 
-export type FlightSort = 'best' | 'fastest' | 'earliest' | 'departure';
+export type FlightSort = 'best' | 'cheapest' | 'fastest' | 'earliest' | 'departure';
 export interface FlightView {
   sort: FlightSort;
   /** 0 = direct only, otherwise at most 2 stops. */
@@ -17,6 +23,7 @@ export interface FlightView {
 
 const SORTS: { key: FlightSort; label: string }[] = [
   { key: 'best', label: 'Best' },
+  { key: 'cheapest', label: 'Cheapest' },
   { key: 'fastest', label: 'Fastest' },
   { key: 'earliest', label: 'Earliest arrival' },
   { key: 'departure', label: 'Departure time' },
@@ -47,10 +54,31 @@ const arrival = (i: ItineraryDto) => {
 };
 const departure = (i: ItineraryDto) => `${i.legs[0]!.departDate} ${i.legs[0]!.departTime}`;
 
-/** The service returns itineraries in "best" order; the other orders are plain re-sorts. */
-export function sortFlights(list: ItineraryDto[], sort: FlightSort): ItineraryDto[] {
+/** "6E374+AI3317": the flights of an itinerary, in the form fare offers are keyed by. */
+export const itineraryKey = (i: { legs: { flightNumber: string }[] }) =>
+  i.legs.map((l) => flightKey(l.flightNumber)).join('+');
+
+/** Price per itinerary key, from a fare answer (only priced offers). */
+export function priceIndex(fares: FareResponse | null): Map<string, number> {
+  const m = new Map<string, number>();
+  if (fares?.status === 'ok')
+    for (const o of fares.offers) if (o.price !== null && !m.has(o.key)) m.set(o.key, o.price);
+  return m;
+}
+
+/**
+ * The service returns itineraries in "best" order; the other orders are plain re-sorts.
+ * Cheapest puts flights without a known price last.
+ */
+export function sortFlights(
+  list: ItineraryDto[],
+  sort: FlightSort,
+  prices: Map<string, number> = new Map(),
+): ItineraryDto[] {
   if (sort === 'best') return list;
+  const price = (i: ItineraryDto) => prices.get(itineraryKey(i)) ?? Number.POSITIVE_INFINITY;
   const by: Record<Exclude<FlightSort, 'best'>, (a: ItineraryDto, b: ItineraryDto) => number> = {
+    cheapest: (a, b) => price(a) - price(b) || departure(a).localeCompare(departure(b)),
     fastest: (a, b) => a.durationMin - b.durationMin || departure(a).localeCompare(departure(b)),
     earliest: (a, b) => arrival(a).localeCompare(arrival(b)) || a.durationMin - b.durationMin,
     departure: (a, b) => departure(a).localeCompare(departure(b)) || a.durationMin - b.durationMin,
@@ -66,7 +94,32 @@ export function filterFlights(list: ItineraryDto[], v: FlightView): ItineraryDto
 
 const TAG_LABEL = { best: 'Best', fastest: 'Fastest', earliest: 'Earliest' } as const;
 
-function Itinerary({ it, date }: { it: ItineraryDto; date: string }) {
+function PriceCell({ price, known }: { price: number | undefined; known: boolean }) {
+  if (!known) return null;
+  return (
+    <div className="w-20 shrink-0 text-right">
+      {price !== undefined ? (
+        <p className="text-base font-semibold text-gray-900 tabular">
+          {moneyText(price * 100, { round: true })}
+        </p>
+      ) : (
+        <p className="text-xs text-gray-400">No price</p>
+      )}
+    </div>
+  );
+}
+
+function Itinerary({
+  it,
+  date,
+  offer,
+  pricesKnown,
+}: {
+  it: ItineraryDto;
+  date: string;
+  offer: FareOfferDto | undefined;
+  pricesKnown: boolean;
+}) {
   const first = it.legs[0]!;
   const last = it.legs[it.legs.length - 1]!;
   const airlines = [...new Set(it.legs.map((l) => l.airlineName))];
@@ -134,6 +187,7 @@ function Itinerary({ it, date }: { it: ItineraryDto; date: string }) {
             </p>
             <p className="text-xs text-gray-500">{last.to}</p>
           </div>
+          <PriceCell price={offer?.price ?? undefined} known={pricesKnown} />
           <ChevronDown
             aria-hidden
             className="size-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180"
@@ -180,6 +234,14 @@ function Itinerary({ it, date }: { it: ItineraryDto; date: string }) {
             );
           })}
         </ol>
+        {offer && timesDiffer(it, offer) ? (
+          <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+            Google Flights lists{' '}
+            {offer.legs.map((l) => `${l.flightNumber} ${l.departTime}–${l.arriveTime}`).join(', ')}.
+            The DGCA timetable above was filed in October; the airline&apos;s current time is more
+            likely right.
+          </p>
+        ) : null}
         <p className="mt-4 text-xs text-gray-500">
           {formatTravelDateLong(first.departDate)} · {it.distanceKm.toLocaleString('en-IN')} km
           flown
@@ -188,6 +250,72 @@ function Itinerary({ it, date }: { it: ItineraryDto; date: string }) {
     </details>
   );
 }
+
+export function timesDiffer(it: ItineraryDto, offer: FareOfferDto): boolean {
+  return it.legs.some((l, i) => {
+    const o = offer.legs[i];
+    return !o || o.departTime !== l.departTime || o.arriveTime !== l.arriveTime;
+  });
+}
+
+function OfferRow({ o, date }: { o: FareOfferDto; date: string }) {
+  const first = o.legs[0]!;
+  const last = o.legs[o.legs.length - 1]!;
+  const airlines = [...new Set(o.legs.map((l) => l.airline).filter(Boolean))];
+  const dayShift = Math.round((Date.parse(last.arriveDate) - Date.parse(date)) / 86_400_000);
+  const stopsAt = o.legs.slice(1).map((l) => l.from);
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
+      <div className="min-w-0 sm:w-48 sm:shrink-0">
+        <p className="truncate text-sm font-medium text-gray-900">{airlines.join(' + ')}</p>
+        <p className="truncate text-xs text-gray-500">
+          {o.legs.map((l) => l.flightNumber).join(' · ')}
+        </p>
+      </div>
+      <div className="flex flex-1 items-center gap-3 sm:gap-5">
+        <div className="w-14 text-right">
+          <p className="text-lg font-semibold text-gray-900 tabular">{first.departTime}</p>
+          <p className="text-xs text-gray-500">{first.from}</p>
+        </div>
+        <div className="min-w-0 flex-1 text-center">
+          <p className="text-xs text-gray-500">{duration(o.durationMin)}</p>
+          <div aria-hidden className="my-1 h-px bg-gray-300" />
+          <p className={cn('truncate text-xs', o.stops ? 'text-gray-600' : 'text-success-700')}>
+            {o.stops === 0
+              ? 'Direct'
+              : `${o.stops} stop${o.stops > 1 ? 's' : ''} · ${stopsAt.join(', ')}`}
+          </p>
+        </div>
+        <div className="w-16">
+          <p className="text-lg font-semibold text-gray-900 tabular">
+            {last.arriveTime}
+            {dayShift > 0 ? (
+              <sup className="ml-0.5 text-xs font-medium text-warning-700">+{dayShift}</sup>
+            ) : null}
+          </p>
+          <p className="text-xs text-gray-500">{last.to}</p>
+        </div>
+        <PriceCell price={o.price ?? undefined} known />
+        <span aria-hidden className="size-4 shrink-0" />
+      </div>
+    </div>
+  );
+}
+
+function OfferList({ offers, date }: { offers: FareOfferDto[]; date: string }) {
+  return (
+    <ul className="space-y-2.5">
+      {offers.map((o) => (
+        <li key={o.key}>
+          <OfferRow o={o} date={date} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const byPrice = (a: FareOfferDto, b: FareOfferDto) =>
+  (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY);
 
 function ViewLink({
   href,
@@ -219,19 +347,45 @@ export function FlightResults({
   data,
   view,
   hrefFor,
+  fares,
 }: {
   data: FlightSearchResponse;
   view: FlightView;
   /** Builds the URL of this page with a changed view. */
   hrefFor: (v: Partial<FlightView>) => string;
+  /** Live prices; null while they are still loading. */
+  fares: FareResponse | null;
 }) {
   const { summary, source } = data;
+  const pricesKnown = fares?.status === 'ok';
   if (data.coverage === 'international') {
+    if (pricesKnown && fares.offers.length) {
+      const offers = [...fares.offers].sort(byPrice);
+      return (
+        <section aria-labelledby="flights-title" className="space-y-4">
+          <div>
+            <h2 id="flights-title" className="text-lg font-semibold text-gray-900">
+              Flights
+            </h2>
+            <p role="status" className="mt-1 text-sm text-gray-600">
+              {offers.length} options on Google Flights, cheapest first ·{' '}
+              {summary.distanceKm.toLocaleString('en-IN')} km
+            </p>
+          </div>
+          <PriceNote fares={fares} />
+          <OfferList offers={offers} date={data.date} />
+        </section>
+      );
+    }
     return (
-      <Notice title="International schedules are coming">
-        We have every airport, but flight timetables only for flights within India so far (from
-        DGCA). We will add international flights once a schedule data source is connected.
-      </Notice>
+      <div className="space-y-4">
+        <Notice title="International flights need live data">
+          We have every airport, but our own timetable covers flights within India (DGCA). Flights
+          abroad come from Google Flights, which is{' '}
+          {fares === null ? 'still loading' : 'not available right now'}.
+        </Notice>
+        {fares && fares.status !== 'ok' ? <PriceNote fares={fares} /> : null}
+      </div>
     );
   }
   if (data.coverage === 'outside-dates') {
@@ -242,7 +396,17 @@ export function FlightResults({
       </Notice>
     );
   }
-  const filtered = sortFlights(filterFlights(data.itineraries, view), view.sort);
+  const prices = priceIndex(fares);
+  const offerByKey = new Map((pricesKnown ? fares.offers : []).map((o) => [o.key, o]));
+  const sort = view.sort === 'cheapest' && !pricesKnown ? 'best' : view.sort;
+  const filtered = sortFlights(filterFlights(data.itineraries, view), sort, prices);
+  const scheduled = new Set(data.itineraries.map(itineraryKey));
+  const extra = pricesKnown
+    ? fares.offers
+        .filter((o) => !scheduled.has(o.key) && o.stops <= view.maxStops)
+        .sort(byPrice)
+        .slice(0, 8)
+    : [];
   const shown = view.showAll ? filtered : filtered.slice(0, FIRST_PAGE);
   const stopOptions =
     data.itineraries.some((i) => i.stops > 0) && data.itineraries.some((i) => i.stops === 0);
@@ -265,8 +429,8 @@ export function FlightResults({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {SORTS.map((s) => (
-          <ViewLink key={s.key} href={hrefFor({ sort: s.key })} current={view.sort === s.key}>
+        {SORTS.filter((s) => s.key !== 'cheapest' || pricesKnown).map((s) => (
+          <ViewLink key={s.key} href={hrefFor({ sort: s.key })} current={sort === s.key}>
             {s.label}
           </ViewLink>
         ))}
@@ -292,7 +456,7 @@ export function FlightResults({
           : null}
       </div>
 
-      <PriceNote />
+      <PriceNote fares={fares} />
 
       {shown.length === 0 ? (
         <Notice title="No flights match">
@@ -304,7 +468,12 @@ export function FlightResults({
         <ul className="space-y-2.5">
           {shown.map((it) => (
             <li key={it.id}>
-              <Itinerary it={it} date={data.date} />
+              <Itinerary
+                it={it}
+                date={data.date}
+                offer={offerByKey.get(itineraryKey(it))}
+                pricesKnown={pricesKnown}
+              />
             </li>
           ))}
         </ul>
@@ -319,6 +488,21 @@ export function FlightResults({
         </Link>
       ) : null}
 
+      {extra.length ? (
+        <section aria-labelledby="more-title" className="space-y-3 pt-4">
+          <div>
+            <h3 id="more-title" className="font-semibold text-gray-900">
+              More on Google Flights
+            </h3>
+            <p className="text-sm text-gray-600">
+              Sold today but not in the DGCA timetable above (new flights, or connections we
+              don&apos;t build).
+            </p>
+          </div>
+          <OfferList offers={extra} date={data.date} />
+        </section>
+      ) : null}
+
       <p className="text-xs leading-relaxed text-gray-500">
         Timetable: {source.name}, {source.season} (published{' '}
         {formatTravelDateLong(source.publishedDate)}). Airlines change times; confirm with the
@@ -329,14 +513,56 @@ export function FlightResults({
   );
 }
 
-function PriceNote() {
+const FEE = (
+  <>
+    our fee is <Money amount={PLATFORM_FEE_PER_SEAT_PAISE} size="inline" /> per seat
+  </>
+);
+
+function PriceNote({ fares }: { fares: FareResponse | null }) {
+  let title: string;
+  let body: React.ReactNode;
+  if (fares === null) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl bg-blue-50/70 px-4 py-3 text-sm text-gray-700">
+        <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-blue-600" />
+        Checking today&apos;s prices…
+      </div>
+    );
+  }
+  if (fares.status === 'ok') {
+    const i = fares.insights;
+    title = i?.lowest ? `From ${moneyText(i.lowest * 100, { round: true })}.` : 'Live prices.';
+    body = (
+      <>
+        {i?.level && i.typicalLow && i.typicalHigh
+          ? `Prices are ${i.level} for this route (usually ${moneyText(i.typicalLow * 100, { round: true })}–${moneyText(i.typicalHigh * 100, { round: true })}). `
+          : ''}
+        One adult, economy, one way, from Google Flights at{' '}
+        {fares.retrievedAt ? formatTimeOfDay(fares.retrievedAt) : ''} IST. Prices change; a group
+        fare comes from the airline&apos;s quote, and {FEE}.
+      </>
+    );
+  } else if (fares.status === 'limit-reached') {
+    title = 'Live prices are paused for today.';
+    body = <>We protect our free price searches. Try again tomorrow; {FEE}.</>;
+  } else if (fares.status === 'unavailable') {
+    title = "Prices didn't load.";
+    body = <>The price source did not answer. Reload in a minute; we never guess prices. {FEE}.</>;
+  } else {
+    title = 'Fares are not shown yet.';
+    body = (
+      <>
+        No live fare source is connected, and we don&apos;t guess prices. A group gets a real quote
+        from the airline; {FEE}.
+      </>
+    );
+  }
   return (
     <div className="flex gap-3 rounded-xl bg-blue-50/70 px-4 py-3 text-sm text-gray-700">
       <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-blue-600" />
       <p>
-        <span className="font-medium text-gray-900">Fares are not shown yet.</span> No live fare
-        source is connected, and we don&apos;t guess prices. A group gets a real quote from the
-        airline; our fee is <Money amount={PLATFORM_FEE_PER_SEAT_PAISE} size="inline" /> per seat.
+        <span className="font-medium text-gray-900">{title}</span> {body}
       </p>
     </div>
   );

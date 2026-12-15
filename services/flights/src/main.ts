@@ -2,6 +2,7 @@ import { createLogger, installGracefulShutdown } from '@ft/platform';
 import { buildApp } from './app';
 import { loadFlightsConfig } from './config';
 import { loadBundledData } from './data';
+import { SerpApiFareSource } from './fares/serpapi';
 
 /** Composition root: config → logger → data → buildApp → listen. */
 async function main(): Promise<void> {
@@ -25,7 +26,16 @@ async function main(): Promise<void> {
     data,
     cacheSize: config.SEARCH_CACHE_SIZE,
     cacheSeconds: config.PUBLIC_CACHE_SECONDS,
+    fareSource: config.SERPAPI_API_KEY
+      ? new SerpApiFareSource({ apiKey: config.SERPAPI_API_KEY })
+      : null,
+    fares: {
+      cacheMinutes: config.FARE_CACHE_MINUTES,
+      dailyLimit: config.FARE_DAILY_LIMIT,
+      reserve: config.FARE_SEARCH_RESERVE,
+    },
   });
+  logger.info({ fares: config.SERPAPI_API_KEY ? 'serpapi' : 'not connected' }, 'fare source');
   installGracefulShutdown(app);
   await app.listen({ host: config.HOST, port: config.PORT });
 }

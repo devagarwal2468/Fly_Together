@@ -14,6 +14,19 @@ export const flightsConfigSchema = baseConfigSchema
     SEARCH_CACHE_SIZE: z.coerce.number().int().min(0).max(100_000).default(2000),
     /** Browser/CDN cache lifetime for search answers, seconds. */
     PUBLIC_CACHE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(3600),
+    /** Live fares (Google Flights via SerpApi). Optional: without it, fares say "not connected". */
+    SERPAPI_API_KEY: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9]{20,128}$/, 'SERPAPI_API_KEY looks malformed')
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+    /** Fare answers are reused this long per route and date. */
+    FARE_CACHE_MINUTES: z.coerce.number().int().min(1).max(1440).default(360),
+    /** Most fare searches per day: the free plan has 250 a month. */
+    FARE_DAILY_LIMIT: z.coerce.number().int().min(0).max(10_000).default(25),
+    /** Searches always kept unused on the account. */
+    FARE_SEARCH_RESERVE: z.coerce.number().int().min(0).max(10_000).default(10),
   });
 
 export type FlightsConfig = z.infer<typeof flightsConfigSchema>;

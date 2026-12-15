@@ -139,3 +139,67 @@ export const FlightSearchResponse = z.object({
   fares: z.object({ status: z.enum(['not-connected']) }),
 });
 export type FlightSearchResponse = z.infer<typeof FlightSearchResponse>;
+
+export const FareQuery = z.object({
+  from: AirportCodes,
+  to: AirportCodes,
+  date: IsoDate,
+});
+export type FareQuery = z.infer<typeof FareQuery>;
+
+/** One flight of a priced offer, as the fare source reports it (local times). */
+export const FareLegDto = z.object({
+  flightNumber: z.string(),
+  airline: z.string(),
+  from: z.string(),
+  to: z.string(),
+  departDate: IsoDate,
+  departTime: z.string(),
+  arriveDate: IsoDate,
+  arriveTime: z.string(),
+  durationMin: z.number().int(),
+  aircraft: z.string(),
+});
+export type FareLegDto = z.infer<typeof FareLegDto>;
+
+export const FareOfferDto = z.object({
+  /** Normalised flight numbers in order ("6E374"), used to match scheduled itineraries. */
+  key: z.string(),
+  legs: z.array(FareLegDto).min(1),
+  durationMin: z.number().int(),
+  stops: z.number().int(),
+  /** One adult, economy, in rupees. Null when the source lists the flight without a price. */
+  price: z.number().int().nullable(),
+});
+export type FareOfferDto = z.infer<typeof FareOfferDto>;
+
+/**
+ * Live one-way economy prices for one adult. status: ok; not-connected (no fare source key);
+ * limit-reached (the free search quota is being protected); unavailable (the source failed).
+ */
+export const FareResponse = z.object({
+  status: z.enum(['ok', 'not-connected', 'limit-reached', 'unavailable']),
+  source: z.object({ name: z.string(), url: z.string() }),
+  currency: z.literal('INR'),
+  /** When the prices were fetched (ISO time); prices change after that. */
+  retrievedAt: z.string().nullable(),
+  insights: z
+    .object({
+      lowest: z.number().int().nullable(),
+      /** The source's own label: low, typical or high for this route. */
+      level: z.string().nullable(),
+      typicalLow: z.number().int().nullable(),
+      typicalHigh: z.number().int().nullable(),
+    })
+    .nullable(),
+  offers: z.array(FareOfferDto),
+});
+export type FareResponse = z.infer<typeof FareResponse>;
+
+/** "6E 0374" -> "6E374": the form used to match flights across sources. */
+export function flightKey(flightNumber: string): string {
+  const m = /^\s*([A-Z0-9]{2})\s*0*(\d+[A-Z]?)\s*$/i.exec(flightNumber);
+  return m
+    ? `${m[1]!.toUpperCase()}${m[2]!.toUpperCase()}`
+    : flightNumber.replace(/\s+/g, '').toUpperCase();
+}

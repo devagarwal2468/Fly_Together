@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { createHttpServer, type Logger } from '@ft/platform';
 import type { FlightsData } from './data';
+import { FareService } from './fares/fare-service';
+import type { FareSource } from './fares/serpapi';
 import { FlightService } from './flight-service';
 import { publicRoutes } from './routes/public';
 
@@ -9,6 +11,9 @@ export interface AppDeps {
   data: FlightsData;
   cacheSize?: number;
   cacheSeconds?: number;
+  /** Live fare source; null or absent means fares are "not connected". */
+  fareSource?: FareSource | null;
+  fares?: { cacheMinutes: number; dailyLimit: number; reserve: number };
 }
 
 /** Composes the flights service (used by main.ts and tests). */
@@ -24,6 +29,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     schedule: deps.data.schedule,
     ...(deps.cacheSize !== undefined ? { cacheSize: deps.cacheSize } : {}),
   });
-  publicRoutes(app, { service, cacheSeconds: deps.cacheSeconds ?? 3600 });
+  const fares = new FareService({
+    source: deps.fareSource ?? null,
+    logger: deps.logger,
+    cacheMinutes: deps.fares?.cacheMinutes ?? 360,
+    dailyLimit: deps.fares?.dailyLimit ?? 25,
+    reserve: deps.fares?.reserve ?? 10,
+  });
+  publicRoutes(app, { service, fares, cacheSeconds: deps.cacheSeconds ?? 3600 });
   return app;
 }
