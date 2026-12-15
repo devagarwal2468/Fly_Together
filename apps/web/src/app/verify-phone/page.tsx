@@ -56,7 +56,7 @@ async function VerifyBody({
         <Alert tone="success" role="status" title="Your mobile number is verified">
           {maskIndianMobile(user.phone)} is verified on this account. You can start and join groups.
         </Alert>
-        <ButtonLink href={next} variant="primary" size="lg" block>
+        <ButtonLink href={next} variant="accent" size="lg" block>
           Continue
         </ButtonLink>
         <p className="text-center text-sm">

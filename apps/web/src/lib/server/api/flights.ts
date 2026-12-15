@@ -1,5 +1,5 @@
 import 'server-only';
-import { FareResponse, FlightSearchResponse, PlaceDto } from '@ft/contracts';
+import { FareDealsResponse, FareResponse, FlightSearchResponse, PlaceDto } from '@ft/contracts';
 import { z } from 'zod';
 import { api } from './client';
 
@@ -24,4 +24,9 @@ export function searchFares(q: { from: string; to: string; date: string }) {
     query: { from: q.from, to: q.to, date: q.date },
     schema: FareResponse,
   });
+}
+
+/** Prices checked in the last few hours (spends no fare search). */
+export function getDeals() {
+  return api('/api/flights/deals', { schema: FareDealsResponse });
 }

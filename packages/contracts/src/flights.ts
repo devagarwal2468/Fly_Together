@@ -203,3 +203,23 @@ export function flightKey(flightNumber: string): string {
     ? `${m[1]!.toUpperCase()}${m[2]!.toUpperCase()}`
     : flightNumber.replace(/\s+/g, '').toUpperCase();
 }
+
+/** A route+date whose live price was checked recently (no new fare search is spent on deals). */
+export const FareDealDto = z.object({
+  from: z.array(z.string()),
+  to: z.array(z.string()),
+  /** City names for display ("London"), filled in by the flights service. */
+  fromCity: z.string().optional(),
+  toCity: z.string().optional(),
+  date: IsoDate,
+  lowest: z.number().int(),
+  level: z.string().nullable(),
+  typicalLow: z.number().int().nullable(),
+  typicalHigh: z.number().int().nullable(),
+  /** Below the usual range by this many rupees (0 when not below it). */
+  belowTypicalBy: z.number().int(),
+  retrievedAt: z.string(),
+});
+export type FareDealDto = z.infer<typeof FareDealDto>;
+export const FareDealsResponse = z.object({ deals: z.array(FareDealDto) });
+export type FareDealsResponse = z.infer<typeof FareDealsResponse>;

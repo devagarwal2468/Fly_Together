@@ -182,13 +182,26 @@ function Panel({ children }: { children: React.ReactNode }) {
   return (
     <section
       aria-labelledby="groups-title"
-      className="rounded-2xl border border-gray-200 bg-white p-5"
+      className="overflow-hidden rounded-2xl border border-sun-100 bg-white shadow-[0_6px_24px_rgb(194_65_12/0.06)]"
     >
-      <h2 id="groups-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900">
-        <Users aria-hidden className="size-5 text-blue-600" />
-        Fly together
-      </h2>
-      <div className="mt-2">{children}</div>
+      <div className="bg-gradient-to-br from-sun-50 to-white px-5 pt-5 pb-4">
+        <h2
+          id="groups-title"
+          className="flex items-center gap-2.5 text-lg font-semibold text-gray-900"
+        >
+          <span
+            aria-hidden
+            className="grid size-8 place-items-center rounded-xl bg-white text-sun-600 shadow-xs ring-1 ring-sun-100"
+          >
+            <Users className="size-4" />
+          </span>
+          Fly together
+        </h2>
+        <p className="mt-2 text-sm text-gray-600">
+          10 or more on one flight can ask the airline for a group fare.
+        </p>
+      </div>
+      <div className="border-t border-sun-100 px-5 pt-4 pb-5">{children}</div>
     </section>
   );
 }
@@ -205,6 +218,9 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
   const toPlace = p.to ? (flights?.ok ? placeOf(flights.data.to) : localPlace(p.to)) : null;
   const route = fromPlace && toPlace ? `${fromPlace.label} → ${toPlace.label}` : '';
   const view = parseFlightView(sp);
+  // A new route or date mounts fresh boundaries, so the old results never linger while the new
+  // ones load (a boundary that is already showing would otherwise wait for the slow prices).
+  const searchKey = `${p.from}|${p.to}|${p.date}`;
 
   return (
     <>
@@ -239,11 +255,20 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
               <p className="mt-1 text-gray-600">
                 {formatTravelDateLong(p.date!)} · {pluralize(p.seats, 'traveller')}
               </p>
+              {/* On phones the group panel sits under the flights: point to it. */}
+              <a
+                href="#groups"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sun-50 px-3 py-1 text-sm font-semibold text-sun-800 ring-1 ring-sun-100 lg:hidden"
+              >
+                <Users aria-hidden className="size-4" />
+                Fly together on this route
+              </a>
             </header>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div>
                 {flights?.ok && fares ? (
                   <Suspense
+                    key={searchKey}
                     fallback={
                       <FlightResults
                         data={flights.data}
@@ -267,8 +292,9 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
                   </ServiceUnavailable>
                 )}
               </div>
-              <div className="lg:sticky lg:top-24">
+              <div className="scroll-mt-24 lg:sticky lg:top-24" id="groups">
                 <Suspense
+                  key={`${searchKey}|${p.seats}|${p.tolerance}`}
                   fallback={<div aria-busy="true" className="h-64 rounded-2xl bg-gray-50" />}
                 >
                   <Groups p={p as Ready} route={route} />

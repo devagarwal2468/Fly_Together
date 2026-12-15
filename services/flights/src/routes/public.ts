@@ -66,6 +66,21 @@ export function publicRoutes(app: FastifyInstance, o: PublicRouteOptions): void 
     return result;
   });
 
+  /** Recently checked prices (no new search is spent here). */
+  app.get('/flights/deals', async (_req, reply) => {
+    reply.header('cache-control', 'public, max-age=300');
+    const city = (codes: string[]) => {
+      try {
+        return o.service.airports(codes.slice(0, 1), 'from')[0]?.city;
+      } catch {
+        return undefined;
+      }
+    };
+    return {
+      deals: o.fares.recent().map((d) => ({ ...d, fromCity: city(d.from), toCity: city(d.to) })),
+    };
+  });
+
   app.get('/flights/source', async (_req, reply) => {
     reply.header('cache-control', cache);
     return { schedule: o.service.source, airports: o.service.airportCount };

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import type { FareOfferDto, FareResponse, FlightSearchResponse, ItineraryDto } from '@ft/contracts';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   duration,
   filterFlights,
   FlightResults,
   itineraryKey,
+  lowestPrice,
   priceIndex,
   parseFlightView,
   sortFlights,
@@ -176,6 +177,15 @@ const priced: FareResponse = {
 };
 
 describe('prices', () => {
+  it('finds the lowest known price, or none', () => {
+    expect(lowestPrice(priced)).toBe(4054);
+    expect(lowestPrice(null)).toBeNull();
+    expect(
+      lowestPrice({ ...priced, offers: priced.offers.map((o) => ({ ...o, price: null })) }),
+    ).toBeNull();
+    expect(lowestPrice({ ...priced, status: 'limit-reached' })).toBeNull();
+  });
+
   it('index prices by the flights of an itinerary', () => {
     expect(itineraryKey(direct)).toBe('6E1');
     expect(itineraryKey(oneStop)).toBe('6E1+AI1');
@@ -205,10 +215,12 @@ describe('<FlightResults>', () => {
         fares={priced}
       />,
     );
-    expect(screen.getByText('From ₹4,054.')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Prices are typical for this route \(usually ₹2,850–₹5,700\)/),
-    ).toBeInTheDocument();
+    // Summary tiles: the cheapest price, the usual range and how the price compares.
+    expect(screen.getByText('₹2,850–5,700')).toBeInTheDocument();
+    expect(screen.getByText('Prices are typical now')).toBeInTheDocument();
+    expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // tile + its row
+    // The lowest row price is marked once, in green.
+    expect(screen.getAllByText('Lowest')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Cheapest' })).toBeInTheDocument();
     expect(screen.getAllByText('₹4,582').length).toBeGreaterThan(0);
     expect(screen.getAllByText('No price').length).toBe(2);
@@ -245,10 +257,8 @@ describe('<FlightResults>', () => {
       '2 options on Google Flights, cheapest first',
     );
     // Row prices only: the ₹199 in the note is our own per-seat fee.
-    const prices = screen
-      .getAllByText(/^₹[\d,]+$/)
-      .map((e) => e.textContent)
-      .filter((t) => t !== '₹199');
+    const rows = screen.getAllByRole('listitem');
+    const prices = rows.map((li) => within(li).getAllByText(/^₹[\d,]+$/)[0]!.textContent);
     expect(prices.slice(0, 2)).toEqual(['₹4,054', '₹4,582']);
   });
 

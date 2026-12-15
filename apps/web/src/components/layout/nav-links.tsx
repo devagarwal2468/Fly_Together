@@ -5,9 +5,9 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
 
 const LINKS = [
-  { href: '/search', label: 'Find a group' },
+  { href: '/search', label: 'Flights & groups' },
+  { href: '/offers', label: 'Offers' },
   { href: '/how-it-works', label: 'How it works' },
-  { href: '/how-it-works#faq', label: 'FAQ' },
 ];
 
 /** Hook-free list, also used as the static-shell fallback (no active item). */

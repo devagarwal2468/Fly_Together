@@ -1,4 +1,4 @@
-import type { FareResponse } from '@ft/contracts';
+import type { FareDealDto, FareResponse } from '@ft/contracts';
 import type { Logger } from '@ft/platform';
 import type { FareQuote, FareSource } from './serpapi';
 
@@ -99,6 +99,42 @@ export class FareService {
       this.left = { at: t, value: await source.searchesLeft() };
     }
     return this.left.value;
+  }
+
+  /**
+   * Prices already fetched in the cache window, for future dates, with a price: the cheapest
+   * relative to the route's usual range first. Never triggers a fare search.
+   */
+  recent(limit = 24): FareDealDto[] {
+    const now = this.now().getTime();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(this.now());
+    const out: FareDealDto[] = [];
+    for (const [key, e] of this.cache) {
+      if (now - e.at >= this.o.cacheMinutes * 60_000) continue;
+      const [from, to, date] = key.split('|') as [string, string, string];
+      if (date < today) continue;
+      const i = e.quote.insights;
+      const prices = e.quote.offers.map((o) => o.price).filter((p): p is number => p !== null);
+      const lowest = i?.lowest ?? (prices.length ? Math.min(...prices) : null);
+      if (lowest === null) continue;
+      out.push({
+        from: from.split(','),
+        to: to.split(','),
+        date,
+        lowest,
+        level: i?.level ?? null,
+        typicalLow: i?.typicalLow ?? null,
+        typicalHigh: i?.typicalHigh ?? null,
+        belowTypicalBy: i?.typicalLow ? Math.max(0, i.typicalLow - lowest) : 0,
+        retrievedAt: new Date(e.at).toISOString(),
+      });
+    }
+    const rank = (d: FareDealDto) => (d.level === 'low' ? 0 : d.level === 'typical' ? 1 : 2);
+    return out
+      .sort(
+        (a, b) => rank(a) - rank(b) || b.belowTypicalBy - a.belowTypicalBy || a.lowest - b.lowest,
+      )
+      .slice(0, limit);
   }
 
   private remember(key: string, entry: Entry) {

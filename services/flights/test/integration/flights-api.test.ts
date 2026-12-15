@@ -183,4 +183,38 @@ describe('GET /flights/fares', () => {
     expect(quote).toHaveBeenCalledWith(['GOI', 'GOX'], ['HYD'], today);
     await live.close();
   });
+
+  it('lists recently checked prices as deals, with city names, without a new search', async () => {
+    const quote = vi.fn(async () => ({
+      insights: { lowest: 27176, level: 'low', typicalLow: 30000, typicalHigh: 62000 },
+      offers: [],
+    }));
+    const live = await buildApp({
+      logger: silentLogger(),
+      data: loadBundledData(),
+      fareSource: { quote, searchesLeft: async () => 200 },
+    });
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(Date.now() + 10 * 86_400_000),
+    );
+    expect((await live.inject({ method: 'GET', url: '/flights/deals' })).json()).toEqual({
+      deals: [],
+    });
+    await live.inject({ method: 'GET', url: `/flights/fares?from=DEL&to=LHR&date=${date}` });
+    const res = await live.inject({ method: 'GET', url: '/flights/deals' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().deals).toEqual([
+      expect.objectContaining({
+        from: ['DEL'],
+        to: ['LHR'],
+        fromCity: 'Delhi',
+        toCity: 'London',
+        date,
+        lowest: 27176,
+        belowTypicalBy: 30000 - 27176,
+      }),
+    ]);
+    expect(quote).toHaveBeenCalledTimes(1);
+    await live.close();
+  });
 });

@@ -159,7 +159,7 @@ async function Overview() {
           title="You haven't joined a group yet"
           action={
             <>
-              <ButtonLink href="/search" variant="primary">
+              <ButtonLink href="/search" variant="accent">
                 Find a group
               </ButtonLink>
               <ButtonLink href="/groups/new" variant="secondary">

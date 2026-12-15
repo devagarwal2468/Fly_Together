@@ -37,6 +37,19 @@
   --color-blue-900: #1e3a8a;
   --color-blue-950: #172554;
 
+  /* Sun (warm accent): offers, deals and festive moments only, never for main actions. Text-safe
+     on white: 700+. */
+  --color-sun-50: #fff8f1;
+  --color-sun-100: #ffedd5;
+  --color-sun-200: #fed7aa;
+  --color-sun-300: #fdba74;
+  --color-sun-400: #fb923c;
+  --color-sun-500: #f97316;
+  --color-sun-600: #ea580c;
+  --color-sun-700: #c2410c;
+  --color-sun-800: #9a3412;
+  --color-sun-900: #7c2d12;
+
   /* Gray (navy-tinted neutral) */
   --color-gray-50: #f8f9fb;
   --color-gray-100: #eef0f3;

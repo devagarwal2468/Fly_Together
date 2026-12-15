@@ -162,3 +162,27 @@ describe('FareService', () => {
     expect((await s.fares(['GOI'], ['HYD'], '2027-01-20')).status).toBe('ok');
   });
 });
+
+describe('FareService.recent', () => {
+  it('lists cached future prices, low first, without searching', async () => {
+    const src = fakeSource();
+    let now = new Date('2026-12-15T06:00:00Z');
+    const s = new FareService({ ...opts, dailyLimit: 10, source: src, now: () => now });
+    await s.fares(['GOI', 'GOX'], ['HYD'], '2027-01-20');
+    const low = parseSerpApiAnswer(fixture);
+    src.quote.mockResolvedValueOnce({
+      ...low,
+      insights: { lowest: 2500, level: 'low', typicalLow: 2850, typicalHigh: 5700 },
+    });
+    await s.fares(['DEL'], ['PAT'], '2027-01-21');
+    const calls = src.quote.mock.calls.length;
+    const deals = s.recent();
+    expect(src.quote.mock.calls.length).toBe(calls);
+    expect(deals.map((d) => [d.to.join(','), d.lowest, d.belowTypicalBy])).toEqual([
+      ['PAT', 2500, 350],
+      ['HYD', 4054, 0],
+    ]);
+    now = new Date('2027-01-21T00:00:00Z'); // 20 Jan has passed (IST) and the cache has expired
+    expect(s.recent()).toEqual([]);
+  });
+});

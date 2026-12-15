@@ -20,7 +20,7 @@ export default function NotFound() {
           always on your dashboard.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <ButtonLink href="/" variant="primary">
+          <ButtonLink href="/" variant="accent">
             Go to the home page
           </ButtonLink>
           <ButtonLink href="/search" variant="secondary">

@@ -113,7 +113,7 @@ export function RegisterForm({ next }: { next: string }) {
           <FieldError id="reg-terms-error">{fe.acceptTerms}</FieldError>
         </div>
       </div>
-      <Button type="submit" variant="primary" size="lg" block loading={pending}>
+      <Button type="submit" variant="accent" size="lg" block loading={pending}>
         Create account
       </Button>
     </form>

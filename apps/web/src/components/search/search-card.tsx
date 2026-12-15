@@ -1,9 +1,10 @@
 'use client';
 
 import { MAX_SEATS_PER_BOOKING } from '@ft/domain';
-import { ArrowLeftRight, PlaneLanding, PlaneTakeoff, Search } from 'lucide-react';
+import { ArrowLeftRight, LoaderCircle, PlaneLanding, PlaneTakeoff, Search } from 'lucide-react';
 import Form from 'next/form';
 import { useId, useState, type FormEvent } from 'react';
+import { useFormStatus } from 'react-dom';
 import { buttonClasses } from '@/components/ui/button';
 import { todayIst } from '@/lib/format';
 import { useNow } from '@/lib/hooks/use-now';
@@ -144,23 +145,36 @@ export function SearchCard({
           </select>
         </div>
         <div className="p-1.5">
-          <button
-            type="submit"
-            className={buttonClasses({
-              variant: 'accent',
-              size: 'lg',
-              block: true,
-              className: 'rounded-xl lg:w-auto lg:px-6',
-            })}
-          >
-            <Search aria-hidden className="size-5" />
-            {ctaLabel}
-          </button>
+          <SubmitButton label={ctaLabel} />
         </div>
       </div>
       {defaults.tolerance ? (
         <input type="hidden" name="tolerance" value={defaults.tolerance} />
       ) : null}
     </Form>
+  );
+}
+
+/** Shows "Searching…" at once while the next page loads (next/form keeps the old page until then). */
+function SubmitButton({ label }: { label: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      aria-disabled={pending || undefined}
+      className={buttonClasses({
+        variant: 'accent',
+        size: 'lg',
+        block: true,
+        className: 'rounded-xl lg:w-auto lg:min-w-32 lg:px-6',
+      })}
+    >
+      {pending ? (
+        <LoaderCircle aria-hidden className="size-5 animate-spin" />
+      ) : (
+        <Search aria-hidden className="size-5" />
+      )}
+      {pending ? 'Searching…' : label}
+    </button>
   );
 }

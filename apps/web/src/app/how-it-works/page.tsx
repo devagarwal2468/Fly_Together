@@ -41,7 +41,7 @@ export default function HowItWorksPage() {
         lead="FlyTogether pools travellers who fly the same route on the same date, so our team can ask airlines for a group fare. You see every number and every condition before you commit to anything."
       >
         <div className="mt-6 flex flex-wrap gap-3">
-          <ButtonLink href="/search" variant="primary">
+          <ButtonLink href="/search" variant="accent">
             Find a group
           </ButtonLink>
           <ButtonLink href="/groups/new" variant="secondary">

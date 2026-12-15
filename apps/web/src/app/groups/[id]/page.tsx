@@ -99,6 +99,24 @@ function PricePanel({ group }: { group: Group }) {
       <p className="mt-1 text-xs text-gray-600">
         All-inclusive: fare + <Money amount={f.fee} size="inline" /> service fee
       </p>
+      {f.isSaving && f.saving != null && f.solo != null ? (
+        <p className="mt-3 rounded-lg bg-success-50 px-3 py-2 text-sm text-success-800 ring-1 ring-success-100">
+          <span className="font-semibold">
+            Save ~
+            <Money
+              amount={f.saving}
+              size="inline"
+              className="[&>[data-money]]:text-success-800"
+            />{' '}
+            per person
+          </span>{' '}
+          <span className="text-success-700">
+            vs about{' '}
+            <Money amount={f.solo} size="inline" className="[&>[data-money]]:text-success-700" />{' '}
+            flying solo (estimate)
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

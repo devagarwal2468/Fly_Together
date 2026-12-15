@@ -1,17 +1,31 @@
 import { io } from 'next/cache';
 import { Suspense } from 'react';
+import { FestivalBanner } from '@/components/home/festival-banner';
 import { FormingNow } from '@/components/home/forming-now';
 import { HomeHero } from '@/components/home/home-hero';
 import { PopularRoutes } from '@/components/home/popular-routes';
 import { Steps } from '@/components/home/steps';
+import { WaysToSave } from '@/components/home/ways-to-save';
+import { cityShortName } from '@/lib/cities';
+import { moneyText } from '@/lib/format';
+import { getDeals } from '@/lib/server/api/flights';
 
 async function Live() {
-  await io(); // live counts and dates: never part of the static shell
+  await io(); // live counts, prices and dates: never part of the static shell
+  const res = await getDeals();
+  const deals = res.ok ? res.data.deals : [];
+  const low = deals.find((d) => d.level === 'low');
+  const lowRoute = low
+    ? `${cityShortName(low.from[0]!)} → ${cityShortName(low.to[0]!)} from ${moneyText(low.lowest * 100, { round: true })}`
+    : null;
   return (
     <>
       <FormingNow />
       <div className="mt-16 sm:mt-20">
-        <PopularRoutes />
+        <WaysToSave lowRoute={lowRoute} />
+      </div>
+      <div className="mt-16 sm:mt-20">
+        <PopularRoutes deals={deals} />
       </div>
     </>
   );
@@ -19,14 +33,17 @@ async function Live() {
 
 export default function HomePage() {
   return (
-    <div className="pb-20 sm:pb-28">
+    <>
       <HomeHero />
-      <Suspense fallback={<div className="container-page h-96" aria-busy="true" />}>
+      <Suspense fallback={<div className="container-page h-[60rem]" aria-busy="true" />}>
         <Live />
       </Suspense>
       <div className="mt-16 sm:mt-24">
+        <FestivalBanner />
+      </div>
+      <div className="mt-16 sm:mt-24">
         <Steps />
       </div>
-    </div>
+    </>
   );
 }
