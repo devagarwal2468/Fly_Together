@@ -1,0 +1,99 @@
+import { addDays, runsOn } from '../schedule/time.js';
+import type { ScheduledLeg } from '../schedule/types.js';
+import { IATA_SUPPLEMENT, INDIA_CITY, METROS } from './india.js';
+import type { Airport, AirportSize } from './types.js';
+
+const SIZE: Readonly<Record<string, AirportSize>> = {
+  large_airport: 'large',
+  medium_airport: 'medium',
+  small_airport: 'small',
+};
+
+const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * Builds the airport catalogue from OurAirports' airports.csv and countries.csv records.
+ *
+ * Kept: airports with an IATA code that OurAirports marks as having scheduled service, plus any
+ * airport the bundled schedule flies to (OurAirports' volunteer-kept flag lags new routes: Shimla,
+ * Pithoragarh and a dozen other DGCA stations are marked "no").
+ */
+export function buildCatalogue(
+  airports: readonly Record<string, string>[],
+  countries: readonly Record<string, string>[],
+  legs: readonly ScheduledLeg[] = [],
+  /** Monday of the week used to count weekly departures (ISO date). */
+  referenceWeek?: string,
+): { airports: Airport[]; missingScheduleCodes: string[] } {
+  const countryName = new Map(countries.map((c) => [c.code ?? '', c.name ?? '']));
+  const weekly = new Map<string, number>();
+  const served = new Set<string>();
+  for (const l of legs) {
+    served.add(l.origin);
+    served.add(l.destination);
+  }
+  if (referenceWeek) {
+    for (let i = 0; i < 7; i += 1) {
+      const day = addDays(referenceWeek, i);
+      const flown = new Set<string>();
+      for (const l of legs) {
+        const key = `${l.airline}${l.number}|${l.origin}`;
+        if (!runsOn(l, day) || flown.has(key)) continue;
+        flown.add(key);
+        weekly.set(l.origin, (weekly.get(l.origin) ?? 0) + 1);
+      }
+    }
+  }
+  const metroOf = new Map<string, string>();
+  for (const [key, m] of Object.entries(METROS)) for (const c of m.codes) metroOf.set(c, key);
+  // Note: an airport can be in one metro only; the table above has no code twice (tested).
+
+  const byCode = new Map<string, Airport>();
+  const score = new Map<string, number>();
+  for (const a of airports) {
+    const code = (clean(a.iata_code ?? '') || IATA_SUPPLEMENT[a.ident ?? ''] || '').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) continue;
+    if (a.scheduled_service !== 'yes' && !served.has(code)) continue;
+    const lat = Number(a.latitude_deg);
+    const lon = Number(a.longitude_deg);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const country = clean(a.iso_country ?? '').toUpperCase();
+    const india = country === 'IN' ? INDIA_CITY[code] : undefined;
+    const municipality = clean(a.municipality ?? '').replace(/\s*\(.*\)$/, '');
+    const name = clean(a.name ?? '');
+    const airport: Airport = {
+      code,
+      name,
+      city: india?.city ?? (municipality || name),
+      country,
+      countryName: countryName.get(country) ?? country,
+      lat: Math.round(lat * 1e4) / 1e4,
+      lon: Math.round(lon * 1e4) / 1e4,
+      size: SIZE[a.type ?? ''] ?? 'other',
+      aliases: [
+        ...new Set(
+          [...(india?.aliases ?? []), municipality.toLowerCase()].filter(
+            (s) => s && s !== (india?.city ?? municipality).toLowerCase(),
+          ),
+        ),
+      ],
+      weeklyDepartures: weekly.get(code) ?? 0,
+    };
+    const metro = metroOf.get(code);
+    if (metro) airport.metro = metro;
+    // OurAirports occasionally lists a code twice (a closed field kept beside the new one): keep
+    // the record with scheduled service, then the larger airport.
+    const rank =
+      (a.scheduled_service === 'yes' ? 10 : 0) +
+      ['other', 'small', 'medium', 'large'].indexOf(airport.size);
+    if (rank > (score.get(code) ?? -1)) {
+      byCode.set(code, airport);
+      score.set(code, rank);
+    }
+  }
+  const missingScheduleCodes = [...served].filter((c) => !byCode.has(c)).sort();
+  return {
+    airports: [...byCode.values()].sort((a, b) => a.code.localeCompare(b.code)),
+    missingScheduleCodes,
+  };
+}

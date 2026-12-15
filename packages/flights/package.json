@@ -1,0 +1,16 @@
+{
+  "name": "@ft/flights",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Airport catalogue, published flight schedules and the connection search (no network I/O).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./data/airports.json": "./data/airports.json",
+    "./data/schedule.json": "./data/schedule.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
