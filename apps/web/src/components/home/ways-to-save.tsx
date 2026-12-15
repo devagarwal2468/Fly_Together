@@ -90,13 +90,13 @@ export function WaysToSave({ lowRoute }: { lowRoute: string | null }) {
           <Card
             icon={<TrendingDown />}
             tone="green"
-            title="Low prices right now"
+            title={lowRoute ? 'Low price today' : 'Prices checked today'}
             href="/offers"
-            cta="See low prices"
+            cta="See today's prices"
           >
             {lowRoute
-              ? `Today's pick: ${lowRoute}. Routes where Google Flights says the price is low.`
-              : 'Routes where Google Flights says today’s price is low, from searches made in the last few hours.'}
+              ? `${lowRoute}: Google Flights marks today's price as low.`
+              : 'Live Google Flights prices from the last six hours, each next to its usual range.'}
           </Card>
         </li>
         <li>

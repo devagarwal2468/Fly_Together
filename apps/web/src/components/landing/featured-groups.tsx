@@ -27,7 +27,7 @@ export async function FeaturedGroups() {
         icon={<Plane aria-hidden />}
         title="No groups are forming yet"
         action={
-          <ButtonLink href="/groups/new" variant="primary">
+          <ButtonLink href="/groups/new" variant="accent">
             Start the first group for your route
           </ButtonLink>
         }

@@ -121,7 +121,8 @@ export function StatusTimeline({
               </p>
               <p
                 className={cn(
-                  'mt-0.5 text-xs leading-relaxed text-gray-600',
+                  // Desktop: names only (the "What happens now" box explains the current step).
+                  'mt-0.5 text-xs leading-relaxed text-gray-600 md:hidden',
                   s.state !== 'current' && 'max-md:hidden',
                 )}
               >

@@ -255,14 +255,16 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
               <p className="mt-1 text-gray-600">
                 {formatTravelDateLong(p.date!)} · {pluralize(p.seats, 'traveller')}
               </p>
-              {/* On phones the group panel sits under the flights: point to it. */}
-              <a
-                href="#groups"
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sun-50 px-3 py-1 text-sm font-semibold text-sun-800 ring-1 ring-sun-100 lg:hidden"
-              >
-                <Users aria-hidden className="size-4" />
-                Fly together on this route
-              </a>
+              {/* On phones the group panel sits under the flights: point to it (India only). */}
+              {groupRoutes(p as Ready).length ? (
+                <a
+                  href="#groups"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-sun-50 px-3 py-1 text-sm font-semibold text-sun-800 ring-1 ring-sun-100 lg:hidden"
+                >
+                  <Users aria-hidden className="size-4" />
+                  Fly together on this route
+                </a>
+              ) : null}
             </header>
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div>

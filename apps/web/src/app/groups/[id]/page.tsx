@@ -440,7 +440,7 @@ async function GroupDetail({
               {group.seatsTaken}/{group.targetSize} joined
             </p>
           </div>
-          <ButtonLink href="#join" variant="primary" className="shrink-0">
+          <ButtonLink href="#join" variant="accent" className="shrink-0">
             {awaitingResponse
               ? 'Respond to quote'
               : member

@@ -82,7 +82,9 @@ async function Deals() {
                 ) : null}
               </div>
               <p className="mt-1 text-sm text-gray-500">{formatTravelDate(d.date)} · one way</p>
-              <p className="mt-4 text-3xl font-semibold text-gray-900 tabular">
+              <p
+                className={`mt-4 text-3xl font-semibold tabular ${low ? 'text-success-700' : 'text-gray-900'}`}
+              >
                 {rupees(d.lowest)}
               </p>
               <p className="mt-1 text-sm text-gray-600">
@@ -198,11 +200,11 @@ export default function OffersPage() {
             <div>
               <h2 id="deals-title" className="flex items-center gap-2 text-h3 text-gray-900">
                 <TrendingDown aria-hidden className="size-6 text-success-600" />
-                Low prices right now
+                Prices checked today
               </h2>
               <p className="mt-1 text-sm text-gray-600">
-                Prices checked on Google Flights in the last six hours, lowest against the usual
-                price first.
+                From Google Flights in the last six hours. Routes Google marks as low come first, in
+                green.
               </p>
             </div>
           </div>

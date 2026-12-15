@@ -167,7 +167,9 @@ function RowMain({
       <div className="flex min-w-0 items-center gap-3">
         <AirlineMark codes={r.codes} />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-gray-900">{r.airlines.join(' + ')}</p>
+          <p className="line-clamp-2 text-sm leading-snug font-medium text-gray-900">
+            {r.airlines.join(' + ')}
+          </p>
           <p className="truncate text-xs text-gray-500">{r.flightNumbers.join(' · ')}</p>
         </div>
       </div>
@@ -422,19 +424,25 @@ function Tile({
   note,
   loading = false,
   tone = 'plain',
+  href,
 }: {
   label: string;
   value: ReactNode;
   note?: ReactNode;
   loading?: boolean;
   tone?: 'plain' | 'good';
+  /** Where the tile leads (the cheapest flight), if anywhere. */
+  href?: string;
 }) {
   const good = tone === 'good' && !loading;
+  const Box = href ? Link : 'div';
   return (
-    <div
+    <Box
+      href={href!}
       className={cn(
-        'min-w-0 rounded-2xl border px-4 py-3.5',
+        'block min-w-0 rounded-2xl border px-4 py-3.5',
         good ? 'border-success-100 bg-success-50' : 'border-gray-200 bg-white',
+        href && 'transition-colors hover:border-success-300',
       )}
     >
       <p className={cn('text-xs font-medium', good ? 'text-success-700' : 'text-gray-500')}>
@@ -445,7 +453,7 @@ function Tile({
       ) : (
         <p
           className={cn(
-            'mt-1 truncate text-xl font-semibold tabular',
+            'mt-1 truncate text-lg font-semibold tabular sm:text-xl',
             good ? 'text-success-800' : 'text-gray-900',
           )}
         >
@@ -453,8 +461,13 @@ function Tile({
         </p>
       )}
       {note ? <p className="mt-0.5 truncate text-xs text-gray-500">{note}</p> : null}
-    </div>
+    </Box>
   );
+}
+
+/** 23500 → "23.5k", 62000 → "62k". */
+export function thousands(rupeeAmount: number): string {
+  return `${Number((rupeeAmount / 1000).toFixed(1))}k`;
 }
 
 function FareTiles({
@@ -462,11 +475,13 @@ function FareTiles({
   summary,
   international,
   optionCount,
+  cheapestHref,
 }: {
   fares: FareResponse | null;
   summary: FlightSearchResponse['summary'];
   international: boolean;
   optionCount: number;
+  cheapestHref?: string;
 }) {
   const ok = fares?.status === 'ok';
   const i = ok ? fares.insights : null;
@@ -488,6 +503,7 @@ function FareTiles({
         label="Cheapest"
         loading={fares === null}
         tone={lowest !== null ? 'good' : 'plain'}
+        href={cheapest ? cheapestHref : undefined}
         value={lowest !== null ? rupees(lowest) : unavailable}
         note={
           cheapest
@@ -499,9 +515,23 @@ function FareTiles({
         label="Usual price"
         loading={fares === null}
         value={
-          i?.typicalLow && i.typicalHigh
-            ? `${rupees(i.typicalLow)}–${rupees(i.typicalHigh).replace('₹', '')}`
-            : '—'
+          i?.typicalLow && i.typicalHigh ? (
+            i.typicalHigh >= 10_000 ? (
+              <>
+                {/* Phones: a short form so the range fits ("₹23.5k–62k"). */}
+                <span className="sm:hidden">
+                  ₹{thousands(i.typicalLow)}–{thousands(i.typicalHigh)}
+                </span>
+                <span className="max-sm:hidden">
+                  {`${rupees(i.typicalLow)}–${rupees(i.typicalHigh).replace('₹', '')}`}
+                </span>
+              </>
+            ) : (
+              `${rupees(i.typicalLow)}–${rupees(i.typicalHigh).replace('₹', '')}`
+            )
+          ) : (
+            '—'
+          )
         }
         note={i?.level ? `Prices are ${i.level} now` : 'On this route'}
       />
@@ -737,6 +767,17 @@ export function FlightResults({
         .sort(byPrice)
         .slice(0, 8)
     : [];
+  // The cheapest tile leads to that flight: in the list (sorted by price) or among Google's extras.
+  const cheapestOffer = pricesKnown
+    ? [...fares.offers].filter((o) => o.price !== null).sort(byPrice)[0]
+    : undefined;
+  const cheapestHref = !cheapestOffer
+    ? undefined
+    : scheduled.has(cheapestOffer.key)
+      ? hrefFor({ sort: 'cheapest' })
+      : extra.some((o) => o.key === cheapestOffer.key)
+        ? '#more-on-google'
+        : undefined;
   const hasDirect = data.itineraries.some((i) => i.stops === 0);
   const hasStops = data.itineraries.some((i) => i.stops > 0);
 
@@ -745,7 +786,13 @@ export function FlightResults({
       <h2 id="flights-title" className="sr-only">
         Flights
       </h2>
-      <FareTiles fares={fares} summary={summary} international={false} optionCount={0} />
+      <FareTiles
+        fares={fares}
+        summary={summary}
+        international={false}
+        optionCount={0}
+        cheapestHref={cheapestHref}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentGroup label="Sort flights">
@@ -815,7 +862,11 @@ export function FlightResults({
       ) : null}
 
       {extra.length ? (
-        <section aria-labelledby="more-title" className="space-y-3 pt-3">
+        <section
+          id="more-on-google"
+          aria-labelledby="more-title"
+          className="scroll-mt-24 space-y-3 pt-3"
+        >
           <div>
             <h3 id="more-title" className="font-semibold text-gray-900">
               More on Google Flights

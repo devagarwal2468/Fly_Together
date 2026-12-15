@@ -151,7 +151,7 @@ export function GroupCard({
           {showJoin && joinable ? (
             <ButtonLink
               href={`${href}#join`}
-              variant="primary"
+              variant="accent"
               size="sm"
               className="relative z-10 min-h-11 sm:min-h-9"
             >

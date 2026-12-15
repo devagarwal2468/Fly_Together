@@ -9,6 +9,7 @@ import {
   FlightResults,
   itineraryKey,
   lowestPrice,
+  thousands,
   priceIndex,
   parseFlightView,
   sortFlights,
@@ -177,6 +178,12 @@ const priced: FareResponse = {
 };
 
 describe('prices', () => {
+  it('shortens large rupee amounts for phones', () => {
+    expect(thousands(23500)).toBe('23.5k');
+    expect(thousands(62000)).toBe('62k');
+    expect(thousands(10049)).toBe('10k');
+  });
+
   it('finds the lowest known price, or none', () => {
     expect(lowestPrice(priced)).toBe(4054);
     expect(lowestPrice(null)).toBeNull();

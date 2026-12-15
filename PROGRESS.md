@@ -45,7 +45,31 @@ no direct flight (shortest / timing / price), and a calm minimal redesign with b
 | Search page shows a price per flight, Cheapest sort, price level, "More on Google Flights" (flights missing from the DGCA file, e.g. 6E 6631), DGCA-vs-Google time differences; abroad: Google Flights list        | Done, unit-tested; checked by screenshot (verified)                                                                    |
 | AeroDataBox key: RapidAPI says "not subscribed" (Basic plan not activated). Not needed now: SerpApi already gives flights abroad                                                                                   | Owner: optional                                                                                                        |
 | Gates after prices: typecheck/lint/format 0; 131 files, 1,204 passed, 3 skipped; web build OK; SerpApi usage 5 of 250 this month                                                                                   | Verified                                                                                                               |
-| Other pages (group, dashboard, admin, legal) not restyled beyond the theme colours                                                                                                                                 | Waiting for owner approval of the sample                                                                               |
+| Other pages (group, dashboard, admin, legal) not restyled beyond the theme colours                                                                                                                                 | Group page + auth buttons polished 15 Dec evening (see below); admin/legal unchanged                                   |
+
+### UI polish, offers and colours (2026-12-15 evening, owner away, asked to fix and check everything)
+
+- Bug the owner saw ("state update nahi hua"): a second search from the search page waited ~4 s for live
+  prices with no feedback. Fixed: results are keyed by route+date so the new search shows at once, and the
+  Search button shows "Searching…". Verified in Chrome: new heading after ~200 ms, sort change ~220 ms, back works.
+- Colours by meaning: blue = trust and main buttons (login/register/join now blue too), green = low price and
+  savings (cheapest tile, lowest row price, "Save ~₹X / person"), warm "sun" orange = offers, festival, groups.
+- Home: hero + trust row, "Ways to pay less" (3 true cards), popular routes with checked prices, festival banner.
+- `/offers` page: banner with three real numbers (₹0 to start/join, 10+ = group at Air India / AI Express,
+  ₹199 per seat only if you accept), "Prices checked today" from the fare cache (`GET /flights/deals`, now with
+  city names), group-fare and free-until-yes cards. **No made-up discounts**: owner can add real offers in
+  `apps/web/src/content/offers.ts` (section hidden while the list is empty).
+- Search page: fare tiles (Cheapest links to that flight), segmented sort, stops toggle, airline menu (now closes
+  on choose / outside click / Escape: it used to stay open over the rows: bug found by click-test), airline names
+  on two lines, "Fly together" panel in sun colours + phone jump link (hidden abroad).
+- Group page: stepper shows names only on desktop; green savings line in the price card.
+- Independent design review (Fable agent) of 16 screenshots: 11 must-fix points; fixed 1–6, 9, 10 and part of 2
+  (phone range "₹23.5k–62k"). Not done (owner can decide): one-line search summary bar on phones, fewer "Estimate"
+  badges on group cards, compact home cards on phones, duplicate Patna photo.
+- Checked by script in Chrome (verified): 15/15 clicks pass (sort, direct only, airline menu, row expand, cheapest
+  tile scroll, offers links, phone jump); no horizontal overflow at 1440/1366/390 on 12 pages; no console errors.
+- SerpApi usage: 7 of 250 this month (verified via the free account API).
+- Commits on local `feat/flight-search` (not pushed): `83d272e` + the review fixes commit.
 
 Known limits: DGCA's approved schedule is not what is actually flown (cancellations, retimings); reuse terms
 of the DGCA PDFs are not stated (only "for information of general public"); connection margins are our
