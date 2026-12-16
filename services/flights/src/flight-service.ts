@@ -194,7 +194,9 @@ export class FlightService {
       // Large countries: keep the airports people fly to (scheduled in India, or medium/large).
       if (pool.length > 40) pool = pool.filter((a) => a.weeklyDepartures > 0 || a.size !== 'small');
     }
-    pool = pool.filter((a) => !originCodes.has(a.code));
+    // Not the origin itself, nor its other airports (from Delhi, Noida is not a trip).
+    const originMetros = new Set(from.map((a) => a.metro).filter(Boolean));
+    pool = pool.filter((a) => !originCodes.has(a.code) && !(a.metro && originMetros.has(a.metro)));
 
     // One entry per city: airports of a metro that are both in the pool go together.
     const groups = new Map<string, Airport[]>();

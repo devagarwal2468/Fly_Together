@@ -9,7 +9,7 @@ import { buttonClasses } from '@/components/ui/button';
 import { todayIst } from '@/lib/format';
 import { useNow } from '@/lib/hooks/use-now';
 import { cn } from '@/lib/cn';
-import type { Place } from '@/lib/places';
+import { isArea, type Place } from '@/lib/places';
 import { AirportCombobox } from './airport-combobox';
 
 export interface SearchDefaults {
@@ -49,8 +49,8 @@ export function SearchCard({
     if (!from) next.from = 'Choose where you fly from';
     if (!to) next.to = 'Choose where you are going';
     else if (from && from.codes === to.codes) next.to = 'Choose a different place';
-    if (!date) next.date = 'Choose a date';
-    else if (minDate && date < minDate) next.date = 'Choose today or later';
+    if (!date && !isArea(to)) next.date = 'Choose a date';
+    else if (date && minDate && date < minDate) next.date = 'Choose today or later';
     setErrors(next);
     if (Object.keys(next).length) e.preventDefault();
   };
@@ -58,7 +58,7 @@ export function SearchCard({
   const cell = 'flex min-h-16 flex-col justify-center px-4 py-2';
   return (
     <Form
-      action="/search"
+      action={isArea(to) ? '/explore' : '/search'}
       onSubmit={validate}
       noValidate
       aria-label="Search flights and groups"
@@ -81,6 +81,8 @@ export function SearchCard({
         <button
           type="button"
           onClick={() => {
+            // A state, country or "anywhere" can only be a destination.
+            if (isArea(to)) return;
             setFrom(to);
             setTo(from);
           }}
@@ -100,6 +102,8 @@ export function SearchCard({
             }}
             icon={<PlaneLanding />}
             error={errors.to}
+            areas
+            placeholder="City, state, country or anywhere"
           />
         </div>
         <div className={cn(cell, 'border-b border-gray-100 lg:border-0 lg:border-l')}>

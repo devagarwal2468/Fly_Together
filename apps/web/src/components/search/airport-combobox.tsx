@@ -1,7 +1,7 @@
 'use client';
 
 import { PlaceDto } from '@ft/contracts';
-import { MapPin } from 'lucide-react';
+import { Building2, Globe2, MapPin, Map as MapIcon, Plane } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -14,7 +14,14 @@ import {
 import { z } from 'zod';
 import { autoPlace, place } from '@/lib/anchored';
 import { cn } from '@/lib/cn';
-import { localPlaces, placeFromDto, POPULAR_PLACES, type Place } from '@/lib/places';
+import {
+  ANYWHERE,
+  isArea,
+  localPlaces,
+  placeFromDto,
+  POPULAR_PLACES,
+  type Place,
+} from '@/lib/places';
 
 const Answer = z.object({ places: z.array(PlaceDto) });
 
@@ -23,7 +30,16 @@ const Answer = z.object({ places: z.array(PlaceDto) });
  * come from /api/airports (debounced; stale answers are dropped). If that route fails, the bundled
  * list of Indian airports is used, so the field never goes dead.
  */
-function usePlaces(query: string | null): { places: Place[]; loading: boolean } {
+function usePlaces(query: string | null, areas: boolean): { places: Place[]; loading: boolean } {
+  const r = useAirportPlaces(query);
+  const q = query?.trim().toLowerCase() ?? '';
+  if (!areas) return { ...r, places: r.places.filter((p) => !isArea(p)) };
+  // "Anywhere" leads the destination list until the traveller types something else.
+  const wantsAnywhere = !q || 'anywhere'.startsWith(q) || 'everywhere'.startsWith(q);
+  return { ...r, places: wantsAnywhere ? [ANYWHERE, ...r.places] : r.places };
+}
+
+function useAirportPlaces(query: string | null): { places: Place[]; loading: boolean } {
   const q = query?.trim() ?? '';
   const [state, setState] = useState<{ q: string; places: Place[] } | null>(null);
   useEffect(() => {
@@ -64,6 +80,7 @@ export function AirportCombobox({
   placeholder = 'City or airport',
   error,
   icon,
+  areas = false,
   className,
 }: {
   label: string;
@@ -73,6 +90,8 @@ export function AirportCombobox({
   placeholder?: string;
   error?: string;
   icon?: ReactNode;
+  /** Offer whole states, countries and "Anywhere" (destination field only). */
+  areas?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -83,7 +102,7 @@ export function AirportCombobox({
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const { places, loading } = usePlaces(query);
+  const { places, loading } = usePlaces(query, areas);
   const activeIndex = Math.min(active, Math.max(places.length - 1, 0));
 
   useLayoutEffect(() => {
@@ -196,7 +215,11 @@ export function AirportCombobox({
             aria-hidden
             className="pointer-events-none absolute right-0 text-xs font-semibold tracking-wide text-gray-400"
           >
-            {value.badge === 'ALL' ? value.codes.replace(/,/g, ' · ') : value.badge}
+            {value.badge === 'ALL'
+              ? value.codes.replace(/,/g, ' · ')
+              : isArea(value)
+                ? ''
+                : value.badge}
           </span>
         ) : null}
       </div>
@@ -231,7 +254,7 @@ export function AirportCombobox({
           {places.length === 0 ? (
             <li role="presentation" className="flex gap-3 p-3 text-sm text-gray-600">
               <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>No airport with scheduled flights matches &lsquo;{query}&rsquo;.</span>
+              <span>No city, state or country matches &lsquo;{query}&rsquo;.</span>
             </li>
           ) : (
             places.map((p, i) => (
@@ -248,25 +271,51 @@ export function AirportCombobox({
                   i === activeIndex ? 'bg-blue-50' : 'hover:bg-gray-50',
                 )}
               >
+                <PlaceIcon place={p} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-gray-900">{p.label}</span>
                   {p.detail ? (
                     <span className="block truncate text-sm text-gray-500">{p.detail}</span>
                   ) : null}
                 </span>
-                <span
-                  className={cn(
-                    'shrink-0 text-xs font-semibold tracking-wide',
-                    p.badge === 'ALL' ? 'text-blue-700' : 'text-gray-500',
-                  )}
-                >
-                  {p.badge === 'ALL' ? 'All' : p.badge}
-                </span>
+                {p.badge ? (
+                  <span
+                    className={cn(
+                      'shrink-0 text-xs font-semibold tracking-wide',
+                      p.badge === 'ALL' || isArea(p) ? 'text-blue-700' : 'text-gray-500',
+                    )}
+                  >
+                    {p.badge === 'ALL' ? 'All' : isArea(p) ? 'Explore' : p.badge}
+                  </span>
+                ) : null}
               </li>
             ))
           )}
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/** A small icon telling an airport, a city, a whole area and anywhere apart at a glance. */
+function PlaceIcon({ place: p }: { place: Place }) {
+  const Icon =
+    p.kind === 'anywhere'
+      ? Globe2
+      : p.kind === 'area'
+        ? MapIcon
+        : p.kind === 'city'
+          ? Building2
+          : Plane;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'grid size-8 shrink-0 place-items-center rounded-lg',
+        isArea(p) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500',
+      )}
+    >
+      <Icon className="size-4" />
+    </span>
   );
 }

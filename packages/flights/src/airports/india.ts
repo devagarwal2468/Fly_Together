@@ -73,6 +73,19 @@ export const INDIA_CITY: Readonly<
 };
 
 /**
+ * Cities abroad that OurAirports files under a suburb or district (KUL under Sepang, DPS under
+ * Kuta), named as travellers search for them.
+ */
+export const WORLD_CITY: Readonly<Record<string, { city: string; aliases?: string[] }>> = {
+  KUL: { city: 'Kuala Lumpur', aliases: ['sepang', 'klia'] },
+  DPS: { city: 'Bali', aliases: ['denpasar', 'kuta', 'ngurah rai'] },
+  MLE: { city: 'Malé', aliases: ['male', 'maldives'] },
+  CMB: { city: 'Colombo', aliases: ['katunayake', 'bandaranaike'] },
+  HKT: { city: 'Phuket' },
+  USM: { city: 'Koh Samui', aliases: ['samui'] },
+};
+
+/**
  * Metro areas whose airports a search for the city should cover together. Keys for the Indian ones
  * are our own; the others use the IATA metropolitan area code. Codes not in the catalogue are
  * ignored, so the list can name an airport before OurAirports marks it as scheduled.

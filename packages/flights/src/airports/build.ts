@@ -1,6 +1,6 @@
 import { addDays, runsOn } from '../schedule/time.js';
 import type { ScheduledLeg } from '../schedule/types.js';
-import { IATA_SUPPLEMENT, INDIA_CITY, METROS } from './india.js';
+import { IATA_SUPPLEMENT, INDIA_CITY, METROS, WORLD_CITY } from './india.js';
 import type { Airport, AirportSize } from './types.js';
 
 const SIZE: Readonly<Record<string, AirportSize>> = {
@@ -72,13 +72,14 @@ export function buildCatalogue(
     const lon = Number(a.longitude_deg);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     const country = clean(a.iso_country ?? '').toUpperCase();
-    const india = country === 'IN' ? INDIA_CITY[code] : undefined;
+    const fix: { city: string; aliases?: string[]; region?: string } | undefined =
+      country === 'IN' ? INDIA_CITY[code] : WORLD_CITY[code];
     const municipality = clean(a.municipality ?? '').replace(/\s*\(.*\)$/, '');
     const name = clean(a.name ?? '');
     const airport: Airport = {
       code,
       name,
-      city: india?.city ?? (municipality || name),
+      city: fix?.city ?? (municipality || name),
       country,
       countryName: countryName.get(country) ?? country,
       lat: Math.round(lat * 1e4) / 1e4,
@@ -86,8 +87,8 @@ export function buildCatalogue(
       size: SIZE[a.type ?? ''] ?? 'other',
       aliases: [
         ...new Set(
-          [...(india?.aliases ?? []), municipality.toLowerCase()].filter(
-            (s) => s && s !== (india?.city ?? municipality).toLowerCase(),
+          [...(fix?.aliases ?? []), municipality.toLowerCase()].filter(
+            (s) => s && s !== (fix?.city ?? municipality).toLowerCase(),
           ),
         ),
       ],
@@ -95,7 +96,7 @@ export function buildCatalogue(
     };
     const metro = metroOf.get(code);
     if (metro) airport.metro = metro;
-    const region = india?.region ?? clean(a.iso_region ?? '').toUpperCase();
+    const region = fix?.region ?? clean(a.iso_region ?? '').toUpperCase();
     const rName = regionName.get(region);
     if (region && rName) {
       airport.region = region;
