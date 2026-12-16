@@ -118,7 +118,8 @@ export async function newUserSession(browser: Browser, firstName: string) {
 
 /** Types an IATA code into an APG combobox and picks the first suggestion. */
 export async function pickCity(scope: Page | Locator, label: string, code: string): Promise<void> {
-  const box = scope.getByRole('combobox', { name: label });
+  // exact: the home page also has a "Flying from" picker, which a loose "From" would match.
+  const box = scope.getByRole('combobox', { name: label, exact: true });
   await box.click();
   await box.fill(code);
   await expect(scope.getByRole('option').first()).toContainText(code);

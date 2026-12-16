@@ -9,11 +9,11 @@ test('a traveller explores Bihar from Delhi, opens Patna and filters the flights
   page,
 }) => {
   await page.goto('/');
-  const to = page.getByRole('combobox', { name: 'To' }).first();
+  const to = page.getByRole('combobox', { name: 'To', exact: true });
   await to.fill('bihar');
   await expect(page.getByRole('option', { name: /Bihar.*State/ })).toBeVisible();
   await to.press('Enter');
-  const from = page.getByRole('combobox', { name: 'From' }).first();
+  const from = page.getByRole('combobox', { name: 'From', exact: true });
   await from.fill('delhi');
   await expect(page.getByRole('option').first()).toBeVisible();
   await from.press('Enter');
