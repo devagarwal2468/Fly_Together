@@ -120,6 +120,11 @@ Concord airport; no "anywhere"; countries were only lists of airports.
   Gates 16 Dec (verified): typecheck, lint, prettier OK; vitest 1,240 passed (+ new date-strip test, web
   252); `next build` OK; E2E chrome + mobile-chrome 12/12 (2 mobile specs first hit the sign-up rate limit
   "Too many attempts", passed on rerun after 1 min). Item 9 (group card labels) skipped: owner decision earlier.
+- Whole-month calendar (16 Dec, local commit after `d26ace2`): "See the whole month" under the date strip opens
+  a Monday-first month grid (`?cal=YYYY-MM`, server-rendered links, no client JS): each day shows direct
+  flights in the schedule and a price only if already checked (lowest of the month in green); months page
+  from today's month up to 11 ahead; spends no SerpApi search. Verified: screenshots 1440 + 390 (no
+  overflow), web tests 258 passed (6 new), typecheck/lint/prettier OK, explore E2E on chrome passed.
 
 Known limits: DGCA's approved schedule is not what is actually flown (cancellations, retimings); reuse terms
 of the DGCA PDFs are not stated (only "for information of general public"); connection margins are our

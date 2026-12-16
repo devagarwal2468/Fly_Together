@@ -4,7 +4,7 @@ import { io } from 'next/cache';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { Plus, Users } from 'lucide-react';
+import { CalendarDays, Plus, Users } from 'lucide-react';
 import {
   FlightResults,
   parseFlightView,
@@ -23,6 +23,12 @@ import { localPlace, type Place } from '@/lib/places';
 import { parseSearchParams, type ParsedSearch } from '@/lib/search-params';
 import { flightCalendar, searchFares, searchFlights } from '@/lib/server/api/flights';
 import { DateStrip, stripStart } from '@/components/flights/date-strip';
+import {
+  daysInMonth,
+  isMonth,
+  MonthCalendar,
+  shiftMonth,
+} from '@/components/flights/month-calendar';
 import { searchGroups } from '@/lib/server/api/groups';
 
 export const metadata: Metadata = {
@@ -32,6 +38,12 @@ export const metadata: Metadata = {
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 type Ready = ParsedSearch & { from: string; to: string; date: string };
+
+/** The `cal` query value when it names a month ("2027-01"), else null. */
+function calParam(v: string | string[] | undefined): string | null {
+  const s = Array.isArray(v) ? v[0] : v;
+  return isMonth(s) ? s : null;
+}
 
 function placeOf(list: AirportDto[]): Place {
   const codes = list.map((a) => a.code).join(',');
@@ -50,7 +62,7 @@ function placeOf(list: AirportDto[]): Place {
   };
 }
 
-function pageHref(p: Ready, v: FlightView): string {
+function pageHref(p: Ready, v: FlightView, cal?: string): string {
   const q = new URLSearchParams({ from: p.from, to: p.to, date: p.date, seats: String(p.seats) });
   if (p.returnDate) q.set('returnDate', p.returnDate);
   if (p.returnDate && p.leg === 'back') q.set('leg', 'back');
@@ -61,6 +73,7 @@ function pageHref(p: Ready, v: FlightView): string {
   if (v.dep.length) q.set('dep', v.dep.join(','));
   if (v.arr.length) q.set('arr', v.arr.join(','));
   if (v.showAll) q.set('all', '1');
+  if (cal) q.set('cal', cal);
   return `/search?${q.toString()}`;
 }
 
@@ -197,34 +210,78 @@ async function PricedFlights({
 }
 
 /** The 7-day strip; it loads on its own, so a slow answer never holds up the flights. */
-async function Dates({ p, view }: { p: Ready; view: FlightView }) {
+async function Dates({ p, view, cal }: { p: Ready; view: FlightView; cal: string | null }) {
   const today = todayIst(new Date());
   const cur = legOf(p);
   const back = cur !== p;
   // On the way back, days before the outbound flight make no sense.
   const floor = back ? p.date : today;
-  const res = await flightCalendar({
-    from: cur.from,
-    to: cur.to,
-    start: stripStart(cur.date, floor),
-    days: 7,
-  });
+  const last = shiftMonth(floor.slice(0, 7), 11);
+  const month = cal
+    ? cal < floor.slice(0, 7)
+      ? floor.slice(0, 7)
+      : cal > last
+        ? last
+        : cal
+    : null;
+  const monthStart = month ? (`${month}-01` < floor ? floor : `${month}-01`) : null;
+  const [res, monthRes] = await Promise.all([
+    flightCalendar({ from: cur.from, to: cur.to, start: stripStart(cur.date, floor), days: 7 }),
+    month && monthStart
+      ? flightCalendar({
+          from: cur.from,
+          to: cur.to,
+          start: monthStart,
+          days: daysInMonth(month) - Number(monthStart.slice(8)) + 1,
+        })
+      : null,
+  ]);
   if (!res.ok) return null;
+  const dayHref = (date: string) =>
+    pageHref(
+      back
+        ? { ...p, returnDate: date }
+        : // Moving the outbound past the return date drops the return date.
+          { ...p, date, returnDate: p.returnDate && p.returnDate < date ? null : p.returnDate },
+      { ...view, showAll: false },
+    );
+  const keep = { ...view, showAll: false };
   return (
-    <DateStrip
-      days={res.data.days}
-      current={cur.date}
-      today={floor}
-      hrefFor={(date) =>
-        pageHref(
-          back
-            ? { ...p, returnDate: date }
-            : // Moving the outbound past the return date drops the return date.
-              { ...p, date, returnDate: p.returnDate && p.returnDate < date ? null : p.returnDate },
-          { ...view, showAll: false },
-        )
-      }
-    />
+    <div>
+      <DateStrip days={res.data.days} current={cur.date} today={floor} hrefFor={dayHref} />
+      {month && monthRes?.ok ? (
+        <section
+          aria-label="Whole month"
+          className="mt-3 max-w-xl rounded-2xl border border-gray-200 bg-white p-3 sm:p-4"
+        >
+          <MonthCalendar
+            month={month}
+            days={monthRes.data.days}
+            current={cur.date}
+            floor={floor}
+            last={last}
+            hrefFor={dayHref}
+            monthHref={(m) => pageHref(p, keep, m)}
+          />
+          <Link
+            href={pageHref(p, keep)}
+            scroll={false}
+            className="mt-2 inline-flex h-9 items-center text-sm font-semibold text-blue-700 hover:text-blue-800"
+          >
+            Close month view
+          </Link>
+        </section>
+      ) : (
+        <Link
+          href={pageHref(p, keep, cur.date.slice(0, 7))}
+          scroll={false}
+          className="mt-2 inline-flex h-9 items-center gap-1.5 text-sm font-semibold text-blue-700 hover:text-blue-800"
+        >
+          <CalendarDays aria-hidden className="size-4" />
+          See the whole month
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -358,7 +415,7 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
             ) : null}
             <div className="mb-5 min-h-[4.75rem]">
               <Suspense key={searchKey} fallback={null}>
-                <Dates p={p as Ready} view={view} />
+                <Dates p={p as Ready} view={view} cal={calParam(sp.cal)} />
               </Suspense>
             </div>
             {flights?.ok && fares ? (
