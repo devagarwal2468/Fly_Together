@@ -16,6 +16,8 @@ export interface SearchDefaults {
   from?: Place | null;
   to?: Place | null;
   date?: string | null;
+  /** Set for a return trip. */
+  returnDate?: string | null;
   seats?: number | null;
   /** Kept from the current search so a new search does not reset it. */
   tolerance?: number | null;
@@ -38,12 +40,23 @@ export function SearchCard({
   const [from, setFrom] = useState<Place | null>(defaults.from ?? null);
   const [to, setTo] = useState<Place | null>(defaults.to ?? null);
   const [date, setDate] = useState(defaults.date ?? '');
+  const [trip, setTrip] = useState<'one-way' | 'return'>(
+    defaults.returnDate ? 'return' : 'one-way',
+  );
+  const [returnDate, setReturnDate] = useState(defaults.returnDate ?? '');
   const [seats, setSeats] = useState(defaults.seats ?? 1);
-  const [errors, setErrors] = useState<{ from?: string; to?: string; date?: string }>({});
+  const [errors, setErrors] = useState<{
+    from?: string;
+    to?: string;
+    date?: string;
+    returnDate?: string;
+  }>({});
   // Read the clock after mount: the static shell must not bake in a build-time date.
   const now = useNow(60 * 60_000);
   const minDate = now ? todayIst(now) : undefined;
 
+  // Exploring a state, a country or anywhere is one way.
+  const withReturn = trip === 'return' && !isArea(to);
   const validate = (e: FormEvent<HTMLFormElement>) => {
     const next: typeof errors = {};
     if (!from) next.from = 'Choose where you fly from';
@@ -51,6 +64,8 @@ export function SearchCard({
     else if (from && from.codes === to.codes) next.to = 'Choose a different place';
     if (!date && !isArea(to)) next.date = 'Choose a date';
     else if (date && minDate && date < minDate) next.date = 'Choose today or later';
+    if (withReturn && !returnDate) next.returnDate = 'Choose a return date';
+    else if (withReturn && date && returnDate < date) next.returnDate = 'Return on or after you go';
     setErrors(next);
     if (Object.keys(next).length) e.preventDefault();
   };
@@ -64,7 +79,34 @@ export function SearchCard({
       aria-label="Search flights and groups"
       className={cn('w-full', className)}
     >
-      <div className="grid rounded-2xl border border-gray-200 bg-white p-1.5 shadow-[0_8px_30px_rgb(14_21_36/0.08)] lg:grid-cols-[1fr_auto_1fr_11rem_9rem_auto] lg:items-center">
+      <div role="radiogroup" aria-label="Trip type" className="mb-3 flex gap-1.5">
+        {(['one-way', 'return'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={trip === t}
+            disabled={t === 'return' && isArea(to)}
+            onClick={() => setTrip(t)}
+            className={cn(
+              'h-8 rounded-full px-3.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+              trip === t
+                ? 'bg-navy-900 text-white'
+                : 'bg-white/80 text-gray-700 ring-1 ring-gray-200 hover:ring-gray-300',
+            )}
+          >
+            {t === 'one-way' ? 'One way' : 'Return'}
+          </button>
+        ))}
+      </div>
+      <div
+        className={cn(
+          'grid rounded-2xl border border-gray-200 bg-white p-1.5 shadow-[0_8px_30px_rgb(14_21_36/0.08)] lg:items-center',
+          withReturn
+            ? 'lg:grid-cols-[1fr_auto_1fr_9.5rem_9.5rem_8.5rem_auto]'
+            : 'lg:grid-cols-[1fr_auto_1fr_11rem_9rem_auto]',
+        )}
+      >
         <div className={cn(cell, 'border-b border-gray-100 lg:border-0')}>
           <AirportCombobox
             label="From"
@@ -108,7 +150,7 @@ export function SearchCard({
         </div>
         <div className={cn(cell, 'border-b border-gray-100 lg:border-0 lg:border-l')}>
           <label htmlFor={`${id}-date`} className="text-xs font-medium text-gray-500">
-            Travel date
+            {withReturn ? 'Depart' : 'Travel date'}
           </label>
           <input
             id={`${id}-date`}
@@ -130,6 +172,32 @@ export function SearchCard({
             </p>
           ) : null}
         </div>
+        {withReturn ? (
+          <div className={cn(cell, 'border-b border-gray-100 lg:border-0 lg:border-l')}>
+            <label htmlFor={`${id}-return`} className="text-xs font-medium text-gray-500">
+              Return
+            </label>
+            <input
+              id={`${id}-return`}
+              type="date"
+              name="returnDate"
+              min={date || minDate}
+              value={returnDate}
+              onChange={(e) => {
+                setReturnDate(e.target.value);
+                setErrors((x) => ({ ...x, returnDate: undefined }));
+              }}
+              aria-invalid={errors.returnDate ? true : undefined}
+              aria-describedby={errors.returnDate ? `${id}-return-error` : undefined}
+              className="h-7 w-full bg-transparent text-base font-semibold text-gray-900 focus-visible:outline-none [&::-webkit-calendar-picker-indicator]:opacity-50"
+            />
+            {errors.returnDate ? (
+              <p id={`${id}-return-error`} className="mt-1 text-sm font-medium text-danger-700">
+                {errors.returnDate}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div className={cn(cell, 'lg:border-l lg:border-gray-100')}>
           <label htmlFor={`${id}-seats`} className="text-xs font-medium text-gray-500">
             Travellers

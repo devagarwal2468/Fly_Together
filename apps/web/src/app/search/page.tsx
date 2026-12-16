@@ -2,6 +2,7 @@ import { resolveCity } from '@ft/domain';
 import type { AirportDto, FareResponse, FlightSearchResponse, GroupDto } from '@ft/contracts';
 import { io } from 'next/cache';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { Plus, Users } from 'lucide-react';
 import {
@@ -15,7 +16,8 @@ import { SearchCard } from '@/components/search/search-card';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
-import { formatTravelDateLong, pluralize, todayIst } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { formatTravelDate, formatTravelDateLong, pluralize, todayIst } from '@/lib/format';
 import { localPlace, type Place } from '@/lib/places';
 import { parseSearchParams, type ParsedSearch } from '@/lib/search-params';
 import { flightCalendar, searchFares, searchFlights } from '@/lib/server/api/flights';
@@ -49,6 +51,8 @@ function placeOf(list: AirportDto[]): Place {
 
 function pageHref(p: Ready, v: FlightView): string {
   const q = new URLSearchParams({ from: p.from, to: p.to, date: p.date, seats: String(p.seats) });
+  if (p.returnDate) q.set('returnDate', p.returnDate);
+  if (p.returnDate && p.leg === 'back') q.set('leg', 'back');
   if (p.tolerance) q.set('tolerance', String(p.tolerance));
   if (v.sort !== 'best') q.set('sort', v.sort);
   if (v.maxStops < 2) q.set('stops', String(v.maxStops));
@@ -57,6 +61,15 @@ function pageHref(p: Ready, v: FlightView): string {
   if (v.arr.length) q.set('arr', v.arr.join(','));
   if (v.showAll) q.set('all', '1');
   return `/search?${q.toString()}`;
+}
+
+/**
+ * The way the results show: on a return trip's "back" leg the route is reversed and the date is
+ * the return date. Groups follow the leg shown; only the outbound leg carries the return date.
+ */
+function legOf(p: Ready): Ready {
+  if (p.leg !== 'back' || !p.returnDate) return p;
+  return { ...p, from: p.to, to: p.from, date: p.returnDate, returnDate: null };
 }
 
 /**
@@ -187,20 +200,70 @@ async function PricedFlights({
 /** The 7-day strip; it loads on its own, so a slow answer never holds up the flights. */
 async function Dates({ p, view }: { p: Ready; view: FlightView }) {
   const today = todayIst(new Date());
+  const cur = legOf(p);
+  const back = cur !== p;
+  // On the way back, days before the outbound flight make no sense.
+  const floor = back ? p.date : today;
   const res = await flightCalendar({
-    from: p.from,
-    to: p.to,
-    start: stripStart(p.date, today),
+    from: cur.from,
+    to: cur.to,
+    start: stripStart(cur.date, floor),
     days: 7,
   });
   if (!res.ok) return null;
   return (
     <DateStrip
       days={res.data.days}
-      current={p.date}
-      today={today}
-      hrefFor={(date) => pageHref({ ...p, date }, { ...view, showAll: false })}
+      current={cur.date}
+      today={floor}
+      hrefFor={(date) =>
+        pageHref(
+          back
+            ? { ...p, returnDate: date }
+            : // Moving the outbound past the return date drops the return date.
+              { ...p, date, returnDate: p.returnDate && p.returnDate < date ? null : p.returnDate },
+          { ...view, showAll: false },
+        )
+      }
     />
+  );
+}
+
+/** "Outbound / Return" switch for a return trip. */
+function LegSwitch({ p, view, places }: { p: Ready; view: FlightView; places: [string, string] }) {
+  if (!p.returnDate) return null;
+  const legs = [
+    { leg: 'out' as const, label: `${places[0]} → ${places[1]}`, date: p.date },
+    { leg: 'back' as const, label: `${places[1]} → ${places[0]}`, date: p.returnDate },
+  ];
+  return (
+    <nav
+      aria-label="Trip legs"
+      className="mb-5 grid grid-cols-2 gap-2 sm:inline-grid sm:min-w-[28rem]"
+    >
+      {legs.map((l, i) => {
+        const on = p.leg === l.leg;
+        return (
+          <Link
+            key={l.leg}
+            href={pageHref({ ...p, leg: l.leg }, { ...view, showAll: false })}
+            scroll={false}
+            aria-current={on ? 'true' : undefined}
+            className={cn(
+              'rounded-xl border px-4 py-2.5 transition-colors',
+              on
+                ? 'border-navy-900 bg-navy-900 text-white'
+                : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300',
+            )}
+          >
+            <span className={cn('block text-xs', on ? 'text-white/70' : 'text-gray-500')}>
+              {i === 0 ? 'Outbound' : 'Return'} · {formatTravelDate(l.date)}
+            </span>
+            <span className="block truncate font-semibold">{l.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -209,27 +272,38 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const p = parseSearchParams(sp);
   const ready = Boolean(p.from && p.to && p.date && p.errors.length === 0);
+  const cur = ready ? legOf(p as Ready) : null;
+  const back = cur !== null && cur !== p;
   // Prices are slower (a live search): start them first and stream them in after the list.
-  const fares = ready ? loadFares({ from: p.from!, to: p.to!, date: p.date! }) : null;
-  const flights = ready ? await searchFlights({ from: p.from!, to: p.to!, date: p.date! }) : null;
-  const fromPlace = p.from ? (flights?.ok ? placeOf(flights.data.from) : localPlace(p.from)) : null;
-  const toPlace = p.to ? (flights?.ok ? placeOf(flights.data.to) : localPlace(p.to)) : null;
-  const route = fromPlace && toPlace ? `${fromPlace.label} → ${toPlace.label}` : '';
+  const fares = cur ? loadFares({ from: cur.from, to: cur.to, date: cur.date }) : null;
+  const flights = cur ? await searchFlights({ from: cur.from, to: cur.to, date: cur.date }) : null;
+  // The search form always shows the trip as entered, whichever leg is on screen.
+  const originList = flights?.ok ? (back ? flights.data.to : flights.data.from) : null;
+  const destList = flights?.ok ? (back ? flights.data.from : flights.data.to) : null;
+  const fromPlace = p.from ? (originList ? placeOf(originList) : localPlace(p.from)) : null;
+  const toPlace = p.to ? (destList ? placeOf(destList) : localPlace(p.to)) : null;
+  const route =
+    fromPlace && toPlace
+      ? back
+        ? `${toPlace.label} → ${fromPlace.label}`
+        : `${fromPlace.label} → ${toPlace.label}`
+      : '';
   const view = parseFlightView(sp);
   // A new route or date mounts fresh boundaries, so the old results never linger while the new
   // ones load (a boundary that is already showing would otherwise wait for the slow prices).
-  const searchKey = `${p.from}|${p.to}|${p.date}`;
+  const searchKey = `${cur?.from}|${cur?.to}|${cur?.date}`;
 
   return (
     <>
       <div className="border-b border-gray-100 bg-gray-50/60">
         <div className="container-page py-5 sm:py-6">
           <SearchCard
-            key={`${p.from}-${p.to}-${p.date}-${p.seats}`}
+            key={`${p.from}-${p.to}-${p.date}-${p.returnDate}-${p.seats}`}
             defaults={{
               from: fromPlace,
               to: toPlace,
               date: p.date,
+              returnDate: p.returnDate,
               seats: p.seats,
               tolerance: p.tolerance,
             }}
@@ -251,9 +325,13 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
             <header className="mb-6">
               <h1 className="text-h2 text-gray-900">{route}</h1>
               <p className="mt-1 text-gray-600">
-                {formatTravelDateLong(p.date!)} · {pluralize(p.seats, 'traveller')}
+                {formatTravelDateLong(cur!.date)} · {pluralize(p.seats, 'traveller')}
+                {p.returnDate ? ` · ${back ? 'return' : 'outbound'} of a return trip` : ''}
               </p>
             </header>
+            {fromPlace && toPlace ? (
+              <LegSwitch p={p as Ready} view={view} places={[fromPlace.label, toPlace.label]} />
+            ) : null}
             <div className="mb-5 min-h-[4.75rem]">
               <Suspense key={searchKey} fallback={null}>
                 <Dates p={p as Ready} view={view} />
@@ -264,7 +342,7 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
                 key={`${searchKey}|${p.seats}|${p.tolerance}`}
                 fallback={<div aria-busy="true" className="h-24 rounded-2xl bg-gray-50" />}
               >
-                <Groups p={p as Ready} route={route} />
+                <Groups p={cur!} route={route} />
               </Suspense>
             </div>
             {flights?.ok && fares ? (

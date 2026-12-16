@@ -7,6 +7,8 @@ export interface ParsedSearch {
   to: string | null;
   date: string | null;
   returnDate: string | null;
+  /** Which way the results show on a return trip: out (the default) or back. */
+  leg: 'out' | 'back';
   seats: number;
   tolerance: number;
   errors: string[];
@@ -36,7 +38,13 @@ export function parseSearchParams(sp: Record<string, string | string[] | undefin
   const date = rawDate && isDate(rawDate) ? rawDate : null;
   if (rawDate && !date) errors.push('The travel date is not valid.');
   const rawReturn = first(sp.returnDate);
-  const returnDate = rawReturn && isDate(rawReturn) ? rawReturn : null;
+  let returnDate = rawReturn && isDate(rawReturn) ? rawReturn : null;
+  if (rawReturn && !returnDate) errors.push('The return date is not valid.');
+  if (returnDate && date && returnDate < date) {
+    errors.push('The return date must be on or after the travel date.');
+    returnDate = null;
+  }
+  const leg = returnDate && first(sp.leg) === 'back' ? 'back' : 'out';
   const seatsNum = Number(first(sp.seats) ?? '1');
   const seats = Number.isInteger(seatsNum)
     ? Math.min(Math.max(seatsNum, 1), MAX_SEATS_PER_BOOKING)
@@ -46,7 +54,7 @@ export function parseSearchParams(sp: Record<string, string | string[] | undefin
   const empty = !rawFrom && !rawTo && !rawDate;
   if (!empty && (!from || !to || !date) && errors.length === 0)
     errors.push('Choose From, To and a travel date.');
-  return { from, to, date, returnDate, seats, tolerance, errors, empty };
+  return { from, to, date, returnDate, leg, seats, tolerance, errors, empty };
 }
 
 export function searchHref(p: {

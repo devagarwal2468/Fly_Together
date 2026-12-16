@@ -50,6 +50,21 @@ describe('parseSearchParams', () => {
       /GOI,gox/,
     );
   });
+  it('reads a return trip and which leg to show; rejects a return before the outbound', () => {
+    const base = { from: 'DEL', to: 'PAT', date: '2027-01-12' };
+    expect(parseSearchParams({ ...base, returnDate: '2027-01-17', leg: 'back' })).toMatchObject({
+      returnDate: '2027-01-17',
+      leg: 'back',
+      errors: [],
+    });
+    expect(parseSearchParams({ ...base, leg: 'back' }).leg).toBe('out'); // no return date
+    const early = parseSearchParams({ ...base, returnDate: '2027-01-10' });
+    expect(early.returnDate).toBeNull();
+    expect(early.errors).toEqual(['The return date must be on or after the travel date.']);
+    expect(parseSearchParams({ ...base, returnDate: '2027-02-30' }).errors).toEqual([
+      'The return date is not valid.',
+    ]);
+  });
   it('treats an empty query as the blank search form', () => {
     expect(parseSearchParams({}).empty).toBe(true);
   });
