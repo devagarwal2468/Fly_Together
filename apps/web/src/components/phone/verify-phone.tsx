@@ -46,7 +46,7 @@ export function PhoneNumberForm({ next }: { next: string }) {
           defaultValue={state.values?.phone ?? ''}
         />
       </Field>
-      <Button type="submit" variant="primary" size="lg" block loading={pending}>
+      <Button type="submit" variant="accent" size="lg" block loading={pending}>
         Send code
       </Button>
     </form>

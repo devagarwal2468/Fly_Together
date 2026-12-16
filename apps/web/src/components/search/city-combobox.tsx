@@ -210,7 +210,7 @@ export function CityCombobox({
             variant === 'segment'
               ? cn('h-7 text-base font-semibold', icon && 'pl-7', selected && 'pr-12')
               : cn(
-                  'h-11 rounded-md border border-gray-400 bg-white px-3 text-base shadow-xs hover:border-gray-500 focus-visible:border-navy-700 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-orange-600',
+                  'h-11 rounded-md border border-gray-400 bg-white px-3 text-base shadow-xs hover:border-gray-500 focus-visible:border-navy-700 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-blue-600',
                   icon && 'pl-10',
                   selected && 'pr-14',
                   error && 'border-danger-600',

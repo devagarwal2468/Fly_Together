@@ -36,7 +36,7 @@ export function AdminNav() {
               >
                 <Icon
                   aria-hidden
-                  className={cn('size-4', active ? 'text-orange-600' : 'text-gray-500')}
+                  className={cn('size-4', active ? 'text-blue-600' : 'text-gray-500')}
                 />
                 {label}
               </Link>

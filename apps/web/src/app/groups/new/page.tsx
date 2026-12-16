@@ -58,7 +58,7 @@ export default function NewGroupPage({ searchParams }: PageProps<'/groups/new'>)
   return (
     <div className="bg-gray-50">
       <div className="container-page py-8 sm:py-12">
-        <p className="text-xs font-semibold tracking-[0.08em] text-orange-700 uppercase">
+        <p className="text-xs font-semibold tracking-[0.08em] text-blue-700 uppercase">
           Start a group
         </p>
         <h1 className="mt-2 text-h2 sm:text-h1">Start a group for your trip</h1>

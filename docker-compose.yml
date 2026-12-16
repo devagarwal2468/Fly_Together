@@ -76,6 +76,14 @@ services:
       EVENT_VERIFY_KEYS: identity:${IDENTITY_EVENT_PUBLIC_KEY:?set in .env},groups:${GROUPS_EVENT_PUBLIC_KEY:?set in .env}
     depends_on: { postgres: { condition: service_healthy } }
 
+  # Read-only airport and schedule data, bundled in the image: no database, no secrets.
+  flights:
+    build: { context: ., dockerfile: services/flights/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: flights
+      PORT: 4004
+
   gateway:
     build: { context: ., dockerfile: services/gateway/Dockerfile }
     environment:
@@ -85,11 +93,12 @@ services:
       IDENTITY_URL: http://identity:4001
       GROUPS_URL: http://groups:4002
       NOTIFICATIONS_URL: http://notifications:4003
+      FLIGHTS_URL: http://flights:4004
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # Only the web BFF (fixed address below) may tell the gateway who the visitor is.
       TRUST_PROXY: 172.28.0.10
     ports: ['4000:4000']
-    depends_on: [identity, groups, notifications]
+    depends_on: [identity, groups, notifications, flights]
 
   web:
     build: { context: ., dockerfile: apps/web/Dockerfile }

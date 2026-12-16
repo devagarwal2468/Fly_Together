@@ -80,7 +80,7 @@ export function GroupCard({
         <p className="surface-dark absolute inset-x-4 bottom-3 text-white" aria-hidden>
           <span className="flex items-center gap-2 font-display text-2xl leading-none font-extrabold tracking-tight">
             {group.originCode}
-            <Plane className="size-4 rotate-45 text-orange-300" />
+            <Plane className="size-4 rotate-45 text-blue-300" />
             {group.destinationCode}
           </span>
           <span className="mt-1 block text-sm font-medium text-white/85">
@@ -94,7 +94,7 @@ export function GroupCard({
           <Heading className="font-sans text-base font-semibold text-navy-900 sm:text-lg">
             <Link
               href={href}
-              className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-orange-600"
+              className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-blue-600"
             >
               <span className="sr-only">
                 {cityShortName(group.originCode)} to {cityShortName(group.destinationCode)}:
@@ -151,7 +151,7 @@ export function GroupCard({
           {showJoin && joinable ? (
             <ButtonLink
               href={`${href}#join`}
-              variant="primary"
+              variant="accent"
               size="sm"
               className="relative z-10 min-h-11 sm:min-h-9"
             >

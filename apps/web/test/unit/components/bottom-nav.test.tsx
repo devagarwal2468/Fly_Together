@@ -13,25 +13,27 @@ vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 afterEach(cleanup);
 
 const icons = {
-  '/': <svg data-testid="icon-explore" />,
-  '/dashboard': <svg />,
+  '/': <svg data-testid="icon-flights" />,
+  '/explore': <svg />,
+  '/groups': <svg />,
   '/dashboard/notifications': <svg />,
-  '/dashboard/profile': <svg />,
+  '/dashboard': <svg />,
 };
 
 describe('<BottomNav>', () => {
-  it('renders the four destinations with the server-rendered icons and marks the active one', () => {
+  it('renders the five destinations with the server-rendered icons and marks the active one', () => {
     nav.pathname = '/search';
     render(<BottomNav icons={icons} alertsBadge={<UnreadBadgeView count={3} />} />);
-    expect(screen.getAllByRole('link')).toHaveLength(4);
+    expect(screen.getAllByRole('link')).toHaveLength(5);
     // The label comes first, then the count (it used to read ", 3 unread Alerts").
     expect(screen.getByRole('link', { name: /Alerts/ })).toHaveAccessibleName(
       /^Alerts,\s*3 unread$/,
     );
-    const explore = screen.getByRole('link', { name: 'Explore' });
-    expect(explore).toHaveAttribute('aria-current', 'page');
-    expect(explore).toContainElement(screen.getByTestId('icon-explore'));
-    expect(screen.getByRole('link', { name: 'Profile' })).not.toHaveAttribute('aria-current');
+    const flights = screen.getByRole('link', { name: 'Flights' });
+    expect(flights).toHaveAttribute('aria-current', 'page');
+    expect(flights).toContainElement(screen.getByTestId('icon-flights'));
+    expect(screen.getByRole('link', { name: 'Account' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Groups' })).not.toHaveAttribute('aria-current');
   });
 
   it('renders the same structure on every route, so a late hydration never mismatches', () => {
@@ -41,7 +43,7 @@ describe('<BottomNav>', () => {
     nav.pathname = '/groups/abc';
     render(<BottomNav icons={icons} />);
     expect(screen.getByRole('navigation', { name: 'Main' })).toHaveAttribute('data-bottom-nav');
-    expect(screen.getAllByRole('link')).toHaveLength(4);
+    expect(screen.getAllByRole('link')).toHaveLength(5);
   });
 
   it('shows no badge for zero and caps large counts at 99+', () => {
@@ -67,8 +69,9 @@ describe('<BottomNav>', () => {
       });
     });
     expect(recoverable).not.toHaveBeenCalled();
-    // After hydration it follows the live pathname: Explore is no longer active.
-    expect(screen.getByRole('link', { name: 'Explore' })).not.toHaveAttribute('aria-current');
+    // After hydration it follows the live pathname: Groups is active, Flights no longer.
+    expect(screen.getByRole('link', { name: 'Flights' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Groups' })).toHaveAttribute('aria-current', 'page');
     host.remove();
   });
 });

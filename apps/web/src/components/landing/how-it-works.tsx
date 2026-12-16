@@ -50,11 +50,11 @@ export function HowItWorks() {
               >
                 <div className="relative mx-auto -mt-14 grid size-16 place-items-center rounded-2xl bg-navy-900 text-white shadow-lg ring-4 ring-white">
                   <Icon aria-hidden className="size-7" />
-                  <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-orange-500 font-display text-xs font-bold text-white ring-2 ring-white">
+                  <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-blue-500 font-display text-xs font-bold text-white ring-2 ring-white">
                     {i + 1}
                   </span>
                 </div>
-                <p className="mt-5 text-xs font-semibold tracking-wide text-orange-700 uppercase">
+                <p className="mt-5 text-xs font-semibold tracking-wide text-blue-700 uppercase">
                   {s.detail}
                 </p>
                 <h3 className="mt-2 text-h4">{s.title}</h3>

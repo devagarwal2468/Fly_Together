@@ -7,3 +7,5 @@ package-lock.json
 **/drizzle/meta
 playwright-report
 test-results
+packages/flights/data/*.json
+packages/flights/data/IMPORT_REPORT.md

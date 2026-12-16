@@ -37,3 +37,7 @@ services:
         value: 'true'
       - key: LOG_LEVEL
         value: info
+      # Optional live fares (Google Flights via SerpApi, serpapi.com dashboard). Asked for when the
+      # Blueprint is created; leave empty to show "fares not connected".
+      - key: SERPAPI_API_KEY
+        sync: false

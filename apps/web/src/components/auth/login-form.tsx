@@ -38,7 +38,7 @@ export function LoginForm({ next }: { next: string }) {
           required
         />
       </Field>
-      <Button type="submit" variant="primary" size="lg" block loading={pending}>
+      <Button type="submit" variant="accent" size="lg" block loading={pending}>
         Sign in
       </Button>
     </form>

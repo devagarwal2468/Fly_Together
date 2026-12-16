@@ -99,6 +99,24 @@ function PricePanel({ group }: { group: Group }) {
       <p className="mt-1 text-xs text-gray-600">
         All-inclusive: fare + <Money amount={f.fee} size="inline" /> service fee
       </p>
+      {f.isSaving && f.saving != null && f.solo != null ? (
+        <p className="mt-3 rounded-lg bg-success-50 px-3 py-2 text-sm text-success-800 ring-1 ring-success-100">
+          <span className="font-semibold">
+            Save ~
+            <Money
+              amount={f.saving}
+              size="inline"
+              className="[&>[data-money]]:text-success-800"
+            />{' '}
+            per person
+          </span>{' '}
+          <span className="text-success-700">
+            vs about{' '}
+            <Money amount={f.solo} size="inline" className="[&>[data-money]]:text-success-700" />{' '}
+            flying solo (estimate)
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -328,7 +346,7 @@ async function GroupDetail({
           </div>
           <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white">
             <li className="flex items-center gap-2">
-              <CalendarDays aria-hidden className="size-4 text-orange-300" />
+              <CalendarDays aria-hidden className="size-4 text-blue-300" />
               <time dateTime={group.travelDate}>{formatTravelDateLong(group.travelDate)}</time>
               {group.returnDate ? (
                 <span className="text-white/80">
@@ -340,12 +358,12 @@ async function GroupDetail({
               )}
             </li>
             <li className="flex items-center gap-2">
-              <Users aria-hidden className="size-4 text-orange-300" />
+              <Users aria-hidden className="size-4 text-blue-300" />
               Minimum {group.minGroupSize}, up to {group.targetSize} travellers
             </li>
             {group.preferredAirline ? (
               <li className="flex items-center gap-2">
-                <Plane aria-hidden className="size-4 text-orange-300" />
+                <Plane aria-hidden className="size-4 text-blue-300" />
                 Preference: {group.preferredAirline} (not a partnership)
               </li>
             ) : null}
@@ -422,7 +440,7 @@ async function GroupDetail({
               {group.seatsTaken}/{group.targetSize} joined
             </p>
           </div>
-          <ButtonLink href="#join" variant="primary" className="shrink-0">
+          <ButtonLink href="#join" variant="accent" className="shrink-0">
             {awaitingResponse
               ? 'Respond to quote'
               : member

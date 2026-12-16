@@ -1,0 +1,325 @@
+{
+  "best_flights": [
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 09:00"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 10:20"
+          },
+          "duration": 80,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 6631"
+        }
+      ],
+      "total_duration": 80,
+      "price": 4054
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOI",
+            "time": "2027-01-20 13:30"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 14:30"
+          },
+          "duration": 60,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 374"
+        }
+      ],
+      "total_duration": 60,
+      "price": 4582
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOI",
+            "time": "2027-01-20 23:05"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-21 00:10"
+          },
+          "duration": 65,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 985"
+        }
+      ],
+      "total_duration": 65,
+      "price": 4582
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 21:45"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 23:05"
+          },
+          "duration": 80,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 2551"
+        }
+      ],
+      "total_duration": 80,
+      "price": 4615
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOI",
+            "time": "2027-01-20 17:20"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 18:25"
+          },
+          "duration": 65,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 117"
+        }
+      ],
+      "total_duration": 65,
+      "price": 4792
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 13:10"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 14:40"
+          },
+          "duration": 90,
+          "airline": "Air India Express",
+          "airplane": "Airbus A320",
+          "flight_number": "IX 1279"
+        }
+      ],
+      "total_duration": 90
+    }
+  ],
+  "other_flights": [
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 14:20"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 15:40"
+          },
+          "duration": 80,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 6973"
+        }
+      ],
+      "total_duration": 80,
+      "price": 5035
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 10:50"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 12:05"
+          },
+          "duration": 75,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 945"
+        }
+      ],
+      "total_duration": 75,
+      "price": 5464
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 13:00"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 14:15"
+          },
+          "duration": 75,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 712"
+        }
+      ],
+      "total_duration": 75,
+      "price": 5464
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOI",
+            "time": "2027-01-20 18:20"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 19:20"
+          },
+          "duration": 60,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321neo",
+          "flight_number": "6E 6177"
+        }
+      ],
+      "total_duration": 60,
+      "price": 6157
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOI",
+            "time": "2027-01-20 08:05"
+          },
+          "arrival_airport": {
+            "id": "BLR",
+            "time": "2027-01-20 09:15"
+          },
+          "duration": 70,
+          "airline": "IndiGo",
+          "airplane": "Airbus A321",
+          "flight_number": "6E 249"
+        },
+        {
+          "departure_airport": {
+            "id": "BLR",
+            "time": "2027-01-20 11:55"
+          },
+          "arrival_airport": {
+            "id": "KUL",
+            "time": "2027-01-20 18:45"
+          },
+          "duration": 260,
+          "airline": "Malaysia Airlines",
+          "airplane": "Boeing 737",
+          "flight_number": "MH 105"
+        },
+        {
+          "departure_airport": {
+            "id": "KUL",
+            "time": "2027-01-20 21:25"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 23:20"
+          },
+          "duration": 265,
+          "airline": "Malaysia Airlines",
+          "airplane": "Boeing 737",
+          "flight_number": "MH 198"
+        }
+      ],
+      "total_duration": 915,
+      "price": 51093
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 04:10"
+          },
+          "arrival_airport": {
+            "id": "DOH",
+            "time": "2027-01-20 05:45"
+          },
+          "duration": 245,
+          "airline": "Qatar Airways",
+          "airplane": "Airbus A320",
+          "flight_number": "QR 523"
+        },
+        {
+          "departure_airport": {
+            "id": "DOH",
+            "time": "2027-01-20 08:20"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 14:35"
+          },
+          "duration": 225,
+          "airline": "IndiGo",
+          "airplane": "Airbus A320",
+          "flight_number": "6E 1314"
+        }
+      ],
+      "total_duration": 625,
+      "price": 121298
+    },
+    {
+      "flights": [
+        {
+          "departure_airport": {
+            "id": "GOX",
+            "time": "2027-01-20 17:20"
+          },
+          "arrival_airport": {
+            "id": "BOM",
+            "time": "2027-01-20 18:40"
+          },
+          "duration": 80,
+          "airline": "Air India Express",
+          "airplane": "Airbus A320",
+          "flight_number": "IX 1293"
+        },
+        {
+          "departure_airport": {
+            "id": "BOM",
+            "time": "2027-01-20 20:15"
+          },
+          "arrival_airport": {
+            "id": "HYD",
+            "time": "2027-01-20 21:45"
+          },
+          "duration": 90,
+          "airline": "Air India",
+          "airplane": "Airbus A320neo",
+          "flight_number": "AI 3317"
+        }
+      ],
+      "total_duration": 265
+    }
+  ],
+  "price_insights": {
+    "lowest_price": 4054,
+    "price_level": "typical",
+    "typical_price_range": [2850, 5700]
+  }
+}

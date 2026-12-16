@@ -8,18 +8,18 @@ import { cn } from '@/lib/cn';
 export function Mark({ className, inverted = false }: { className?: string; inverted?: boolean }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn('size-8 shrink-0', className)}>
-      <rect width="32" height="32" rx="9" fill={inverted ? '#FFFFFF' : '#0F2248'} />
+      <rect width="32" height="32" rx="9" fill={inverted ? '#FFFFFF' : '#2563EB'} />
       <path
         d="M8.5 21.5C11 12.5 21 10 24 11"
         fill="none"
-        stroke={inverted ? '#0F2248' : '#FFFFFF'}
+        stroke={inverted ? '#2563EB' : '#FFFFFF'}
         strokeWidth="2"
         strokeLinecap="round"
         strokeDasharray="0.1 4"
       />
-      <circle cx="8.5" cy="21.5" r="3" fill={inverted ? '#0F2248' : '#FFFFFF'} />
-      <circle cx="23.5" cy="11" r="3" fill="#E66003" />
-      <circle cx="13" cy="23.5" r="2" fill={inverted ? '#7692C7' : '#A3B8DF'} />
+      <circle cx="8.5" cy="21.5" r="3" fill={inverted ? '#2563EB' : '#FFFFFF'} />
+      <circle cx="23.5" cy="11" r="3" fill={inverted ? '#1D4ED8' : '#FFFFFF'} />
+      <circle cx="13" cy="23.5" r="2" fill={inverted ? '#93C5FD' : '#BFDBFE'} />
     </svg>
   );
 }
@@ -49,7 +49,7 @@ export function Wordmark({
         <span
           className={cn(
             'text-xs font-bold tracking-[0.08em] uppercase',
-            inverted ? 'text-navy-300' : 'text-orange-700',
+            inverted ? 'text-navy-300' : 'text-blue-700',
           )}
         >
           India

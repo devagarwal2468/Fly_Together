@@ -54,14 +54,14 @@ export function FestivalRoutes() {
                   ) : (
                     <div
                       aria-hidden
-                      className="absolute inset-0 -z-10 bg-gradient-to-br from-orange-600 via-navy-800 to-navy-950"
+                      className="absolute inset-0 -z-10 bg-gradient-to-br from-blue-600 via-navy-800 to-navy-950"
                     />
                   )}
                   <div
                     aria-hidden
                     className="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950/95 via-navy-950/45 to-navy-950/0"
                   />
-                  <p className="text-xs font-semibold tracking-[0.08em] text-orange-200 uppercase">
+                  <p className="text-xs font-semibold tracking-[0.08em] text-blue-200 uppercase">
                     {f.when}
                   </p>
                   <h3 className="mt-1 font-display text-[1.75rem] leading-tight font-extrabold tracking-tight">
@@ -70,7 +70,7 @@ export function FestivalRoutes() {
                   <p className="mt-2 text-sm text-white/85">{f.line}</p>
                   <Link
                     href="/groups/new"
-                    className="mt-4 inline-flex items-center gap-1.5 self-start rounded-full bg-white px-4 py-2 text-sm font-semibold text-navy-900 transition-colors after:absolute after:inset-0 after:rounded-2xl hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    className="mt-4 inline-flex items-center gap-1.5 self-start rounded-full bg-white px-4 py-2 text-sm font-semibold text-navy-900 transition-colors after:absolute after:inset-0 after:rounded-2xl hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
                     Start a group for {f.name}
                     <ArrowRight aria-hidden className="size-4" />

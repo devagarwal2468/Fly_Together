@@ -31,6 +31,11 @@ describe('resolveRoute', () => {
     // notifications
     ['/api/notifications', 'notifications', '/notifications'],
     ['/api/notifications/read-all', 'notifications', '/notifications/read-all'],
+    // flights
+    ['/api/airports/search', 'flights', '/airports/search'],
+    ['/api/airports/HYD', 'flights', '/airports/HYD'],
+    ['/api/flights/search', 'flights', '/flights/search'],
+    ['/api/flights/source', 'flights', '/flights/source'],
   ])('%s → %s %s', (path, upstream, rewritten) => {
     expect(resolveRoute(path)).toEqual({ upstream, path: rewritten });
   });
@@ -49,6 +54,9 @@ describe('resolveRoute', () => {
     '/api/bookings',
     '/api/auth',
     '/api/unknown',
+    '/api/airports',
+    '/api/flights',
+    '/api/flightsx/search',
     '/groups',
     '/api',
     '/',

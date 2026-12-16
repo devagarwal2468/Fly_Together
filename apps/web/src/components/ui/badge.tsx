@@ -12,7 +12,7 @@ const tones: Record<BadgeTone, string> = {
   warning: 'bg-warning-50 text-warning-800 border-warning-200',
   danger: 'bg-danger-50 text-danger-700 border-danger-200',
   neutral: 'bg-gray-100 text-gray-700 border-gray-200',
-  orange: 'bg-orange-50 text-orange-700 border-orange-200',
+  orange: 'bg-blue-50 text-blue-700 border-blue-200',
 };
 
 export function Badge({

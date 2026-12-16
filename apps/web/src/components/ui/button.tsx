@@ -15,7 +15,7 @@ const base =
 const variants: Record<ButtonVariant, string> = {
   // One per view: the action this screen exists for.
   accent:
-    'bg-orange-600 text-white hover:bg-orange-700 disabled:bg-gray-100 disabled:text-gray-500 shadow-xs',
+    'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-500 shadow-xs',
   primary: 'bg-navy-900 text-white hover:bg-navy-800 disabled:bg-gray-100 disabled:text-gray-500',
   secondary:
     'bg-white text-navy-900 border border-gray-300 hover:bg-gray-50 hover:border-gray-400 disabled:text-gray-500 shadow-xs',

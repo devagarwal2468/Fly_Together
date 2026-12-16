@@ -36,11 +36,34 @@ describe('parseSearchParams', () => {
       parseSearchParams({ from: 'Atlantis', to: 'DEL', date: '2026-10-27' }).errors[0],
     ).toMatch(/Atlantis/);
     expect(parseSearchParams({ from: 'DEL', to: 'delhi', date: '2026-10-27' }).errors).toContain(
-      'From and To must be different cities.',
+      'From and To must be different places.',
     );
     expect(parseSearchParams({ from: 'DEL', to: 'PAT', date: '2026-02-30' }).errors).toContain(
       'The travel date is not valid.',
     );
+  });
+  it('keeps airport code lists for cities with several airports, and old city-name links', () => {
+    const p = parseSearchParams({ from: 'GOI,GOX,GOI', to: 'LHR', date: '2027-01-20' });
+    expect([p.from, p.to, p.errors]).toEqual(['GOI,GOX', 'LHR', []]);
+    expect(parseSearchParams({ from: 'patna', to: 'DEL', date: '2027-01-20' }).from).toBe('PAT');
+    expect(parseSearchParams({ from: 'GOI,gox', to: 'DEL', date: '2027-01-20' }).errors[0]).toMatch(
+      /GOI,gox/,
+    );
+  });
+  it('reads a return trip and which leg to show; rejects a return before the outbound', () => {
+    const base = { from: 'DEL', to: 'PAT', date: '2027-01-12' };
+    expect(parseSearchParams({ ...base, returnDate: '2027-01-17', leg: 'back' })).toMatchObject({
+      returnDate: '2027-01-17',
+      leg: 'back',
+      errors: [],
+    });
+    expect(parseSearchParams({ ...base, leg: 'back' }).leg).toBe('out'); // no return date
+    const early = parseSearchParams({ ...base, returnDate: '2027-01-10' });
+    expect(early.returnDate).toBeNull();
+    expect(early.errors).toEqual(['The return date must be on or after the travel date.']);
+    expect(parseSearchParams({ ...base, returnDate: '2027-02-30' }).errors).toEqual([
+      'The return date is not valid.',
+    ]);
   });
   it('treats an empty query as the blank search form', () => {
     expect(parseSearchParams({}).empty).toBe(true);

@@ -6,7 +6,7 @@ export function MiniProgress({ value, max, min }: { value: number; max: number; 
     <div className="flex items-center gap-2">
       <div className="h-1 w-16 overflow-hidden rounded-full bg-gray-100" aria-hidden>
         <div
-          className={reached ? 'h-full bg-success-500' : 'h-full bg-orange-500'}
+          className={reached ? 'h-full bg-success-500' : 'h-full bg-blue-500'}
           style={{ width: `${pct * 100}%` }}
         />
       </div>

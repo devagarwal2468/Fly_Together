@@ -13,7 +13,7 @@ const COLUMNS = [
   {
     title: 'Help',
     links: [
-      { href: '/#faq', label: 'FAQ' },
+      { href: '/how-it-works#faq', label: 'FAQ' },
       { href: '/contact', label: 'Contact' },
       { href: '/grievance', label: 'Grievance redressal' },
     ],
@@ -31,30 +31,28 @@ const COLUMNS = [
 
 export function SiteFooter() {
   return (
-    <footer className="surface-dark bg-navy-950 pb-[calc(var(--ft-bottom-nav-h)+env(safe-area-inset-bottom))] md:pb-0">
+    <footer className="border-t border-gray-200 bg-gray-50 pb-[calc(var(--ft-bottom-nav-h)+env(safe-area-inset-bottom))] md:pb-0">
       <div className="container-page py-12 md:py-16">
         <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div className="max-w-xs space-y-4">
-            <Wordmark inverted />
-            <p className="font-display text-lg font-semibold text-white">
+            <Wordmark />
+            <p className="font-display text-base font-semibold text-gray-900">
               Together We Fly. Together We Save.
             </p>
-            <p className="text-sm text-navy-200">
+            <p className="text-sm text-gray-600">
               A student incubation project. Group fares for festival travel across India, shown
               honestly.
             </p>
           </div>
           {COLUMNS.map((col) => (
             <nav key={col.title} aria-label={col.title}>
-              <h2 className="font-sans text-xs font-semibold tracking-[0.08em] text-navy-300 uppercase">
-                {col.title}
-              </h2>
+              <h2 className="font-sans text-sm font-medium text-gray-900">{col.title}</h2>
               <ul className="mt-4 space-y-1">
                 {col.links.map((l) => (
                   <li key={l.href}>
                     <Link
                       href={l.href}
-                      className="inline-flex min-h-10 items-center text-sm text-navy-200 hover:text-white md:min-h-8"
+                      className="inline-flex min-h-10 items-center text-sm text-gray-600 hover:text-gray-900 md:min-h-8"
                     >
                       {l.label}
                     </Link>
@@ -64,7 +62,7 @@ export function SiteFooter() {
             </nav>
           ))}
         </div>
-        <div className="mt-12 space-y-3 border-t border-navy-800 pt-6 text-xs leading-relaxed text-navy-300">
+        <div className="mt-12 space-y-3 border-t border-gray-200 pt-6 text-xs leading-relaxed text-gray-500">
           <p>
             Fares shown are estimates until an airline quote is received. Group fares are set by
             airlines and can be higher or lower than individual fares. This MVP does not take

@@ -1,5 +1,5 @@
 /**
- * System test: the four services run as separate OS processes (as in production), each with its
+ * System test: the five services run as separate OS processes (as in production), each with its
  * own embedded database, talking over HTTP and signed events. Every call goes through the gateway.
  * Covers the brief's E2E scenarios 1–4 at the API level:
  *   1. register → search → join → updated count
@@ -25,6 +25,7 @@ const PORTS = {
   identity: BASE_PORT + 1,
   groups: BASE_PORT + 2,
   notifications: BASE_PORT + 3,
+  flights: BASE_PORT + 4,
 };
 const GW = `http://127.0.0.1:${PORTS.gateway}`;
 // One Ed25519 event key pair per producer, fresh for every run (security review F9). Producers get
@@ -178,10 +179,12 @@ beforeAll(async () => {
     DEFAULT_MIN_GROUP_SIZE: '3',
     DEFAULT_TARGET_SIZE: '6',
   });
+  startService('flights', {});
   startService('gateway', {
     IDENTITY_URL: `http://127.0.0.1:${PORTS.identity}`,
     GROUPS_URL: `http://127.0.0.1:${PORTS.groups}`,
     NOTIFICATIONS_URL: `http://127.0.0.1:${PORTS.notifications}`,
+    FLIGHTS_URL: `http://127.0.0.1:${PORTS.flights}`,
     CORS_ORIGINS: 'http://localhost:3000',
     AUTH_RATE_LIMIT_MAX: '100',
   });
@@ -195,7 +198,7 @@ afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-describe('FlyTogether system (4 services, real processes, via gateway)', () => {
+describe('FlyTogether system (5 services, real processes, via gateway)', () => {
   const ctx: Record<string, string> = {};
 
   it('scenario 1+2: creator starts a group; another traveller searches the same route and date and joins', async () => {
@@ -460,5 +463,17 @@ describe('FlyTogether system (4 services, real processes, via gateway)', () => {
       (r) => JSON.stringify(r.body).includes('Deleted user'),
     );
     expect(JSON.stringify(passengers.body)).not.toContain('Meera');
+  });
+  it('flights: airport type-ahead and DGCA connections through the gateway, no sign-in', async () => {
+    const places = await api('GET', '/api/airports/search?q=goa');
+    expect(places.status).toBe(200);
+    expect(places.body.places[0]).toMatchObject({ kind: 'metro', key: 'GOA' });
+    const res = await api('GET', '/api/flights/search?from=GOI,GOX&to=HYD&date=2027-01-20');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.coverage).toBe('covered');
+    expect(res.body.summary.directThatDay).toBeGreaterThan(0);
+    expect(res.body.itineraries[0].legs[0].from).toMatch(/^GO[IX]$/);
+    // Internal-only paths stay unreachable.
+    expect((await api('GET', '/api/flights')).status).toBe(404);
   });
 });

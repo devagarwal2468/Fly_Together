@@ -30,7 +30,7 @@ test('a new traveller registers, finds a BLR→DEL group, joins it and sees it o
   await pickCity(page, 'From', 'BLR');
   await pickCity(page, 'To', 'DEL');
   await page.getByLabel('Travel date').fill(date);
-  await page.getByRole('button', { name: 'Find My Travel Group' }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page).toHaveURL(/\/search\?.*from=BLR.*to=DEL/);
   await expect(page.getByRole('status').filter({ hasText: /group/i }).first()).toBeVisible();
 

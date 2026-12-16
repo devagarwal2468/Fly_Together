@@ -3,6 +3,7 @@ import { loadGatewayConfig } from '../../services/gateway/src/config';
 import { loadGroupsConfig } from '../../services/groups/src/config';
 import { loadIdentityConfig } from '../../services/identity/src/config';
 import { loadNotificationsConfig } from '../../services/notifications/src/config';
+import { loadFlightsConfig } from '../../services/flights/src/config';
 // @ts-expect-error plain ESM launcher without type declarations
 import * as launcher from '../../deploy/render/launch.mjs';
 
@@ -11,7 +12,10 @@ interface Launcher {
   databaseUrl(server: string, db: string): string;
   serviceEnvs(
     env: Record<string, string>,
-  ): Record<'identity' | 'groups' | 'notifications' | 'gateway', Record<string, string>>;
+  ): Record<
+    'identity' | 'groups' | 'notifications' | 'flights' | 'gateway',
+    Record<string, string>
+  >;
 }
 const { deriveSecrets, databaseUrl, serviceEnvs } = launcher as Launcher;
 
@@ -67,7 +71,10 @@ describe('all-in-one launcher', () => {
     expect(loadNotificationsConfig(envs.notifications).DATABASE_URL).toContain(
       '/ft_notifications?',
     );
+    const flights = loadFlightsConfig(envs.flights);
+    expect(flights).toMatchObject({ HOST: '127.0.0.1', PORT: 14004 });
     const gateway = loadGatewayConfig(envs.gateway);
+    expect(gateway.FLIGHTS_URL).toBe('http://127.0.0.1:14004');
     expect(gateway.HOST).toBe('0.0.0.0');
     expect(gateway.PORT).toBe(10000);
     expect(gateway.EDGE_PROXY_SECRET).toBe(hostEnv.EDGE_PROXY_SECRET);
@@ -87,6 +94,18 @@ describe('all-in-one launcher', () => {
     expect(envs.groups).not.toHaveProperty('IDENTITY_HASH_SECRET');
     expect(envs.identity).not.toHaveProperty('EDGE_PROXY_SECRET');
     expect(envs.identity.ADMIN_PASSWORD).toBe(hostEnv.ADMIN_PASSWORD);
+    // Flights holds public reference data and, when set, only the fare-source key: no platform
+    // keys, no database, no admin account. Other services never get the fare-source key.
+    expect(Object.keys(envs.flights).filter((k) => /KEY|SECRET|DATABASE|PASSWORD/.test(k))).toEqual(
+      [],
+    );
+    const withFares = serviceEnvs({ ...hostEnv, SERPAPI_API_KEY: 'a'.repeat(64) });
+    expect(
+      Object.keys(withFares.flights).filter((k) => /KEY|SECRET|DATABASE|PASSWORD/.test(k)),
+    ).toEqual(['SERPAPI_API_KEY']);
+    for (const name of ['identity', 'groups', 'notifications', 'gateway'] as const)
+      expect(withFares[name]).not.toHaveProperty('SERPAPI_API_KEY');
+    expect(loadFlightsConfig(withFares.flights).SERPAPI_API_KEY).toBe('a'.repeat(64));
   });
 
   it('gives local runs without DATABASE_URL one PGlite folder per service', () => {

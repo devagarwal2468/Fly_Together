@@ -1,0 +1,22 @@
+{
+  "name": "@ft/flights-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Airport search and flight connections from the published DGCA schedule. Read-only, no database.",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.2.1",
+    "@ft/contracts": "*",
+    "@ft/flights": "*",
+    "@ft/platform": "*",
+    "fastify": "^5.12.9",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  }
+}

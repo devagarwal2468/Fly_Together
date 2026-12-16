@@ -5,6 +5,7 @@ const env = {
   IDENTITY_URL: 'http://identity:4001',
   GROUPS_URL: 'http://groups:4002',
   NOTIFICATIONS_URL: 'http://notifications:4003',
+  FLIGHTS_URL: 'http://flights:4004',
   JWKS_URL: 'http://identity:4001/.well-known/jwks.json',
   CORS_ORIGINS: 'http://localhost:3000, https://app.flytogether.example',
 };

@@ -40,6 +40,7 @@ export const gatewayConfigSchema = baseConfigSchema
     IDENTITY_URL: httpUrl,
     GROUPS_URL: httpUrl,
     NOTIFICATIONS_URL: httpUrl,
+    FLIGHTS_URL: httpUrl,
     JWKS_URL: httpUrl,
     CORS_ORIGINS: csv,
     RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(300),
