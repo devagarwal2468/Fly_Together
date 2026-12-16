@@ -344,3 +344,20 @@ describe('GET /flights/calendar', () => {
     expect(days.every((d) => d.direct === null)).toBe(true);
   });
 });
+
+describe('slow "direct" flights', () => {
+  it('flags a direct flight far slower than its distance (it probably lands on the way)', async () => {
+    const body = FlightSearchResponse.parse(
+      (await get('/flights/search?from=JAI&to=DEL&date=2027-01-16&maxStops=0')).json(),
+    );
+    const legs = body.itineraries.flatMap((i) => i.legs);
+    expect(legs.find((l) => l.flightNumber === 'IX 1370')).toMatchObject({
+      durationMin: 320,
+      mayStop: true,
+    });
+    // An ordinary 45–70 minute Jaipur–Delhi flight is not flagged.
+    expect(legs.filter((l) => l.durationMin <= 70).every((l) => l.mayStop === undefined)).toBe(
+      true,
+    );
+  });
+});

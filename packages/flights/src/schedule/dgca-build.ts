@@ -103,9 +103,27 @@ const minDate = (a: string, b: string): string => (a < b ? a : b);
  * The arrival may be on the next day (overnight flight): then the arrival row's weekdays and dates
  * are one day later, which is taken into account when matching.
  */
+export interface BuildOptions {
+  /**
+   * Shortest believable block time between two airports, minutes (from their distance). An arrival
+   * row that would make a flight faster than this belongs to another rotation of the same flight
+   * number, so it is not paired.
+   */
+  minBlockMin?: (origin: string, destination: string) => number;
+}
+
+/**
+ * 15 min for taxi, take-off and landing plus the distance at 800 km/h: a generous floor that real
+ * Indian schedules stay above (Goa–Hyderabad, 515 km, is filed at 60–65 min).
+ */
+export function plausibleMinBlock(distanceKm: number): number {
+  return Math.round(15 + (distanceKm / 800) * 60);
+}
+
 export function buildLegs(
   rows: readonly DgcaRow[],
   codes: ReadonlyMap<string, string>,
+  options: BuildOptions = {},
 ): BuildResult {
   const issues: BuildIssue[] = [];
   const arrivalsAt = new Map<string, DgcaRow[]>();
@@ -135,6 +153,8 @@ export function buildLegs(
     // shortest plausible block time. Choosing per day matters: one flight number often has several
     // rotations a day (IX 2409 BLR→VGA departs 06:50 on Fri/Sat and 12:05 on other days), and
     // pairing a 12:05 departure with the next morning's 08:30 arrival would invent a 20-hour flight.
+    const minBlock = Math.max(MIN_BLOCK, options.minBlockMin?.(origin, d.other) ?? 0);
+    let tooFast = 0;
     const candidates = (arrivalsAt.get(`${flightKey(d)}|${origin}>${d.other}`) ?? []).flatMap(
       (a) => {
         const arr = minutesOf(a.time);
@@ -143,9 +163,9 @@ export function buildLegs(
         const from = maxDate(d.validFrom, addDays(a.validFrom, -offset));
         const to = minDate(d.validTo, addDays(a.validTo, -offset));
         const mask = depMask & shiftMask(maskOf(a.days), -offset);
-        return duration >= MIN_BLOCK && duration <= MAX_BLOCK && mask && from <= to
-          ? [{ a, duration, from, to, mask }]
-          : [];
+        const fits = duration <= MAX_BLOCK && mask && from <= to;
+        if (fits && duration < minBlock) tooFast += 1;
+        return fits && duration >= minBlock ? [{ a, duration, from, to, mask }] : [];
       },
     );
     // A candidate loses a weekday only to a strictly shorter candidate that runs on that weekday
@@ -189,7 +209,11 @@ export function buildLegs(
       }
     }
     if (!matched)
-      issues.push({ flight: flightKey(d), station: d.station, reason: 'no arrival row' });
+      issues.push({
+        flight: flightKey(d),
+        station: d.station,
+        reason: tooFast ? 'only arrival times faster than possible' : 'no arrival row',
+      });
   }
   legs.sort(
     (a, b) =>

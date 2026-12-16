@@ -22,11 +22,17 @@ import {
   AIRLINE_NAMES,
   DGCA_STATION_OVERRIDES,
   DISAMBIGUATION,
+  IATA_SUPPLEMENT,
   METROS,
 } from '../../packages/flights/src/airports/india.js';
 import type { AirportCatalogue } from '../../packages/flights/src/airports/types.js';
 import { encodeSchedule } from '../../packages/flights/src/schedule/codec.js';
-import { buildLegs, resolveStationCodes } from '../../packages/flights/src/schedule/dgca-build.js';
+import {
+  buildLegs,
+  plausibleMinBlock,
+  resolveStationCodes,
+} from '../../packages/flights/src/schedule/dgca-build.js';
+import { distanceKm } from '../../packages/flights/src/geo.js';
 import {
   parseDgcaWords,
   wordsFromBbox,
@@ -69,12 +75,28 @@ for (const file of readdirSync(values.dgca)
 }
 
 // 2. Stations and legs
+const csv = (name: string): Record<string, string>[] =>
+  parseCsvRecords(readFileSync(join(values.ourairports as string, name), 'utf8'));
 const stations = resolveStationCodes(rows, DGCA_STATION_OVERRIDES);
 if (stations.unresolved.length) {
   console.error('Unresolved DGCA stations (add to DGCA_STATION_OVERRIDES):', stations.unresolved);
   process.exit(1);
 }
-const built = buildLegs(rows, stations.codes);
+// Coordinates of Indian airports straight from OurAirports, so a flight that would be faster than
+// physically possible (an arrival row from another rotation of the flight number) is not built.
+const where = new Map<string, { lat: number; lon: number }>();
+for (const a of csv('airports.csv')) {
+  if (a.iso_country !== 'IN') continue;
+  const code = (a.iata_code || IATA_SUPPLEMENT[a.ident ?? ''] || '').toUpperCase();
+  if (code) where.set(code, { lat: Number(a.latitude_deg), lon: Number(a.longitude_deg) });
+}
+const built = buildLegs(rows, stations.codes, {
+  minBlockMin: (o, d) => {
+    const a = where.get(o);
+    const b = where.get(d);
+    return a && b ? plausibleMinBlock(distanceKm(a, b)) : 0;
+  },
+});
 const unknownAirlines = [...new Set(built.legs.map((l) => l.airline))].filter(
   (a) => !AIRLINE_NAMES[a],
 );
@@ -107,8 +129,6 @@ const mid = addDays(
   Math.floor((Date.parse(coversTo) - Date.parse(coversFrom)) / 172_800_000),
 );
 const referenceWeek = addDays(mid, 1 - isoWeekday(mid));
-const csv = (name: string): Record<string, string>[] =>
-  parseCsvRecords(readFileSync(join(values.ourairports as string, name), 'utf8'));
 const cat = buildCatalogue(
   csv('airports.csv'),
   csv('countries.csv'),
@@ -204,7 +224,9 @@ ${files.map((f) => `| ${f.file} | ${f.operator} | ${f.rows} | ${f.issues} |`).jo
 - Departure rows left out: ${Object.entries(reasons)
   .map(([r, n]) => `${n} (${r})`)
   .join(', ')}. "no arrival row" means the destination station's list has no arrival for that flight
-  and date range, so its arrival time is unknown; those flights are not shown.
+  and date range, so its arrival time is unknown; "faster than possible" means every arrival row
+  would make the flight quicker than 15 min plus the distance at 800 km/h (a row from another rotation of
+  the same flight number). Neither kind is shown.
 - Station codes fixed by hand: ${Object.entries(DGCA_STATION_OVERRIDES)
   .map(([s, c]) => `${s}=${c}`)
   .join(', ')}.

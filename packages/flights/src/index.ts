@@ -29,3 +29,4 @@ export {
   type SearchOptions,
   type SortKey,
 } from './routing/search.js';
+export { plausibleMinBlock } from './schedule/dgca-build.js';

@@ -178,6 +178,11 @@ export const FlightLegDto = z.object({
   arriveTime: z.string(),
   durationMin: z.number().int(),
   aircraft: z.string(),
+  /**
+   * True when the flight takes far longer than its distance needs: the same flight number most
+   * likely lands somewhere on the way, which the DGCA schedule does not show.
+   */
+  mayStop: z.boolean().optional(),
 });
 export type FlightLegDto = z.infer<typeof FlightLegDto>;
 

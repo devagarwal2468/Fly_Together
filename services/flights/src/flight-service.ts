@@ -17,6 +17,7 @@ import {
   clockOf,
   distanceKm,
   isoWeekday,
+  plausibleMinBlock,
   runsOn,
   searchItineraries,
   sortItineraries,
@@ -410,6 +411,14 @@ export class FlightService {
     };
   }
 
+  /** Over twice the believable flying time plus half an hour: probably a stop on the way. */
+  private mayStop(leg: { origin: string; destination: string; durationMin: number }): boolean {
+    const a = this.index.get(leg.origin);
+    const b = this.index.get(leg.destination);
+    if (!a || !b) return false;
+    return leg.durationMin > 2 * plausibleMinBlock(distanceKm(a, b)) + 30;
+  }
+
   private toDtos(found: Itinerary[]): ItineraryDto[] {
     const best = found[0];
     const fastest = sortItineraries(found, 'fastest')[0];
@@ -433,6 +442,7 @@ export class FlightService {
           arriveTime: clockOf(d.arr),
           durationMin: d.leg.durationMin,
           aircraft: d.leg.aircraft,
+          ...(this.mayStop(d.leg) ? { mayStop: true } : {}),
         };
       });
       return {

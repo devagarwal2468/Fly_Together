@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   duration,
   filterFlights,
+  isFiltered,
+  optionStats,
+  slotOf,
   FlightResults,
   itineraryKey,
   lowestPrice,
@@ -65,16 +68,29 @@ const oneStop = it_(
 
 describe('flight list helpers', () => {
   it('reads the view from the URL, ignoring junk', () => {
-    expect(parseFlightView({ sort: 'fastest', stops: '0', airline: '6E', all: '1' })).toEqual({
+    expect(
+      parseFlightView({
+        sort: 'fastest',
+        stops: '0',
+        airline: '6E,ai,6E',
+        dep: 'morning,evening,noon',
+        arr: 'early',
+        all: '1',
+      }),
+    ).toEqual({
       sort: 'fastest',
       maxStops: 0,
-      airline: '6E',
+      airlines: ['6E', 'AI'],
+      dep: ['morning', 'evening'],
+      arr: ['early'],
       showAll: true,
     });
-    expect(parseFlightView({ sort: 'cheap', airline: '<x>' })).toEqual({
+    expect(parseFlightView({ sort: 'cheap', airline: '<x>', stops: '1' })).toEqual({
       sort: 'best',
-      maxStops: 2,
-      airline: null,
+      maxStops: 1,
+      airlines: [],
+      dep: [],
+      arr: [],
       showAll: false,
     });
   });
@@ -87,15 +103,43 @@ describe('flight list helpers', () => {
     expect(sortFlights(list, 'departure').map((i) => i.id)).toEqual(['c', 'b', 'a']);
   });
 
-  it('filters direct-only and by airline (every leg)', () => {
+  it('filters by stops, airlines (every leg) and parts of the day', () => {
     const v = parseFlightView({});
-    expect(filterFlights([direct, late, oneStop], { ...v, maxStops: 0 }).map((i) => i.id)).toEqual([
-      'a',
-      'b',
+    const ids = (w: Partial<typeof v>) =>
+      filterFlights([direct, late, oneStop], { ...v, ...w }).map((i) => i.id);
+    expect(ids({ maxStops: 0 })).toEqual(['a', 'b']);
+    expect(ids({ airlines: ['6E'] })).toEqual(['a']);
+    expect(ids({ airlines: ['6E', 'AI'] })).toEqual(['a', 'b', 'c']);
+    expect(ids({ dep: ['morning'] })).toEqual(['b']);
+    expect(ids({ dep: ['early', 'afternoon'] })).toEqual(['a', 'c']);
+    expect(ids({ arr: ['morning'] })).toEqual(['b', 'c']);
+    expect(isFiltered(v)).toBe(false);
+    expect(isFiltered({ ...v, arr: ['early'] })).toBe(true);
+  });
+
+  it('counts what each filter option would show, keeping the other filters', () => {
+    const v = { ...parseFlightView({}), dep: ['morning' as const] };
+    const prices = new Map([
+      ['AI1', 4200],
+      ['6E1', 3900],
     ]);
+    // Departure options ignore the departure filter itself...
     expect(
-      filterFlights([direct, late, oneStop], { ...v, airline: '6E' }).map((i) => i.id),
-    ).toEqual(['a']);
+      optionStats(
+        [direct, late, oneStop],
+        v,
+        'dep',
+        (i) => i.legs[0]!.departTime < '12:00',
+        prices,
+      ),
+    ).toEqual({ count: 2, lowest: 4200 });
+    // ...but other options respect it.
+    expect(optionStats([direct, late, oneStop], v, 'stops', (i) => i.stops === 0, prices)).toEqual({
+      count: 1,
+      lowest: 4200,
+    });
+    expect(slotOf('05:59')).toBe('early');
+    expect(slotOf('18:00')).toBe('evening');
   });
 
   it('formats durations', () => {
@@ -228,7 +272,7 @@ describe('<FlightResults>', () => {
     expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // tile + its row
     // The lowest row price is marked once, in green.
     expect(screen.getAllByText('Lowest')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Cheapest' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Cheapest ₹/ })).toBeInTheDocument();
     expect(screen.getAllByText('₹4,582').length).toBeGreaterThan(0);
     expect(screen.getAllByText('No price').length).toBe(2);
     expect(screen.getByRole('heading', { name: 'More on Google Flights' })).toBeInTheDocument();
@@ -251,8 +295,8 @@ describe('<FlightResults>', () => {
       />,
     );
     expect(screen.getByText('Live prices are paused for today.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Cheapest' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Best' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('link', { name: /^Cheapest/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /^Best/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('lists Google Flights options for a route abroad, cheapest first', () => {
@@ -281,7 +325,7 @@ describe('<FlightResults>', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       '2 direct flights this day · 14 a week (IndiGo 14) · 514 km',
     );
-    expect(document.querySelectorAll('details')).toHaveLength(3);
+    expect(document.querySelectorAll('li details')).toHaveLength(3);
     expect(screen.getByText('Self-transfer')).toBeInTheDocument();
     expect(screen.getByText(/Fares are not shown yet/)).toBeInTheDocument();
     // The only rupee amount is our own per-seat fee: no fare is ever shown.

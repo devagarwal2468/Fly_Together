@@ -485,6 +485,12 @@ export const INDIA_AIRPORTS: readonly City[] = [
     aliases: ['bombay'],
   },
   {
+    code: 'MDA',
+    name: 'Mundra',
+    state: 'Gujarat',
+    aliases: [],
+  },
+  {
     code: 'MYQ',
     name: 'Mysuru',
     state: 'Karnataka',

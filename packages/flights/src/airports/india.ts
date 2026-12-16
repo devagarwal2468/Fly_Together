@@ -67,6 +67,7 @@ export const INDIA_CITY: Readonly<
   IXU: { city: 'Chhatrapati Sambhajinagar', aliases: ['aurangabad'] },
   // OurAirports lists Shimla's airport under its village and Vidyanagar under Toranagallu.
   SLV: { city: 'Shimla', aliases: ['jubbarhatti'] },
+  MDA: { city: 'Mundra' },
   VDY: { city: 'Ballari', aliases: ['vidyanagar', 'toranagallu', 'hampi', 'bellary'] },
   // Pantnagar is in Uttarakhand (Udham Singh Nagar district); OurAirports files it under IN-UP.
   PGH: { city: 'Pantnagar', aliases: ['nainital', 'haldwani', 'rudrapur'], region: 'IN-UT' },
@@ -152,6 +153,9 @@ export const AIRLINE_NAMES: Readonly<Record<string, string>> = {
 export const IATA_SUPPLEMENT: Readonly<Record<string, string>> = {
   VEPU: 'PXN',
   VIDF: 'NNS',
+  // Mundra has no IATA code; DGCA's schedules use "MDA" for it. (OurAirports' MDA is a US Army
+  // heliport with no scheduled flights, which this record therefore replaces.)
+  VAMA: 'MDA',
 };
 
 /** Short airport names for cities with two airports, used where a list shows the city name. */

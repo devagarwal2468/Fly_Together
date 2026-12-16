@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildLegs, resolveStationCodes, shiftMask } from '../src/schedule/dgca-build.js';
+import {
+  buildLegs,
+  plausibleMinBlock,
+  resolveStationCodes,
+  shiftMask,
+} from '../src/schedule/dgca-build.js';
 import {
   columnAt,
   parseDgcaWords,
@@ -217,6 +222,38 @@ describe('buildLegs', () => {
       durationMin: 65,
       days: 0b1111111,
     });
+  });
+
+  it('never pairs an arrival that would be faster than possible (S5 181 BLR→GOX in 20 min)', () => {
+    const rows = [
+      r({
+        station: 'Goa',
+        number: '181',
+        kind: 'departure',
+        other: 'HYD',
+        time: '08:10',
+        days: [1],
+      }),
+      // Another rotation of the same number lands at 08:30: 20 minutes for 515 km.
+      r({
+        station: 'Hyderabad',
+        number: '181',
+        kind: 'arrival',
+        other: 'GOI',
+        time: '08:30',
+        days: [1],
+      }),
+    ];
+    const floor = () => plausibleMinBlock(515);
+    expect(buildLegs(rows, codes).legs).toHaveLength(1); // without the floor it is paired
+    const { legs, issues } = buildLegs(rows, codes, { minBlockMin: floor });
+    expect(legs).toEqual([]);
+    expect(issues).toEqual([
+      expect.objectContaining({ reason: 'only arrival times faster than possible' }),
+    ]);
+    // A real 65-minute Goa–Hyderabad flight stays.
+    expect(buildLegs(ROWS, codes, { minBlockMin: floor }).legs).toHaveLength(6);
+    expect(plausibleMinBlock(515)).toBe(54);
   });
 
   it('handles an arrival after midnight (the arrival row lists the next weekday)', () => {
