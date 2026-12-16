@@ -37,15 +37,34 @@ export function DestinationPhoto({
   code,
   sizes,
   priority = false,
+  tone = 'dark',
   className,
 }: {
   code: string;
   sizes: string;
   priority?: boolean;
+  /** `light` for small tiles on white cards; `dark` where text sits on top of the photo. */
+  tone?: 'dark' | 'light';
   className?: string;
 }) {
   const p = cityPhoto(code);
   if (p) return <FillPhoto photo={p} sizes={sizes} priority={priority} className={className} />;
+  if (tone === 'light') {
+    return (
+      <div
+        aria-hidden
+        data-fallback-photo
+        className={cn(
+          'absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-50 to-gray-100',
+          className,
+        )}
+      >
+        <span className="font-display text-2xl font-extrabold tracking-tight text-blue-900/25 select-none">
+          {code}
+        </span>
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden

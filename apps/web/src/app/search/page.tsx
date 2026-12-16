@@ -12,6 +12,7 @@ import {
 } from '@/components/flights/flight-results';
 import { GroupCard } from '@/components/groups/group-card';
 import { FeaturedGroups, FeaturedGroupsSkeleton } from '@/components/landing/featured-groups';
+import { CollapsibleSearch } from '@/components/search/collapsible-search';
 import { SearchCard } from '@/components/search/search-card';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
@@ -120,10 +121,10 @@ async function Groups({ p, route }: { p: Ready; route: string }) {
     .sort((a, b) => a.travelDate.localeCompare(b.travelDate));
   return (
     <section aria-labelledby="groups-title" className="space-y-4">
-      <div className="flex flex-col gap-4 rounded-2xl border border-sun-100 bg-gradient-to-r from-sun-50 via-white to-white p-4 sm:flex-row sm:items-center sm:p-5">
+      <div className="flex flex-col gap-3 rounded-2xl border border-sun-100 bg-gradient-to-r from-sun-50 via-white to-white px-4 py-3 sm:flex-row sm:items-center sm:px-5">
         <span
           aria-hidden
-          className="hidden size-11 shrink-0 place-items-center rounded-xl bg-white text-sun-600 shadow-xs ring-1 ring-sun-100 sm:grid"
+          className="hidden size-9 shrink-0 place-items-center rounded-lg bg-white text-sun-600 shadow-xs ring-1 ring-sun-100 sm:grid"
         >
           <Users className="size-5" />
         </span>
@@ -137,16 +138,14 @@ async function Groups({ p, route }: { p: Ready; route: string }) {
               : 'No group on this date yet. Start one: when 10 people join one flight, we ask the airline for a group fare.'}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-1 sm:items-end">
-          <ButtonLink
-            href={startHref}
-            variant={groups.length ? 'secondary' : 'accent'}
-            icon={<Plus aria-hidden className="size-5" />}
-          >
-            Start a group
-          </ButtonLink>
-          <p className="text-center text-xs text-gray-500 sm:text-right">Free to start or join</p>
-        </div>
+        <ButtonLink
+          href={startHref}
+          variant={groups.length ? 'secondary' : 'accent'}
+          icon={<Plus aria-hidden className="size-5" />}
+          className="shrink-0"
+        >
+          Start a group · free
+        </ButtonLink>
       </div>
       {groups.length ? (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -297,17 +296,31 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
     <>
       <div className="border-b border-gray-100 bg-gray-50/60">
         <div className="container-page py-5 sm:py-6">
-          <SearchCard
-            key={`${p.from}-${p.to}-${p.date}-${p.returnDate}-${p.seats}`}
-            defaults={{
-              from: fromPlace,
-              to: toPlace,
-              date: p.date,
-              returnDate: p.returnDate,
-              seats: p.seats,
-              tolerance: p.tolerance,
-            }}
-          />
+          {(() => {
+            const card = (
+              <SearchCard
+                key={`${p.from}-${p.to}-${p.date}-${p.returnDate}-${p.seats}`}
+                defaults={{
+                  from: fromPlace,
+                  to: toPlace,
+                  date: p.date,
+                  returnDate: p.returnDate,
+                  seats: p.seats,
+                  tolerance: p.tolerance,
+                }}
+              />
+            );
+            return ready && fromPlace && toPlace ? (
+              <CollapsibleSearch
+                title={`${fromPlace.label} → ${toPlace.label}`}
+                detail={`${formatTravelDate(p.date!)}${p.returnDate ? ` – ${formatTravelDate(p.returnDate)}` : ''} · ${pluralize(p.seats, 'traveller')}`}
+              >
+                {card}
+              </CollapsibleSearch>
+            ) : (
+              card
+            );
+          })()}
         </div>
       </div>
       <div className="container-page py-8 sm:py-10">
@@ -322,12 +335,23 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
         ) : null}
         {ready ? (
           <>
-            <header className="mb-6">
-              <h1 className="text-h2 text-gray-900">{route}</h1>
-              <p className="mt-1 text-gray-600">
-                {formatTravelDateLong(cur!.date)} · {pluralize(p.seats, 'traveller')}
-                {p.returnDate ? ` · ${back ? 'return' : 'outbound'} of a return trip` : ''}
-              </p>
+            <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              <div className="min-w-0">
+                <h1 className="text-h2 text-gray-900">{route}</h1>
+                <p className="mt-1 text-gray-600">
+                  {formatTravelDateLong(cur!.date)} · {pluralize(p.seats, 'traveller')}
+                  {p.returnDate ? ` · ${back ? 'return' : 'outbound'} of a return trip` : ''}
+                </p>
+              </div>
+              {groupRoutes(cur!).length ? (
+                <a
+                  href="#groups"
+                  className="inline-flex items-center gap-2 rounded-full border border-sun-200 bg-sun-50 px-3.5 py-1.5 text-sm font-semibold text-sun-900 hover:border-sun-300"
+                >
+                  <Users aria-hidden className="size-4 text-sun-600" />
+                  Fly together on this route
+                </a>
+              ) : null}
             </header>
             {fromPlace && toPlace ? (
               <LegSwitch p={p as Ready} view={view} places={[fromPlace.label, toPlace.label]} />
@@ -335,14 +359,6 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
             <div className="mb-5 min-h-[4.75rem]">
               <Suspense key={searchKey} fallback={null}>
                 <Dates p={p as Ready} view={view} />
-              </Suspense>
-            </div>
-            <div id="groups" className="mb-8 scroll-mt-24 empty:hidden">
-              <Suspense
-                key={`${searchKey}|${p.seats}|${p.tolerance}`}
-                fallback={<div aria-busy="true" className="h-24 rounded-2xl bg-gray-50" />}
-              >
-                <Groups p={cur!} route={route} />
               </Suspense>
             </div>
             {flights?.ok && fares ? (
@@ -369,6 +385,15 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
                 </p>
               </ServiceUnavailable>
             )}
+            {/* Search comes first; flying together is the extra on top, so it follows the list. */}
+            <div id="groups" className="mt-12 scroll-mt-24 empty:hidden">
+              <Suspense
+                key={`${searchKey}|${p.seats}|${p.tolerance}`}
+                fallback={<div aria-busy="true" className="h-20 rounded-2xl bg-gray-50" />}
+              >
+                <Groups p={cur!} route={route} />
+              </Suspense>
+            </div>
           </>
         ) : (
           <section aria-labelledby="forming-title" className="space-y-5">

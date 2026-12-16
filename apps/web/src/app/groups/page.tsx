@@ -44,7 +44,7 @@ export default function GroupsPage() {
       </header>
       <section aria-label="Groups" className="mt-10">
         <Suspense fallback={<FeaturedGroupsSkeleton />}>
-          <FeaturedGroups />
+          <FeaturedGroups layout="grid" limit={24} />
         </Suspense>
       </section>
     </div>

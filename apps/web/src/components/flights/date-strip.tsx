@@ -20,7 +20,7 @@ export function stripStart(date: string, today: string): string {
 
 /**
  * Seven days around the search date. Each day says what we know: a price someone already checked
- * (green when it is the lowest shown), else the number of direct flights in the schedule. Nothing
+ * (green when it is the lowest shown) under the number of direct flights in the schedule. Nothing
  * is estimated, and no price search is spent to draw it.
  */
 export function DateStrip({
@@ -40,6 +40,13 @@ export function DateStrip({
   const first = days[0]!.date;
   const prev = addDaysIso(current, -7);
   const next = addDaysIso(current, 7);
+  // On a phone only five days fit (no arrows): keep the chosen day in the middle, so the days on
+  // either side are always one tap away and the strip never dead-ends on the chosen day.
+  const ci = Math.max(
+    0,
+    days.findIndex((d) => d.date === current),
+  );
+  const lo = Math.max(0, Math.min(ci - 2, days.length - 5));
   return (
     <nav aria-label="Change the travel date" className="flex items-stretch gap-2">
       <Arrow
@@ -48,12 +55,12 @@ export function DateStrip({
       >
         <ChevronLeft className="size-4" />
       </Arrow>
-      <ol className="grid min-w-0 flex-1 grid-cols-4 gap-1.5 sm:grid-cols-7">
+      <ol className="grid min-w-0 flex-1 grid-cols-5 gap-1.5 sm:grid-cols-7">
         {days.map((d, i) => {
           const on = d.date === current;
           const cheapest = min !== null && d.lowest === min;
           return (
-            <li key={d.date} className={cn(i >= 4 && 'hidden sm:block')}>
+            <li key={d.date} className={cn((i < lo || i >= lo + 5) && 'hidden sm:block')}>
               <Link
                 href={hrefFor(d.date)}
                 scroll={false}
@@ -69,25 +76,26 @@ export function DateStrip({
                   {weekday.format(at(d.date))}
                 </span>
                 <span className="text-sm font-semibold">{dayMonth.format(at(d.date))}</span>
+                {/* Same two lines on every day: flights in the schedule, then a checked price. */}
                 <span
                   className={cn(
-                    'mt-0.5 text-xs tabular',
-                    on
-                      ? 'text-white'
-                      : d.lowest !== null
-                        ? cheapest
-                          ? 'font-semibold text-success-700'
-                          : 'font-medium text-gray-800'
-                        : 'text-gray-500',
+                    'mt-0.5 text-xs whitespace-nowrap',
+                    on ? 'text-blue-100' : 'text-gray-500',
                   )}
                 >
-                  {d.lowest !== null
-                    ? moneyText(d.lowest * 100, { round: true })
-                    : d.direct === null
-                      ? '—'
-                      : d.direct === 0
-                        ? 'No direct'
-                        : `${d.direct} direct`}
+                  {d.direct === null ? '—' : d.direct === 0 ? 'No direct' : `${d.direct} direct`}
+                </span>
+                <span
+                  className={cn(
+                    'text-xs tabular',
+                    on
+                      ? 'font-semibold text-white'
+                      : cheapest
+                        ? 'font-semibold text-success-700'
+                        : 'font-medium text-gray-800',
+                  )}
+                >
+                  {d.lowest !== null ? moneyText(d.lowest * 100, { round: true }) : '\u00a0'}
                 </span>
               </Link>
             </li>

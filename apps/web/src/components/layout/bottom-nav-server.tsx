@@ -1,4 +1,4 @@
-import { Bell, Compass, Ticket, UserRound } from 'lucide-react';
+import { Bell, Compass, Plane, UserRound, Users } from 'lucide-react';
 import { headers } from 'next/headers';
 import { getUnreadCount } from '@/lib/server/notifications';
 import { PATHNAME_HEADER } from '@/lib/pathname-header';
@@ -6,10 +6,11 @@ import { BottomNav } from './bottom-nav';
 import { UnreadBadgeView } from './unread-badge';
 
 const ICONS = {
-  '/': <Compass aria-hidden className="size-6" />,
-  '/dashboard': <Ticket aria-hidden className="size-6" />,
+  '/': <Plane aria-hidden className="size-6" />,
+  '/explore': <Compass aria-hidden className="size-6" />,
+  '/groups': <Users aria-hidden className="size-6" />,
   '/dashboard/notifications': <Bell aria-hidden className="size-6" />,
-  '/dashboard/profile': <UserRound aria-hidden className="size-6" />,
+  '/dashboard': <UserRound aria-hidden className="size-6" />,
 };
 
 /**

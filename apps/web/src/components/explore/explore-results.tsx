@@ -98,22 +98,25 @@ export function ExploreResults({
           aria-label="Sort destinations"
           className="inline-flex w-full rounded-xl border border-gray-200 bg-white p-1 sm:w-auto"
         >
-          {SORTS.map((s) => (
-            <Link
-              key={s.key}
-              href={hrefFor({ sort: s.key })}
-              scroll={false}
-              aria-current={view.sort === s.key ? 'true' : undefined}
-              className={cn(
-                'flex-1 rounded-lg px-4 py-2 text-center text-sm font-semibold whitespace-nowrap transition-colors sm:flex-none',
-                view.sort === s.key
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
-              )}
-            >
-              {s.label}
-            </Link>
-          ))}
+          {/* "Lowest price" only helps when at least one place has a checked price. */}
+          {SORTS.filter((s) => s.key !== 'price' || priced > 0 || view.sort === 'price').map(
+            (s) => (
+              <Link
+                key={s.key}
+                href={hrefFor({ sort: s.key })}
+                scroll={false}
+                aria-current={view.sort === s.key ? 'true' : undefined}
+                className={cn(
+                  'flex-1 rounded-lg px-4 py-2 text-center text-sm font-semibold whitespace-nowrap transition-colors sm:flex-none',
+                  view.sort === s.key
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
+                )}
+              >
+                {s.label}
+              </Link>
+            ),
+          )}
         </div>
         <Link
           href={hrefFor({ directOnly: !view.directOnly })}
@@ -277,16 +280,17 @@ function DestinationCard({ d, href }: { d: ExploreDestinationDto; href: string }
   return (
     <Link
       href={href}
-      className="group flex h-full overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_10px_30px_rgb(14_21_36/0.08)]"
+      className="group flex h-full min-h-32 overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_10px_30px_rgb(14_21_36/0.08)]"
     >
-      <div className="relative w-28 shrink-0 overflow-hidden bg-gray-100 sm:w-32">
+      <div className="relative w-24 shrink-0 overflow-hidden bg-gray-100 sm:w-32">
         <DestinationPhoto
           code={d.codes[0]!}
           sizes="128px"
+          tone="light"
           className="transition-transform duration-500 group-hover:scale-[1.04]"
         />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col p-4">
+      <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate text-base font-semibold text-gray-900">{d.city}</h3>
@@ -304,13 +308,13 @@ function DestinationCard({ d, href }: { d: ExploreDestinationDto; href: string }
             </p>
           ) : null}
         </div>
-        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3 text-sm">
+        <div className="mt-auto flex items-center gap-x-3 overflow-hidden pt-3 text-sm whitespace-nowrap sm:gap-x-4">
           {s ? (
             <>
               <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 font-medium',
-                  direct ? 'text-success-700' : 'text-gray-700',
+                  'inline-flex items-center gap-1.5',
+                  direct ? 'font-medium text-gray-800' : 'text-gray-600',
                 )}
               >
                 <Plane aria-hidden className="size-4" />
@@ -336,12 +340,12 @@ function DestinationCard({ d, href }: { d: ExploreDestinationDto; href: string }
             </span>
           )}
         </div>
-        {s && s.airlines.length ? (
-          <p className="mt-1.5 truncate text-xs text-gray-500">
-            {s.airlines.slice(0, 3).join(' · ')}
-            {s.airlines.length > 3 ? ` +${s.airlines.length - 3}` : ''}
-          </p>
-        ) : null}
+        {/* Always one line, so every card in a row has the same height. */}
+        <p className="mt-1.5 truncate text-xs text-gray-500">
+          {s && s.airlines.length
+            ? `${s.airlines.slice(0, 3).join(' · ')}${s.airlines.length > 3 ? ` +${s.airlines.length - 3}` : ''}`
+            : '\u00a0'}
+        </p>
       </div>
     </Link>
   );

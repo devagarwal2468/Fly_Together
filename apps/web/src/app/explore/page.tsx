@@ -7,10 +7,17 @@ import {
   parseExploreView,
   type ExploreView,
 } from '@/components/explore/explore-results';
+import { CollapsibleSearch } from '@/components/search/collapsible-search';
 import { SearchCard } from '@/components/search/search-card';
 import { Alert } from '@/components/ui/alert';
 import { ServiceUnavailable } from '@/components/ui/service-unavailable';
-import { addDaysIso, formatTravelDateLong, todayIst } from '@/lib/format';
+import {
+  addDaysIso,
+  formatTravelDate,
+  formatTravelDateLong,
+  pluralize,
+  todayIst,
+} from '@/lib/format';
 import { ANYWHERE, localPlace, parseArea, parseCodes, type Place } from '@/lib/places';
 import { exploreFlights } from '@/lib/server/api/flights';
 
@@ -78,11 +85,25 @@ async function ExploreBody({ searchParams }: { searchParams: SP }) {
     <>
       <div className="border-b border-gray-100 bg-gray-50/60">
         <div className="container-page py-5 sm:py-6">
-          <SearchCard
-            key={`${from}-${area}-${date}`}
-            defaults={{ from: fromPlace, to: toPlace, date, seats }}
-            ctaLabel="Explore"
-          />
+          {(() => {
+            const card = (
+              <SearchCard
+                key={`${from}-${area}-${date}`}
+                defaults={{ from: fromPlace, to: toPlace, date, seats }}
+                ctaLabel="Explore"
+              />
+            );
+            return fromPlace && toPlace && res?.ok ? (
+              <CollapsibleSearch
+                title={`${fromPlace.label} → ${toPlace.label}`}
+                detail={`${formatTravelDate(date)} · ${pluralize(seats, 'traveller')}`}
+              >
+                {card}
+              </CollapsibleSearch>
+            ) : (
+              card
+            );
+          })()}
         </div>
       </div>
       <div className="container-page py-8 sm:py-10">

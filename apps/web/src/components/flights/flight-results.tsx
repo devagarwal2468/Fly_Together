@@ -266,7 +266,8 @@ function RowMain({
             <p
               className={cn(
                 'truncate text-xs',
-                r.stops ? 'text-gray-600' : r.mayStop ? 'text-warning-700' : 'text-success-700',
+                r.stops || !r.mayStop ? 'text-gray-600' : 'text-warning-700',
+                r.stops === 0 && !r.mayStop && 'font-medium',
               )}
               title={
                 r.mayStop
@@ -389,10 +390,12 @@ function Itinerary({
           pricesKnown={pricesKnown}
           lowest={lowest}
           trailing={
-            <ChevronDown
+            <span
               aria-hidden
-              className="size-4 text-gray-400 transition-transform group-open:rotate-180"
-            />
+              className="grid size-8 place-items-center rounded-full text-gray-500 transition-colors group-hover:bg-gray-100"
+            >
+              <ChevronDown className="size-5 transition-transform group-open:rotate-180" />
+            </span>
           }
         />
       </summary>
@@ -453,7 +456,18 @@ function Itinerary({
   );
 }
 
-function OfferRow({ o, date, lowest }: { o: FareOfferDto; date: string; lowest: number | null }) {
+function OfferRow({
+  o,
+  date,
+  lowest,
+  googleOnly = false,
+}: {
+  o: FareOfferDto;
+  date: string;
+  lowest: number | null;
+  /** Mark a flight Google sells that is not in the DGCA timetable (in a mixed list). */
+  googleOnly?: boolean;
+}) {
   const first = o.legs[0]!;
   const last = o.legs[o.legs.length - 1]!;
   const row: RowData = {
@@ -469,7 +483,7 @@ function OfferRow({ o, date, lowest }: { o: FareOfferDto; date: string; lowest: 
     durationMin: o.durationMin,
     stops: o.stops,
     stopsAt: o.legs.slice(1).map((l) => l.from),
-    tags: null,
+    tags: googleOnly ? <Tag>On Google Flights, not in the DGCA timetable</Tag> : null,
   };
   return (
     <div className="rounded-2xl border border-gray-200 bg-white">
@@ -617,7 +631,8 @@ function FareTiles({
         }
         note={i?.level ? `Prices are ${i.level} now` : 'On this route'}
       />
-      <div className="col-span-2 sm:col-span-1">
+      {/* Phones: the date strip already shows the direct count, so this tile would repeat it. */}
+      <div className={cn('col-span-2 sm:col-span-1', !international && 'max-sm:hidden')}>
         {international ? (
           <Tile label="Options" value={optionCount} note="On Google Flights" />
         ) : (
@@ -751,7 +766,6 @@ export function FlightResults({
   const filtered = sortFlights(filteredUnsorted, sort, prices);
   const activeCount =
     (view.maxStops < 2 ? 1 : 0) + view.airlines.length + view.dep.length + view.arr.length;
-  const shown = view.showAll ? filtered : filtered.slice(0, FIRST_PAGE);
   const scheduled = new Set(data.itineraries.map(itineraryKey));
   const extra = pricesKnown
     ? fares.offers
@@ -774,13 +788,24 @@ export function FlightResults({
   const cheapestOffer = pricesKnown
     ? [...fares.offers].filter((o) => o.price !== null).sort(byPrice)[0]
     : undefined;
-  const cheapestHref = !cheapestOffer
-    ? undefined
-    : scheduled.has(cheapestOffer.key)
+  const cheapestHref =
+    cheapestOffer &&
+    (scheduled.has(cheapestOffer.key) || extra.some((o) => o.key === cheapestOffer.key))
       ? hrefFor({ sort: 'cheapest' })
-      : extra.some((o) => o.key === cheapestOffer.key)
-        ? '#more-on-google'
-        : undefined;
+      : undefined;
+  // "Cheapest" ranks the timetable flights and Google's extra flights together, so the cheapest
+  // flight anywhere on the page comes first (the tile, the tab and the list agree).
+  type Row = { kind: 'it'; it: ItineraryDto } | { kind: 'offer'; o: FareOfferDto };
+  const mixed = sort === 'cheapest' && pricesKnown;
+  const priceOfRow = (r: Row) =>
+    (r.kind === 'it' ? prices.get(itineraryKey(r.it)) : r.o.price) ?? Number.POSITIVE_INFINITY;
+  const rows: Row[] = mixed
+    ? [
+        ...filtered.map((it): Row => ({ kind: 'it', it })),
+        ...extra.map((o): Row => ({ kind: 'offer', o })),
+      ].sort((a, b) => priceOfRow(a) - priceOfRow(b))
+    : filtered.map((it): Row => ({ kind: 'it', it }));
+  const shownRows = view.showAll ? rows : rows.slice(0, FIRST_PAGE);
 
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-7">
@@ -801,6 +826,7 @@ export function FlightResults({
 
         <SortTabs
           list={filteredUnsorted}
+          extra={extra}
           prices={prices}
           sort={sort}
           pricesKnown={pricesKnown}
@@ -823,18 +849,7 @@ export function FlightResults({
           </div>
         </DisclosureMenu>
 
-        <p role="status" className="text-sm text-gray-600">
-          {summary.directThatDay > 0
-            ? `${summary.directThatDay} direct ${summary.directThatDay === 1 ? 'flight' : 'flights'} this day`
-            : 'No direct flight this day'}
-          {summary.directPerWeek > 0 ? ` · ${summary.directPerWeek} a week` : ''}
-          {summary.airlines.length
-            ? ` (${summary.airlines.map((a) => `${a.name} ${a.directPerWeek}`).join(', ')})`
-            : ''}
-          {` · ${summary.distanceKm.toLocaleString('en-IN')} km`}
-        </p>
-
-        {shown.length === 0 ? (
+        {shownRows.length === 0 ? (
           <Notice title="No flights match">
             {data.itineraries.length
               ? 'Clear a filter to see more.'
@@ -842,30 +857,36 @@ export function FlightResults({
           </Notice>
         ) : (
           <ul className="space-y-2.5">
-            {shown.map((it) => (
-              <li key={it.id}>
-                <Itinerary
-                  it={it}
-                  date={data.date}
-                  offer={offerByKey.get(itineraryKey(it))}
-                  pricesKnown={pricesKnown}
-                  lowest={lowestPrice(fares)}
-                />
-              </li>
-            ))}
+            {shownRows.map((r) =>
+              r.kind === 'it' ? (
+                <li key={r.it.id}>
+                  <Itinerary
+                    it={r.it}
+                    date={data.date}
+                    offer={offerByKey.get(itineraryKey(r.it))}
+                    pricesKnown={pricesKnown}
+                    lowest={lowestPrice(fares)}
+                  />
+                </li>
+              ) : (
+                <li key={`g-${r.o.key}`}>
+                  <OfferRow o={r.o} date={data.date} lowest={lowestPrice(fares)} googleOnly />
+                </li>
+              ),
+            )}
           </ul>
         )}
-        {!view.showAll && filtered.length > FIRST_PAGE ? (
+        {!view.showAll && rows.length > FIRST_PAGE ? (
           <Link
             href={hrefFor({ showAll: true })}
             scroll={false}
             className="block rounded-2xl border border-gray-200 py-3 text-center text-sm font-medium text-gray-700 hover:border-gray-300"
           >
-            Show all {filtered.length} options
+            Show all {rows.length} options
           </Link>
         ) : null}
 
-        {extra.length ? (
+        {extra.length && !mixed ? (
           <section
             id="more-on-google"
             aria-labelledby="more-title"
@@ -885,6 +906,16 @@ export function FlightResults({
         ) : null}
 
         <div className="space-y-1.5 border-t border-gray-100 pt-4">
+          <p role="status" className="text-xs leading-relaxed text-gray-500">
+            {summary.directThatDay > 0
+              ? `${summary.directThatDay} direct ${summary.directThatDay === 1 ? 'flight' : 'flights'} this day`
+              : 'No direct flight this day'}
+            {summary.directPerWeek > 0 ? ` · ${summary.directPerWeek} a week` : ''}
+            {summary.airlines.length
+              ? ` (${summary.airlines.map((a) => `${a.name} ${a.directPerWeek}`).join(', ')})`
+              : ''}
+            {` · ${summary.distanceKm.toLocaleString('en-IN')} km`}
+          </p>
           <PriceFootnote fares={fares} />
           <Footnote>
             Timetable: {source.name}, {source.season} (published{' '}
@@ -907,12 +938,15 @@ const toggle = <T,>(list: readonly T[], x: T): T[] =>
  */
 function SortTabs({
   list,
+  extra,
   prices,
   sort,
   pricesKnown,
   hrefFor,
 }: {
   list: ItineraryDto[];
+  /** Google-only flights, ranked together with the timetable for "Cheapest". */
+  extra: FareOfferDto[];
   prices: Map<string, number>;
   sort: FlightSort;
   pricesKnown: boolean;
@@ -931,8 +965,17 @@ function SortTabs({
         )}
       >
         {tabs.map((k, n) => {
-          const top = sortFlights(list, k, prices)[0];
-          const price = top ? prices.get(itineraryKey(top)) : undefined;
+          let top: { durationMin: number } | undefined = sortFlights(list, k, prices)[0];
+          let price = top ? prices.get(itineraryKey(top as ItineraryDto)) : undefined;
+          const cheaperExtra = extra.find((o) => o.price !== null);
+          if (
+            k === 'cheapest' &&
+            cheaperExtra?.price != null &&
+            (price === undefined || cheaperExtra.price < price)
+          ) {
+            top = cheaperExtra;
+            price = cheaperExtra.price;
+          }
           const on = sort === k;
           return (
             <Link
@@ -981,8 +1024,8 @@ function SortTabs({
           );
         })}
       </nav>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
-        <span>Also sort by</span>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+        <span className="mr-1">Also sort by</span>
         {(['earliest', 'departure'] as const).map((k) => (
           <Link
             key={k}
@@ -990,8 +1033,10 @@ function SortTabs({
             scroll={false}
             aria-current={sort === k ? 'true' : undefined}
             className={cn(
-              'font-medium underline-offset-4 hover:underline',
-              sort === k ? 'text-blue-700 underline' : 'text-gray-700',
+              'inline-flex h-9 items-center rounded-full border px-3.5 font-medium transition-colors',
+              sort === k
+                ? 'border-blue-600 bg-blue-50 text-blue-800'
+                : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300',
             )}
           >
             {k === 'earliest' ? 'Earliest arrival' : 'Departure time'}
@@ -1015,6 +1060,9 @@ export function FilterPanel({
   hrefFor: (v: Partial<FlightView>) => string;
 }) {
   const all = data.itineraries;
+  // One kind of number per list: prices when we have any, otherwise flight counts. Mixing
+  // "₹4,054" with a bare "3" in the same column reads as a price of 3.
+  const priceMode = all.some((i) => prices.has(itineraryKey(i)));
   const stopOptions = [
     { n: 0 as const, label: 'Direct' },
     { n: 1 as const, label: 'Up to 1 stop' },
@@ -1082,7 +1130,7 @@ export function FilterPanel({
                 <span className={cn('flex-1', o.count ? 'text-gray-800' : 'text-gray-400')}>
                   {o.label}
                 </span>
-                <OptionMeta count={o.count} lowest={o.lowest} />
+                <OptionMeta count={o.count} lowest={o.lowest} priceMode={priceMode} />
               </Link>
             </li>
           ))}
@@ -1120,9 +1168,10 @@ export function FilterPanel({
                   <span className="block text-xs font-semibold">{t.label}</span>
                   <span className="block text-xs text-gray-500 tabular">{t.range}</span>
                   <span className="mt-0.5 block text-xs tabular">
-                    {t.lowest !== null
-                      ? rupees(t.lowest)
-                      : `${t.count} ${t.count === 1 ? 'flight' : 'flights'}`}
+                    {`${t.count} ${t.count === 1 ? 'flight' : 'flights'}`}
+                    {priceMode && t.lowest !== null ? (
+                      <span className="font-medium text-gray-800"> · {rupees(t.lowest)}</span>
+                    ) : null}
                   </span>
                 </Link>
               );
@@ -1161,7 +1210,7 @@ export function FilterPanel({
                     >
                       {a.name}
                     </span>
-                    <OptionMeta count={a.count} lowest={a.lowest} />
+                    <OptionMeta count={a.count} lowest={a.lowest} priceMode={priceMode} />
                   </Link>
                 </li>
               );
@@ -1187,10 +1236,33 @@ function FilterGroup({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-function OptionMeta({ count, lowest }: { count: number; lowest: number | null }) {
+function OptionMeta({
+  count,
+  lowest,
+  priceMode,
+}: {
+  count: number;
+  lowest: number | null;
+  priceMode: boolean;
+}) {
+  if (!priceMode) {
+    return (
+      <span className="shrink-0 text-xs text-gray-500 tabular">
+        {count}
+        <span className="sr-only"> {count === 1 ? 'flight' : 'flights'}</span>
+      </span>
+    );
+  }
   return (
     <span className="shrink-0 text-xs text-gray-500 tabular">
-      {lowest !== null ? rupees(lowest) : count}
+      {lowest !== null ? (
+        rupees(lowest)
+      ) : (
+        <>
+          <span aria-hidden>—</span>
+          <span className="sr-only">no price yet</span>
+        </>
+      )}
     </span>
   );
 }

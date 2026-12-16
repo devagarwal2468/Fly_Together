@@ -73,6 +73,54 @@ no direct flight (shortest / timing / price), and a calm minimal redesign with b
   mobile-chrome 5/5 (mobile first hit the sign-up rate limit "Too many attempts", passed on rerun 5 min later).
 - Commits on local `feat/flight-search` (not pushed): `83d272e` + the review fixes commit.
 
+### Skyscanner-level search round (2026-12-16; owner: "kuch bhi acha nahi hai", states/countries missing)
+
+Owner compared us with skyscanner.co.in and asked to fix everything A–Z. Decisions (owner, 16 Dec): search
+for everyone is the main job and group booking the special feature; stay on the free SerpApi plan, used
+carefully. Not done on purpose: copying or scraping Skyscanner's design or data (terms and copyright); a
+research agent listed their public features instead (`scratchpad/skyscanner-research.md`; Skyscanner pages
+blocked automated reading, so that list is from secondary sources and marked as such).
+
+Root causes found (verified by calling the API): "Bihar", "Uttarakhand", "Kerala" gave 0 results; "USA" gave
+Concord airport; no "anywhere"; countries were only lists of airports.
+
+| Step                                                                                                                                                                                                                                                                                           | State                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Airports carry ISO region + state name (OurAirports regions.csv); Pantnagar fixed to Uttarakhand; Shimla, Ballari, Mundra, Kuala Lumpur, Bali named as people search                                                                                                                           | Done, tested (verified)                                                                                   |
+| Place search: whole state / country / one-airport state ("Ladakh" → Leh), aliases (USA, UK, UAE, Orissa, Sikkim → Bagdogra); cities stay above same-named states ("New York")                                                                                                                  | Done, tested; ~1 ms per query (verified)                                                                  |
+| `GET /flights/explore` (state, country or anywhere: direct flights, fastest trip, airlines, only already-fetched prices) and `GET /flights/calendar` (direct flights per day + checked prices); neither spends a fare search                                                                   | Done, integration-tested on the real data (verified); anywhere from Delhi ~1.1 s first time, ~4 ms cached |
+| Data quality: DGCA import no longer pairs arrival rows that make a flight faster than 15 min + 800 km/h (another rotation of the same number): 8,739 → 8,557 legs, 122 departures listed in the report; Goa→Hyderabad still 36 + 42 (independent count); Mundra was resolving to a US heliport | Done, tested (verified)                                                                                   |
+| Slow "direct" flights (over twice the believable time + 30 min, e.g. IX 1370 Jaipur→Delhi 5 h 20) labelled "Direct · may stop"                                                                                                                                                                 | Done, tested (verified)                                                                                   |
+| Web: To field offers Anywhere / states / countries with icons and opens `/explore`; date optional there                                                                                                                                                                                        | Done; browser flow verified                                                                               |
+| `/explore`: city cards with photo, direct flights, fastest, airlines, checked price; sort most flights / fastest / price; direct only; state chips; 24 + "Show all"                                                                                                                            | Done (verified screenshots 1440 + 390, no overflow)                                                       |
+| Results: filter column (stops, departure/arrival part of day, several airlines; each option shows count or lowest price), Best/Cheapest/Fastest tabs with price + time, 7-day date strip, groups as a banner with first 3 groups, rows sized by container queries                              | Done (verified screenshots 1440 / 1100 / 390)                                                             |
+| Home "Explore India by state" with remembered "Flying from" city; header Flights / Explore / Groups / Offers / How it works; new `/groups` page                                                                                                                                                | Done (verified screenshots)                                                                               |
+| `FARE_CACHE_FILE`: fetched fares + today's count survive restarts (dev: git-ignored `services/flights/.data/`)                                                                                                                                                                                 | Done, unit-tested; not yet seen writing a file in dev (no fare search spent to check)                     |
+| E2E: explore Bihar from Delhi → Patna → direct filter → another day (desktop + phone)                                                                                                                                                                                                          | Passes (verified)                                                                                         |
+
+- SerpApi: the dev log shows 25 fare searches since the 15 Dec restart (about 32 of 250 this month incl. the
+  7 before). E2E runs open results pages and so spend searches (cached 6 h per route+date). Idea for the
+  owner: run E2E with `SERPAPI_API_KEY` unset.
+- Gates (verified 16 Dec): typecheck, lint, format 0; vitest 133 files, 1,233 passed, 3 skipped (before the
+  last fare-store tests, which pass: services/flights 41/41); web production build OK; E2E chrome 5/5 + new
+  journey on chrome and mobile-chrome.
+- Local commits on `feat/flight-search` (not pushed): `269c979`, `0a0d4f3`, `4626cad`, `71bb671`, `03730bb`
+  (return trips: One way / Return in the search card, return date, Outbound / Return switch on results,
+  return-aware date strip), then the design-review commit below.
+- Design review (Fable, 12 points) fixed on 16 Dec: one Cheapest number everywhere (Google-only offers join the
+  list in Cheapest sort); "Direct" text gray (green only for low price); one kind of number per filter list
+  (prices if any, else counts); date strip always shows direct count + checked price, phone shows 5 days with
+  the chosen day in the middle; phone search folds into a one-line summary with Edit; group section moved
+  below the flights with a "Fly together on this route" link in the header (search first, groups special);
+  slimmer group banner; Direct-flights tile hidden on phone (strip repeats it); explore cards one line of meta,
+  equal height, light placeholder, "Lowest price" sort hidden when nothing is priced; hero badge no longer
+  says "live prices on every route"; `/groups` is a stacked list on phone (no clipped carousel); phone bottom
+  nav Flights / Explore / Groups / Alerts / Account; "Also sort by" as 36 px chips; bigger row chevron.
+  Effect (verified screenshot 390 px): first flight row at ~810 px from the top, was ~1,400 px.
+  Gates 16 Dec (verified): typecheck, lint, prettier OK; vitest 1,240 passed (+ new date-strip test, web
+  252); `next build` OK; E2E chrome + mobile-chrome 12/12 (2 mobile specs first hit the sign-up rate limit
+  "Too many attempts", passed on rerun after 1 min). Item 9 (group card labels) skipped: owner decision earlier.
+
 Known limits: DGCA's approved schedule is not what is actually flown (cancellations, retimings); reuse terms
 of the DGCA PDFs are not stated (only "for information of general public"); connection margins are our
 planning values, not airline minimum connection times.

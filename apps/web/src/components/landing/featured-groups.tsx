@@ -8,10 +8,17 @@ import { ServiceUnavailable } from '@/components/ui/service-unavailable';
 import { formatTimeOfDay } from '@/lib/format';
 import { getFeaturedGroups } from '@/lib/server/api/groups';
 
-export async function FeaturedGroups() {
+/**
+ * `carousel` (home page): one row that scrolls sideways on a phone. `grid` (the groups page):
+ * every group stacked, so nothing hides off screen.
+ */
+export async function FeaturedGroups({
+  layout = 'carousel',
+  limit = 6,
+}: { layout?: 'carousel' | 'grid'; limit?: number } = {}) {
   // Renders the request-time clock ('Updated 14:05 IST'), so keep it out of the static shell.
   await io();
-  const res = await getFeaturedGroups(6);
+  const res = await getFeaturedGroups(limit);
   if (!res.ok) {
     return (
       <ServiceUnavailable title="Live groups are unavailable right now" retryHref="/">
@@ -47,9 +54,18 @@ export async function FeaturedGroups() {
           </p>
         ) : null}
       </div>
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-3">
+      <ul
+        className={
+          layout === 'grid'
+            ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3'
+            : '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 lg:grid-cols-3'
+        }
+      >
         {groups.map((g) => (
-          <li key={g.id} className="w-[85%] shrink-0 snap-start md:w-auto">
+          <li
+            key={g.id}
+            className={layout === 'grid' ? '' : 'w-[85%] shrink-0 snap-start md:w-auto'}
+          >
             <GroupCard group={g} className="h-full" />
           </li>
         ))}

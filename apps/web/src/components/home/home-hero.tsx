@@ -33,14 +33,14 @@ export function HomeHero() {
         <div className="max-w-2xl">
           <p className="inline-flex items-center gap-2 rounded-full border border-sun-200 bg-white/80 px-3 py-1 text-xs font-medium text-sun-800 backdrop-blur-sm">
             <span aria-hidden className="size-1.5 rounded-full bg-sun-500" />
-            New: live prices on every route
+            New: explore by state, country or anywhere
           </p>
           <h1 id="hero-title" className="mt-5 text-display text-gray-900">
             Fly home together.
           </h1>
           <p className="mt-4 max-w-xl text-lg text-pretty text-gray-600">
-            See every flight and today&apos;s price on your route. Join people flying the same day
-            and ask the airline for a group fare.
+            See every scheduled flight on your route, with today&apos;s price where available. Fly
+            with others on the same day and ask the airline for a group fare.
           </p>
         </div>
         <SearchCard className="mt-9" />
