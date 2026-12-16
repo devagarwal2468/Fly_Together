@@ -1,9 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { FareResponse, flightKey } from '@ft/contracts';
 import { silentLogger } from '@ft/platform/testing';
 import { FareService } from '../../src/fares/fare-service';
+import { fileFareStore } from '../../src/fares/file-store';
 import {
   FareSourceError,
   parseSerpApiAnswer,
@@ -184,5 +186,54 @@ describe('FareService.recent', () => {
     ]);
     now = new Date('2027-01-21T00:00:00Z'); // 20 Jan has passed (IST) and the cache has expired
     expect(s.recent()).toEqual([]);
+  });
+});
+
+describe('FareService with a store (restarts)', () => {
+  const dir = () => mkdtempSync(path.join(tmpdir(), 'fare-store-'));
+
+  it('reuses fares fetched before a restart and keeps counting today’s searches', async () => {
+    const file = path.join(dir(), 'nested', 'fare-cache.json');
+    const now = () => new Date('2026-12-15T06:00:00Z');
+    const first = fakeSource();
+    const a = new FareService({ ...opts, source: first, now, store: fileFareStore(file) });
+    await a.fares(['GOI'], ['HYD'], '2027-01-20');
+    await a.fares(['GOI'], ['HYD'], '2027-01-21');
+    expect(first.quote).toHaveBeenCalledTimes(2);
+
+    // "Restart": a new service on the same file spends nothing for the cached route...
+    const second = fakeSource();
+    const b = new FareService({ ...opts, source: second, now, store: fileFareStore(file) });
+    expect(FareResponse.parse(await b.fares(['GOI'], ['HYD'], '2027-01-20')).status).toBe('ok');
+    expect(second.quote).not.toHaveBeenCalled();
+    expect(b.peek(['GOI'], ['HYD'], '2027-01-21')?.lowest).toBeGreaterThan(0);
+    // ...and the daily limit (3) still counts the two searches made before it.
+    await b.fares(['GOI'], ['HYD'], '2027-01-22');
+    expect((await b.fares(['GOI'], ['HYD'], '2027-01-23')).status).toBe('limit-reached');
+    expect(second.quote).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets stale answers and yesterday’s count; ignores a damaged file', async () => {
+    const file = path.join(dir(), 'fare-cache.json');
+    const src = fakeSource();
+    const a = new FareService({
+      ...opts,
+      source: src,
+      now: () => new Date('2026-12-15T06:00:00Z'),
+      store: fileFareStore(file),
+    });
+    await a.fares(['GOI'], ['HYD'], '2027-01-20');
+    const nextDay = new FareService({
+      ...opts,
+      source: src,
+      now: () => new Date('2026-12-16T06:00:00Z'),
+      store: fileFareStore(file),
+    });
+    expect(nextDay.peek(['GOI'], ['HYD'], '2027-01-20')).toBeNull(); // older than 60 min
+    writeFileSync(file, '{not json');
+    expect(fileFareStore(file).load()).toBeNull();
+    expect(
+      () => new FareService({ ...opts, source: src, store: fileFareStore(file) }),
+    ).not.toThrow();
   });
 });

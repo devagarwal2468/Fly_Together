@@ -1,5 +1,6 @@
 import type { FareDealDto, FareResponse } from '@ft/contracts';
 import type { Logger } from '@ft/platform';
+import type { FareStore } from './file-store';
 import type { FareQuote, FareSource } from './serpapi';
 
 export const FARE_SOURCE = {
@@ -18,6 +19,8 @@ export interface FareServiceOptions {
   reserve: number;
   now?: () => Date;
   maxEntries?: number;
+  /** Keeps the cache and today's count across restarts, so no search is spent twice. */
+  store?: FareStore;
 }
 
 interface Entry {
@@ -40,6 +43,35 @@ export class FareService {
 
   constructor(private readonly o: FareServiceOptions) {
     this.now = o.now ?? (() => new Date());
+    const saved = o.store?.load();
+    if (saved) {
+      const now = this.now().getTime();
+      for (const [key, at, quote] of saved.entries) {
+        if (now - at < o.cacheMinutes * 60_000) this.remember(key, { at, quote });
+      }
+      if (saved.day === this.istDay()) {
+        this.day = saved.day;
+        this.usedToday = saved.usedToday;
+      }
+    }
+  }
+
+  private istDay(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(this.now());
+  }
+
+  /** Writes the snapshot; a failed write is logged and never breaks a fare answer. */
+  private persist(): void {
+    if (!this.o.store) return;
+    try {
+      this.o.store.save({
+        day: this.day,
+        usedToday: this.usedToday,
+        entries: [...this.cache].map(([k, e]) => [k, e.at, e.quote]),
+      });
+    } catch (err) {
+      this.o.logger.warn({ err: (err as Error).message }, 'fare cache not saved');
+    }
   }
 
   get connected(): boolean {
@@ -78,9 +110,10 @@ export class FareService {
       if (left !== null && left <= this.o.reserve) return this.empty('limit-reached');
       this.usedToday += 1;
       if (this.left?.value != null) this.left.value -= 1;
-      const quote = await source.quote(from, to, date);
+      const quote = await source.quote(from, to, date).finally(() => this.persist());
       const entry = { at: this.now().getTime(), quote };
       this.remember(key, entry);
+      this.persist();
       this.o.logger.info(
         { route: key, offers: quote.offers.length, usedToday: this.usedToday },
         'fares fetched',

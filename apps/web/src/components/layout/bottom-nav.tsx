@@ -6,7 +6,11 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 const ITEMS = [
-  { href: '/', label: 'Explore', match: (p: string) => p === '/' || p.startsWith('/search') },
+  {
+    href: '/',
+    label: 'Explore',
+    match: (p: string) => p === '/' || p.startsWith('/search') || p.startsWith('/explore'),
+  },
   {
     href: '/dashboard',
     label: 'My groups',

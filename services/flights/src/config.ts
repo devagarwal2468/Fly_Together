@@ -27,6 +27,11 @@ export const flightsConfigSchema = baseConfigSchema
     FARE_DAILY_LIMIT: z.coerce.number().int().min(0).max(10_000).default(25),
     /** Searches always kept unused on the account. */
     FARE_SEARCH_RESERVE: z.coerce.number().int().min(0).max(10_000).default(10),
+    /**
+     * Optional file that keeps fetched fares and today's search count across restarts (public fare
+     * data only, no keys). Unset: memory only.
+     */
+    FARE_CACHE_FILE: z.string().trim().min(1).optional(),
   });
 
 export type FlightsConfig = z.infer<typeof flightsConfigSchema>;

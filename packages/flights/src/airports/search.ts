@@ -115,8 +115,10 @@ export function normalise(s: string): string {
 export class AirportIndex {
   private readonly keys: Key[];
   private readonly byCode = new Map<string, Airport>();
-  /** States and countries with at least one airport, for "anywhere in …" searches. */
+  /** States and countries offered as suggestions ("anywhere in …"). */
   private readonly areas: Area[];
+  /** Every state and country with an airport, by code (explore accepts any of them). */
+  private readonly areaByCode = new Map<string, Area>();
 
   constructor(readonly airports: readonly Airport[]) {
     const keys: Key[] = [];
@@ -144,7 +146,7 @@ export class AirportIndex {
 
   /** Airports of a state ("IN-BR") or country ("TH"), busiest first. */
   airportsIn(area: string): Airport[] {
-    const a = this.areas.find((x) => x.code === area.toUpperCase());
+    const a = this.areaByCode.get(area.toUpperCase());
     return a ? a.codes.map((c) => this.byCode.get(c) as Airport) : [];
   }
 
@@ -158,7 +160,7 @@ export class AirportIndex {
         countryName: string;
       }
     | undefined {
-    const a = this.areas.find((x) => x.code === code.toUpperCase());
+    const a = this.areaByCode.get(code.toUpperCase());
     return (
       a && {
         kind: a.kind,
@@ -204,6 +206,7 @@ export class AirportIndex {
       if (a.region && a.regionName)
         put('region', a.region, a.regionName, a, REGION_ALIASES[a.region] ?? []);
     }
+    for (const g of groups.values()) this.areaByCode.set(g.code, g);
     // A state whose airports are all in the city or metro of the same name ("Delhi", "Goa") adds
     // nothing over the city entry, so it is left out.
     return [...groups.values()].filter((g) => {

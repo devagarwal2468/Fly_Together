@@ -82,6 +82,8 @@ const procs = [
     {
       SERVICE_NAME: 'flights',
       PORT: '4004',
+      // Fetched fares survive restarts in the git-ignored .data folder: the free quota is small.
+      FARE_CACHE_FILE: process.env.FARE_CACHE_FILE ?? '.data/fare-cache.json',
       ...pick('SERPAPI_API_KEY', 'FARE_CACHE_MINUTES', 'FARE_DAILY_LIMIT', 'FARE_SEARCH_RESERVE'),
     },
   ],

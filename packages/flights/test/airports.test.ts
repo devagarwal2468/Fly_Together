@@ -258,6 +258,9 @@ describe('AirportIndex: states and countries', () => {
     expect(index.airportsIn('in-br').map((a) => a.code)).toEqual(['PAT', 'GAY']);
     expect(index.area('TH')).toMatchObject({ kind: 'country', name: 'Thailand' });
     expect(index.area('XX')).toBeUndefined();
+    // Not suggested (it is just the city), but still a valid explore area.
+    expect(index.area('IN-DL')).toMatchObject({ kind: 'region', name: 'Delhi' });
+    expect(index.airportsIn('IN-DL').map((a) => a.code)).toEqual(['DEL']);
   });
 });
 

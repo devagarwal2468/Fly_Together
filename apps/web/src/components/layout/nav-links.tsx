@@ -5,7 +5,9 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
 
 const LINKS = [
-  { href: '/search', label: 'Flights & groups' },
+  { href: '/search', label: 'Flights' },
+  { href: '/explore', label: 'Explore' },
+  { href: '/groups', label: 'Groups' },
   { href: '/offers', label: 'Offers' },
   { href: '/how-it-works', label: 'How it works' },
 ];
