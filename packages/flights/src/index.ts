@@ -4,7 +4,11 @@ export {
   normalise,
   type AirportMatch,
   type MetroMatch,
+  type RegionMatch,
+  type CountryMatch,
   type PlaceMatch,
+  COUNTRY_ALIASES,
+  REGION_ALIASES,
 } from './airports/search.js';
 export { METROS, AIRLINE_NAMES } from './airports/india.js';
 export * from './schedule/types.js';

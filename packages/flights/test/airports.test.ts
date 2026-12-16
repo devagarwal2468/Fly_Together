@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue } from '../src/airports/build.js';
+import { buildCatalogue, cleanRegionName } from '../src/airports/build.js';
 import { parseCsv, parseCsvRecords } from '../src/airports/csv.js';
 import { METROS } from '../src/airports/india.js';
 import { AirportIndex, normalise } from '../src/airports/search.js';
@@ -141,7 +141,15 @@ describe('AirportIndex', () => {
     ap({ code: 'KRK', city: 'Kraków', country: 'PL', countryName: 'Poland' }),
   ]);
   const labels = (q: string) =>
-    index.search(q).map((m) => (m.kind === 'metro' ? `metro:${m.key}` : m.airport.code));
+    index
+      .search(q)
+      .map((m) =>
+        m.kind === 'metro'
+          ? `metro:${m.key}`
+          : m.kind === 'airport'
+            ? m.airport.code
+            : `${m.kind}:${m.code}`,
+      );
 
   it('puts a city with several airports first, then its airports', () => {
     expect(labels('goa').slice(0, 3)).toEqual(['metro:GOA', 'GOI', 'GOX']);
@@ -161,6 +169,103 @@ describe('AirportIndex', () => {
   });
   it('normalises text', () => {
     expect(normalise('  São Paulo–Guarulhos ')).toBe('sao paulo guarulhos');
+  });
+});
+
+describe('AirportIndex: states and countries', () => {
+  const index = new AirportIndex([
+    ap({ code: 'PAT', city: 'Patna', region: 'IN-BR', regionName: 'Bihar', weeklyDepartures: 200 }),
+    ap({ code: 'GAY', city: 'Gaya', region: 'IN-BR', regionName: 'Bihar', weeklyDepartures: 30 }),
+    ap({ code: 'DEL', city: 'Delhi', region: 'IN-DL', regionName: 'Delhi', size: 'large' }),
+    ap({ code: 'IXL', city: 'Leh', region: 'IN-LA', regionName: 'Ladakh', weeklyDepartures: 40 }),
+    ap({ code: 'BKK', city: 'Bangkok', country: 'TH', countryName: 'Thailand', size: 'large' }),
+    ap({ code: 'HKT', city: 'Phuket', country: 'TH', countryName: 'Thailand' }),
+    ap({
+      code: 'JFK',
+      city: 'New York',
+      country: 'US',
+      countryName: 'United States',
+      region: 'US-NY',
+      regionName: 'New York',
+      size: 'large',
+      metro: 'NYC',
+    }),
+    ap({
+      code: 'LGA',
+      city: 'New York',
+      country: 'US',
+      countryName: 'United States',
+      region: 'US-NY',
+      regionName: 'New York',
+      size: 'large',
+      metro: 'NYC',
+    }),
+    ap({
+      code: 'BUF',
+      city: 'Buffalo',
+      country: 'US',
+      countryName: 'United States',
+      region: 'US-NY',
+      regionName: 'New York',
+    }),
+    ap({
+      code: 'USA',
+      city: 'Concord',
+      country: 'US',
+      countryName: 'United States',
+      region: 'US-NC',
+      regionName: 'North Carolina',
+    }),
+  ]);
+  const top = (q: string) => {
+    const m = index.search(q)[0];
+    if (!m) return undefined;
+    return m.kind === 'airport'
+      ? m.airport.code
+      : m.kind === 'metro'
+        ? `metro:${m.key}`
+        : `${m.kind}:${m.code}`;
+  };
+
+  it('offers a whole state first, then its airports', () => {
+    const r = index.search('bihar');
+    expect(r[0]).toMatchObject({
+      kind: 'region',
+      code: 'IN-BR',
+      name: 'Bihar',
+      codes: ['PAT', 'GAY'],
+    });
+    expect(r.slice(1).map((m) => (m.kind === 'airport' ? m.airport.code : m.kind))).toEqual([
+      'PAT',
+      'GAY',
+    ]);
+    expect(top('bih')).toBe('region:IN-BR');
+  });
+  it('offers a whole country, also by its everyday name', () => {
+    expect(top('thailand')).toBe('country:TH');
+    expect(top('usa')).toBe('country:US'); // not the Concord airport whose code is USA
+  });
+  it('keeps a city above a state or country with the same name', () => {
+    expect(top('new york')).toBe('metro:NYC');
+    expect(index.search('new york').some((m) => m.kind === 'region')).toBe(true);
+  });
+  it('leaves out a state that is only its own city, and turns a one-airport state into the airport', () => {
+    expect(index.search('delhi').some((m) => m.kind === 'region')).toBe(false);
+    expect(top('ladakh')).toBe('IXL');
+    expect(index.search('ladakh').filter((m) => m.kind === 'airport')).toHaveLength(1);
+  });
+  it('lists the airports of an area, busiest first', () => {
+    expect(index.airportsIn('in-br').map((a) => a.code)).toEqual(['PAT', 'GAY']);
+    expect(index.area('TH')).toMatchObject({ kind: 'country', name: 'Thailand' });
+    expect(index.area('XX')).toBeUndefined();
+  });
+});
+
+describe('cleanRegionName', () => {
+  it('uses everyday names and drops placeholders', () => {
+    expect(cleanRegionName('Delhi (National Capital Territory)')).toBe('Delhi');
+    expect(cleanRegionName('Pondicherry')).toBe('Puducherry');
+    expect(cleanRegionName('(unassigned)')).toBe('');
   });
 });
 

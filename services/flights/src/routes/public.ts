@@ -1,5 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { AirportSearchQuery, FareQuery, FlightSearchQuery } from '@ft/contracts';
+import {
+  AirportSearchQuery,
+  CalendarQuery,
+  ExploreQuery,
+  FareQuery,
+  FlightSearchQuery,
+} from '@ft/contracts';
 import { ValidationError } from '@ft/platform';
 import { z } from 'zod';
 import type { FareService } from '../fares/fare-service';
@@ -63,6 +69,27 @@ export function publicRoutes(app: FastifyInstance, o: PublicRouteOptions): void 
       q.date,
     );
     reply.header('cache-control', result.status === 'ok' ? 'private, max-age=600' : 'no-store');
+    return result;
+  });
+
+  /**
+   * Destinations in an area ("anywhere", a country or a state) from the origin. Schedule facts
+   * plus prices already fetched; never spends a fare search. Short private cache: prices change.
+   */
+  app.get('/flights/explore', async (req, reply) => {
+    const result = o.service.explore(ExploreQuery.parse(req.query), (f, t, d) =>
+      o.fares.peek(f, t, d),
+    );
+    reply.header('cache-control', 'public, max-age=300');
+    return result;
+  });
+
+  /** Day-by-day direct flights and already-fetched prices for a route (date strip, calendar). */
+  app.get('/flights/calendar', async (req, reply) => {
+    const result = o.service.calendar(CalendarQuery.parse(req.query), (f, t, d) =>
+      o.fares.peek(f, t, d),
+    );
+    reply.header('cache-control', 'public, max-age=300');
     return result;
   });
 

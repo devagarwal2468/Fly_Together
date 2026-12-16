@@ -1,5 +1,10 @@
 import type {
   AirportDto,
+  CalendarQuery,
+  CalendarResponse,
+  ExploreDestinationDto,
+  ExploreQuery,
+  ExploreResponse,
   FlightSearchQuery,
   FlightSearchResponse,
   ItineraryDto,
@@ -7,6 +12,7 @@ import type {
 } from '@ft/contracts';
 import {
   AirportIndex,
+  METROS,
   addDays,
   clockOf,
   distanceKm,
@@ -19,6 +25,35 @@ import {
   type Schedule,
 } from '@ft/flights';
 import { NotFoundError, ValidationError } from '@ft/platform';
+
+/** An already-fetched price for a route and date, or null. */
+export type PriceLookup = (
+  from: readonly string[],
+  to: readonly string[],
+  date: string,
+) => { lowest: number; level: string | null; retrievedAt: string } | null;
+
+/** How many airports a state or country suggestion lists. */
+const AREA_PREVIEW = 6;
+
+/**
+ * Cities abroad shown under "Anywhere": the busiest international destinations from India. They
+ * have no schedule data here; prices appear once someone has searched them.
+ */
+const POPULAR_ABROAD = [
+  'DXB',
+  'SIN',
+  'BKK',
+  'KTM',
+  'LHR',
+  'CMB',
+  'MLE',
+  'KUL',
+  'DPS',
+  'AUH',
+  'DOH',
+  'JFK',
+];
 
 export interface FlightServiceDeps {
   airports: readonly Airport[];
@@ -60,6 +95,7 @@ export class FlightService {
   private readonly index: AirportIndex;
   private readonly schedule: Schedule;
   private readonly cache: Lru<FlightSearchResponse>;
+  private readonly exploreCache = new Lru<Omit<ExploreDestinationDto, 'price'>[]>(200);
 
   constructor(deps: FlightServiceDeps) {
     this.index = new AirportIndex(deps.airports);
@@ -82,8 +118,183 @@ export class FlightService {
         .map((c) => this.index.get(c))
         .filter((a): a is Airport => a !== undefined)
         .map(toAirportDto);
-      return { kind: 'metro', key: m.key, name: m.name, country: m.country, airports };
+      if (m.kind === 'metro') {
+        return { kind: 'metro', key: m.key, name: m.name, country: m.country, airports };
+      }
+      const top = airports.slice(0, AREA_PREVIEW);
+      return m.kind === 'region'
+        ? {
+            kind: 'region',
+            code: m.code,
+            name: m.name,
+            country: m.country,
+            countryName: m.countryName,
+            airportCount: airports.length,
+            airports: top,
+          }
+        : {
+            kind: 'country',
+            code: m.code,
+            name: m.name,
+            airportCount: airports.length,
+            airports: top,
+          };
     });
+  }
+
+  /**
+   * Every destination in an area ("anywhere", a country or a state) from the origin, with what the
+   * schedule says about the day: direct flights, fastest trip, airlines. Prices come only from
+   * `priceOf` (already-fetched answers): exploring never spends a fare search.
+   */
+  explore(q: ExploreQuery, priceOf: PriceLookup = () => null): ExploreResponse {
+    const from = this.resolve(q.from, 'from');
+    const s = this.schedule.source;
+    const area =
+      q.to === 'anywhere'
+        ? { kind: 'anywhere' as const, code: 'anywhere', name: 'Anywhere' }
+        : this.index.area(q.to);
+    if (!area) throw new NotFoundError('No airports in that area');
+    const key = `explore|${q.from.join(',')}|${q.to}|${q.date}`;
+    const cached = this.exploreCache.get(key);
+    const base = cached ?? this.exploreSchedule(from, area, q.date);
+    if (!cached) this.exploreCache.set(key, base);
+    const origins = from.map((a) => a.code);
+    const destinations = base.map((d) => {
+      const p = priceOf(origins, d.codes, q.date);
+      return { ...d, price: p && { lowest: p.lowest, retrievedAt: p.retrievedAt } };
+    });
+    return {
+      from: from.map(toAirportDto),
+      area: { kind: area.kind, code: area.code, name: area.name },
+      date: q.date,
+      source: { coversFrom: s.coversFrom, coversTo: s.coversTo, season: s.season },
+      destinations,
+    };
+  }
+
+  private exploreSchedule(
+    from: Airport[],
+    area: { kind: 'anywhere' | 'region' | 'country'; code: string },
+    date: string,
+  ): Omit<ExploreDestinationDto, 'price'>[] {
+    const s = this.schedule.source;
+    const originCodes = new Set(from.map((a) => a.code));
+    const fromIndia = from.every((a) => a.country === 'IN');
+    const inSeason = date >= s.coversFrom && date <= s.coversTo;
+    let pool: Airport[];
+    if (area.kind === 'anywhere') {
+      // Anywhere = every Indian airport with flights, plus the busiest cities abroad.
+      pool = [
+        ...this.index.airports.filter((a) => a.country === 'IN' && a.weeklyDepartures > 0),
+        ...POPULAR_ABROAD.map((c) => this.index.get(c)).filter((a): a is Airport => !!a),
+      ];
+    } else {
+      pool = this.index.airportsIn(area.code);
+      // Large countries: keep the airports people fly to (scheduled in India, or medium/large).
+      if (pool.length > 40) pool = pool.filter((a) => a.weeklyDepartures > 0 || a.size !== 'small');
+    }
+    pool = pool.filter((a) => !originCodes.has(a.code));
+
+    // One entry per city: airports of a metro that are both in the pool go together.
+    const groups = new Map<string, Airport[]>();
+    for (const a of pool) {
+      const k = a.metro && pool.some((b) => b !== a && b.metro === a.metro) ? a.metro : a.code;
+      groups.set(k, [...(groups.get(k) ?? []), a]);
+    }
+    const out: Omit<ExploreDestinationDto, 'price'>[] = [];
+    for (const [key, airports] of groups) {
+      const first = airports[0] as Airport;
+      const codes = airports.map((a) => a.code);
+      const distance = Math.round(
+        Math.min(...from.flatMap((o) => airports.map((d) => distanceKm(o, d)))),
+      );
+      const covered = fromIndia && airports.every((a) => a.country === 'IN') && inSeason;
+      let schedule: ExploreDestinationDto['schedule'] = null;
+      if (covered) {
+        const direct = this.directSummary([...originCodes], codes, date);
+        const found = searchItineraries(this.schedule.legs, {
+          origins: [...originCodes],
+          destinations: codes,
+          date,
+          maxStops: 1,
+          locate: (c) => this.index.get(c),
+        });
+        schedule = {
+          directPerWeek: direct.directPerWeek,
+          directThatDay: direct.directThatDay,
+          fastestMin: found.length ? Math.min(...found.map((i) => i.durationMin)) : null,
+          fewestStops: found.length ? Math.min(...found.map((i) => i.legs.length - 1)) : null,
+          airlines: direct.airlines.map((a) => a.name),
+        };
+      }
+      out.push({
+        key,
+        city:
+          first.metro && airports.length > 1
+            ? (METROS[first.metro]?.name ?? first.city)
+            : first.city,
+        ...(first.regionName ? { regionName: first.regionName } : {}),
+        country: first.country,
+        countryName: first.countryName,
+        codes,
+        distanceKm: distance,
+        schedule,
+      });
+    }
+    // Most direct flights a week first (what people fly most), then nearest.
+    return out.sort(
+      (a, b) =>
+        (b.schedule?.directPerWeek ?? -1) - (a.schedule?.directPerWeek ?? -1) ||
+        (b.schedule?.fastestMin != null ? 1 : 0) - (a.schedule?.fastestMin != null ? 1 : 0) ||
+        a.distanceKm - b.distanceKm,
+    );
+  }
+
+  /**
+   * Day by day for a route: direct flights in the schedule and any price already fetched. Used for
+   * the date strip and month calendar; it never spends a fare search.
+   */
+  calendar(q: CalendarQuery, priceOf: PriceLookup = () => null): CalendarResponse {
+    const from = this.resolve(q.from, 'from');
+    const to = this.resolve(q.to, 'to');
+    const s = this.schedule.source;
+    const domestic = [...from, ...to].every((a) => a.country === 'IN');
+    const o = new Set(from.map((a) => a.code));
+    const d = new Set(to.map((a) => a.code));
+    const legs = domestic
+      ? this.schedule.legs.filter((l) => o.has(l.origin) && d.has(l.destination))
+      : [];
+    const days: CalendarResponse['days'] = [];
+    for (let i = 0; i < q.days; i += 1) {
+      const date = addDays(q.start, i);
+      const covered = domestic && date >= s.coversFrom && date <= s.coversTo;
+      let direct: number | null = null;
+      let fastest: number | null = null;
+      if (covered) {
+        const ids = new Set<string>();
+        for (const l of legs) {
+          if (!runsOn(l, date)) continue;
+          ids.add(`${l.airline}${l.number}${l.origin}`);
+          const dur = l.durationMin;
+          if (fastest === null || dur < fastest) fastest = dur;
+        }
+        direct = ids.size;
+      }
+      const p = priceOf(
+        from.map((a) => a.code),
+        to.map((a) => a.code),
+        date,
+      );
+      days.push({
+        date,
+        direct,
+        fastestDirectMin: fastest,
+        lowest: p?.lowest ?? null,
+        level: p?.level ?? null,
+      });
+    }
+    return { days };
   }
 
   airport(code: string): AirportDto {

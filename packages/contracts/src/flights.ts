@@ -49,8 +49,113 @@ export const PlaceDto = z.discriminatedUnion('kind', [
     country: z.string(),
     airports: z.array(AirportDto),
   }),
+  /** A whole state ("Bihar"). `airports` lists the busiest few; `airportCount` is the total. */
+  z.object({
+    kind: z.literal('region'),
+    code: z.string(),
+    name: z.string(),
+    country: z.string(),
+    countryName: z.string(),
+    airportCount: z.number().int(),
+    airports: z.array(AirportDto),
+  }),
+  /** A whole country ("Thailand"). */
+  z.object({
+    kind: z.literal('country'),
+    code: z.string(),
+    name: z.string(),
+    airportCount: z.number().int(),
+    airports: z.array(AirportDto),
+  }),
 ]);
 export type PlaceDto = z.infer<typeof PlaceDto>;
+
+/**
+ * Where an explore search goes: "anywhere", a country ("TH") or a state ("IN-BR"). Upper-cased.
+ */
+export const ExploreArea = z
+  .string()
+  .trim()
+  .transform((s) => (s.toLowerCase() === 'anywhere' ? 'anywhere' : s.toUpperCase()))
+  .pipe(
+    z.union([
+      z.literal('anywhere'),
+      z.string().regex(/^[A-Z]{2}(-[A-Z0-9]{1,3})?$/, 'Use anywhere, a country or a state code'),
+    ]),
+  );
+
+export const ExploreQuery = z.object({
+  from: AirportCodes,
+  to: ExploreArea,
+  date: IsoDate,
+});
+export type ExploreQuery = z.infer<typeof ExploreQuery>;
+
+export const ExploreDestinationDto = z.object({
+  /** Metro key when the city has several airports here, else the airport code. */
+  key: z.string(),
+  city: z.string(),
+  regionName: z.string().optional(),
+  country: z.string(),
+  countryName: z.string(),
+  codes: z.array(z.string()).min(1),
+  distanceKm: z.number().int(),
+  /** Null for trips the schedule does not cover (abroad, or outside the season). */
+  schedule: z
+    .object({
+      directPerWeek: z.number().int(),
+      directThatDay: z.number().int(),
+      /** Shortest trip that day with at most one stop, in minutes; null when none. */
+      fastestMin: z.number().int().nullable(),
+      /** Fewest stops that day (0 = direct); null when no trip that day. */
+      fewestStops: z.number().int().nullable(),
+      airlines: z.array(z.string()),
+    })
+    .nullable(),
+  /** A price already fetched for this date (no new price search is spent). */
+  price: z.object({ lowest: z.number().int(), retrievedAt: z.string() }).nullable(),
+});
+export type ExploreDestinationDto = z.infer<typeof ExploreDestinationDto>;
+
+export const ExploreResponse = z.object({
+  from: z.array(AirportDto),
+  area: z.object({
+    kind: z.enum(['anywhere', 'region', 'country']),
+    code: z.string(),
+    name: z.string(),
+  }),
+  date: IsoDate,
+  /** Season the schedule covers, so the page can say why a date has no schedule data. */
+  source: z.object({ coversFrom: IsoDate, coversTo: IsoDate, season: z.string() }),
+  destinations: z.array(ExploreDestinationDto),
+});
+export type ExploreResponse = z.infer<typeof ExploreResponse>;
+
+export const CalendarQuery = z.object({
+  from: AirportCodes,
+  to: AirportCodes,
+  /** First day shown; the answer covers this day and the next `days - 1`. */
+  start: IsoDate,
+  days: z.coerce.number().int().min(1).max(62).default(31),
+});
+export type CalendarQuery = z.infer<typeof CalendarQuery>;
+
+export const CalendarDayDto = z.object({
+  date: IsoDate,
+  /** Direct flights that day in the schedule; null outside the season or abroad. */
+  direct: z.number().int().nullable(),
+  /** Shortest direct flight that day, minutes. */
+  fastestDirectMin: z.number().int().nullable(),
+  /** A price already fetched for the day; null when none (never estimated). */
+  lowest: z.number().int().nullable(),
+  level: z.string().nullable(),
+});
+export type CalendarDayDto = z.infer<typeof CalendarDayDto>;
+
+export const CalendarResponse = z.object({
+  days: z.array(CalendarDayDto),
+});
+export type CalendarResponse = z.infer<typeof CalendarResponse>;
 
 export const FlightSearchQuery = z.object({
   from: AirportCodes,

@@ -17,6 +17,10 @@ export interface Airport {
   aliases: string[];
   /** Metro area key when a city has several airports ("GOA" for GOI and GOX). */
   metro?: string;
+  /** ISO 3166-2 region code from OurAirports ("IN-BR"); absent when unknown. */
+  region?: string;
+  /** State or region name ("Bihar"); absent when unknown. */
+  regionName?: string;
   /** Scheduled departures in a typical week in the bundled schedule (0 when not covered). */
   weeklyDepartures: number;
 }

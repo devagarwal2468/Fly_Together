@@ -65,6 +65,12 @@ export const INDIA_AIRPORTS: readonly City[] = [
     aliases: ['faizabad'],
   },
   {
+    code: 'VDY',
+    name: 'Ballari',
+    state: 'Karnataka',
+    aliases: ['vidyanagar', 'toranagallu', 'hampi', 'bellary'],
+  },
+  {
     code: 'BEK',
     name: 'Bareilly',
     state: 'Uttar Pradesh',
@@ -365,12 +371,6 @@ export const INDIA_AIRPORTS: readonly City[] = [
     aliases: [],
   },
   {
-    code: 'SLV',
-    name: 'Jubbarhatti',
-    state: 'Himachal Pradesh',
-    aliases: [],
-  },
-  {
     code: 'CDP',
     name: 'Kadapa',
     state: 'Andhra Pradesh',
@@ -529,8 +529,8 @@ export const INDIA_AIRPORTS: readonly City[] = [
   {
     code: 'PGH',
     name: 'Pantnagar',
-    state: 'Uttar Pradesh',
-    aliases: [],
+    state: 'Uttarakhand',
+    aliases: ['nainital', 'haldwani', 'rudrapur'],
   },
   {
     code: 'IXT',
@@ -635,6 +635,12 @@ export const INDIA_AIRPORTS: readonly City[] = [
     aliases: [],
   },
   {
+    code: 'SLV',
+    name: 'Shimla',
+    state: 'Himachal Pradesh',
+    aliases: ['jubbarhatti'],
+  },
+  {
     code: 'RQY',
     name: 'Shimoga',
     state: 'Karnataka',
@@ -656,7 +662,7 @@ export const INDIA_AIRPORTS: readonly City[] = [
     code: 'IXB',
     name: 'Siliguri',
     state: 'West Bengal',
-    aliases: ['bagdogra', 'darjeeling'],
+    aliases: ['bagdogra', 'darjeeling', 'gangtok', 'sikkim'],
   },
   {
     code: 'SDW',
@@ -710,12 +716,6 @@ export const INDIA_AIRPORTS: readonly City[] = [
     code: 'TIR',
     name: 'Tirupati',
     state: 'Andhra Pradesh',
-    aliases: [],
-  },
-  {
-    code: 'VDY',
-    name: 'Toranagallu',
-    state: 'Karnataka',
     aliases: [],
   },
   {

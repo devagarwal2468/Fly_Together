@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FlightSearchResponse, PlaceDto } from '@ft/contracts';
+import { CalendarResponse, ExploreResponse, FlightSearchResponse, PlaceDto } from '@ft/contracts';
 import { silentLogger } from '@ft/platform/testing';
 import { buildApp } from '../../src/app';
 import { loadBundledData } from '../../src/data';
@@ -216,5 +216,131 @@ describe('GET /flights/fares', () => {
     ]);
     expect(quote).toHaveBeenCalledTimes(1);
     await live.close();
+  });
+});
+
+describe('GET /airports/search: states and countries', () => {
+  const places = async (q: string) =>
+    (
+      (await get(`/airports/search?q=${encodeURIComponent(q)}`)).json() as { places: unknown[] }
+    ).places.map((p) => PlaceDto.parse(p));
+
+  it('offers a whole Indian state with its busiest airports', async () => {
+    const [first] = await places('Bihar');
+    expect(first).toMatchObject({ kind: 'region', code: 'IN-BR', name: 'Bihar', country: 'IN' });
+    expect(first?.kind === 'region' && first.airports.map((a) => a.code)).toContain('PAT');
+    expect((await places('Uttarakhand'))[0]).toMatchObject({ kind: 'region', code: 'IN-UT' });
+    expect((await places('kerala'))[0]).toMatchObject({ kind: 'region', code: 'IN-KL' });
+  });
+
+  it('offers a whole country, and USA means the country', async () => {
+    expect((await places('Thailand'))[0]).toMatchObject({ kind: 'country', code: 'TH' });
+    expect((await places('USA'))[0]).toMatchObject({ kind: 'country', code: 'US' });
+  });
+
+  it('files Pantnagar under Uttarakhand (OurAirports says Uttar Pradesh)', async () => {
+    const [first] = await places('Uttarakhand');
+    expect(first?.kind === 'region' && first.airports.map((a) => a.code)).toContain('PGH');
+  });
+});
+
+describe('GET /flights/explore', () => {
+  it('lists the Bihar cities reachable from Delhi with schedule facts', async () => {
+    const res = await get('/flights/explore?from=DEL&to=IN-BR&date=2027-01-12');
+    expect(res.statusCode).toBe(200);
+    const body = ExploreResponse.parse(res.json());
+    expect(body.area).toEqual({ kind: 'region', code: 'IN-BR', name: 'Bihar' });
+    const patna = body.destinations.find((d) => d.codes.includes('PAT'));
+    expect(patna?.city).toBe('Patna');
+    expect(patna?.schedule?.directPerWeek).toBeGreaterThan(0);
+    expect(patna?.schedule?.fewestStops).toBe(0);
+    expect(patna?.price).toBeNull();
+    // Busiest first.
+    const weekly = body.destinations.map((d) => d.schedule?.directPerWeek ?? -1);
+    expect([...weekly].sort((a, b) => b - a)).toEqual(weekly);
+  });
+
+  it('explores anywhere: Indian cities with schedule data, popular cities abroad without', async () => {
+    const body = ExploreResponse.parse(
+      (await get('/flights/explore?from=DEL&to=anywhere&date=2027-01-12')).json(),
+    );
+    expect(body.destinations.length).toBeGreaterThan(80);
+    expect(body.destinations.some((d) => d.codes.includes('DEL'))).toBe(false);
+    const goa = body.destinations.find((d) => d.key === 'GOA');
+    expect(goa?.codes.sort()).toEqual(['GOI', 'GOX']);
+    expect(body.destinations.find((d) => d.codes.includes('DXB'))?.schedule).toBeNull();
+  });
+
+  it('rejects an unknown area or code', async () => {
+    expect((await get('/flights/explore?from=DEL&to=XX&date=2027-01-12')).statusCode).toBe(404);
+    expect((await get('/flights/explore?from=DEL&to=bad!&date=2027-01-12')).statusCode).toBe(400);
+  });
+
+  it('shows a price only when one was already fetched, and never searches for one', async () => {
+    const quote = vi.fn(async () => ({
+      insights: { lowest: 5123, level: 'typical', typicalLow: 4500, typicalHigh: 8000 },
+      offers: [],
+    }));
+    const live = await buildApp({
+      logger: silentLogger(),
+      data: loadBundledData(),
+      fareSource: { quote, searchesLeft: async () => 200 },
+    });
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(Date.now() + 20 * 86_400_000),
+    );
+    const explore = async () =>
+      ExploreResponse.parse(
+        (
+          await live.inject({
+            method: 'GET',
+            url: `/flights/explore?from=DEL&to=IN-BR&date=${date}`,
+          })
+        ).json(),
+      );
+    expect((await explore()).destinations.every((d) => d.price === null)).toBe(true);
+    expect(quote).not.toHaveBeenCalled();
+    await live.inject({ method: 'GET', url: `/flights/fares?from=DEL&to=PAT&date=${date}` });
+    const patna = (await explore()).destinations.find((d) => d.codes.join() === 'PAT');
+    expect(patna?.price?.lowest).toBe(5123);
+    expect(quote).toHaveBeenCalledTimes(1);
+
+    const cal = CalendarResponse.parse(
+      (
+        await live.inject({
+          method: 'GET',
+          url: `/flights/calendar?from=DEL&to=PAT&start=${date}&days=3`,
+        })
+      ).json(),
+    );
+    expect(cal.days[0]).toMatchObject({ date, lowest: 5123, level: 'typical' });
+    expect(cal.days[1]?.lowest).toBeNull();
+    expect(quote).toHaveBeenCalledTimes(1);
+    await live.close();
+  });
+});
+
+describe('GET /flights/calendar', () => {
+  it('counts direct flights per day in the season and nothing outside it', async () => {
+    const res = await get('/flights/calendar?from=DEL&to=BOM&start=2027-03-26&days=4');
+    expect(res.statusCode).toBe(200);
+    const { days } = CalendarResponse.parse(res.json());
+    expect(days.map((d) => d.date)).toEqual([
+      '2027-03-26',
+      '2027-03-27',
+      '2027-03-28',
+      '2027-03-29',
+    ]);
+    expect(days[0]?.direct).toBeGreaterThan(10);
+    expect(days[0]?.fastestDirectMin).toBeGreaterThan(90);
+    expect(days[2]?.direct).toBeNull(); // the winter season ends on 27 March
+    expect(days.every((d) => d.lowest === null)).toBe(true);
+  });
+
+  it('has no schedule data abroad', async () => {
+    const { days } = CalendarResponse.parse(
+      (await get('/flights/calendar?from=DEL&to=DXB&start=2027-01-12&days=2')).json(),
+    );
+    expect(days.every((d) => d.direct === null)).toBe(true);
   });
 });

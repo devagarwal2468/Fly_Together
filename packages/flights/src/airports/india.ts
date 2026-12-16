@@ -3,7 +3,9 @@
  * search for (GOI is listed under Vasco da Gama, SAG under Kakadi), plus common alternative names.
  * Each entry was checked against the airport's OurAirports record and its DGCA station heading.
  */
-export const INDIA_CITY: Readonly<Record<string, { city: string; aliases?: string[] }>> = {
+export const INDIA_CITY: Readonly<
+  Record<string, { city: string; aliases?: string[]; /** ISO 3166-2 fix */ region?: string }>
+> = {
   GOI: { city: 'Goa', aliases: ['dabolim', 'vasco da gama', 'panaji', 'panjim', 'south goa'] },
   GOX: { city: 'Goa', aliases: ['mopa', 'north goa', 'manohar'] },
   BOM: { city: 'Mumbai', aliases: ['bombay'] },
@@ -20,7 +22,7 @@ export const INDIA_CITY: Readonly<Record<string, { city: string; aliases?: strin
   CCJ: { city: 'Kozhikode', aliases: ['calicut'] },
   VNS: { city: 'Varanasi', aliases: ['banaras', 'benares', 'kashi'] },
   GAY: { city: 'Gaya', aliases: ['bodh gaya'] },
-  IXB: { city: 'Siliguri', aliases: ['bagdogra', 'darjeeling'] },
+  IXB: { city: 'Siliguri', aliases: ['bagdogra', 'darjeeling', 'gangtok', 'sikkim'] },
   DED: { city: 'Dehradun', aliases: ['jolly grant', 'rishikesh'] },
   IXD: { city: 'Prayagraj', aliases: ['allahabad'] },
   AYJ: { city: 'Ayodhya', aliases: ['faizabad'] },
@@ -63,6 +65,11 @@ export const INDIA_CITY: Readonly<Record<string, { city: string; aliases?: strin
   GAU: { city: 'Guwahati' },
   IXC: { city: 'Chandigarh', aliases: ['mohali'] },
   IXU: { city: 'Chhatrapati Sambhajinagar', aliases: ['aurangabad'] },
+  // OurAirports lists Shimla's airport under its village and Vidyanagar under Toranagallu.
+  SLV: { city: 'Shimla', aliases: ['jubbarhatti'] },
+  VDY: { city: 'Ballari', aliases: ['vidyanagar', 'toranagallu', 'hampi', 'bellary'] },
+  // Pantnagar is in Uttarakhand (Udham Singh Nagar district); OurAirports files it under IN-UP.
+  PGH: { city: 'Pantnagar', aliases: ['nainital', 'haldwani', 'rudrapur'], region: 'IN-UT' },
 };
 
 /**

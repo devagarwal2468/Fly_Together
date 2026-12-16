@@ -22,7 +22,6 @@ import {
   AIRLINE_NAMES,
   DGCA_STATION_OVERRIDES,
   DISAMBIGUATION,
-  IATA_SUPPLEMENT,
   METROS,
 } from '../../packages/flights/src/airports/india.js';
 import type { AirportCatalogue } from '../../packages/flights/src/airports/types.js';
@@ -110,7 +109,13 @@ const mid = addDays(
 const referenceWeek = addDays(mid, 1 - isoWeekday(mid));
 const csv = (name: string): Record<string, string>[] =>
   parseCsvRecords(readFileSync(join(values.ourairports as string, name), 'utf8'));
-const cat = buildCatalogue(csv('airports.csv'), csv('countries.csv'), built.legs, referenceWeek);
+const cat = buildCatalogue(
+  csv('airports.csv'),
+  csv('countries.csv'),
+  built.legs,
+  referenceWeek,
+  csv('regions.csv'),
+);
 if (cat.missingScheduleCodes.length) {
   console.error('Schedule airports missing from OurAirports:', cat.missingScheduleCodes);
   process.exit(1);
@@ -142,22 +147,6 @@ writeFileSync(new URL('airports.json', out), linesJson(catalogueHead, 'airports'
 
 // 4. Indian airports with scheduled departures, for @ft/domain (group routes). Small and dependency
 // free, so the web app's client code can use it without the full catalogue.
-const stateOf = new Map(
-  csv('regions.csv').map((r) => [
-    r.code ?? '',
-    (r.name ?? '')
-      .replace(' (National Capital Territory)', '')
-      .replace(/^Pondicherry$/, 'Puducherry'),
-  ]),
-);
-const regionOf = new Map(
-  csv('airports.csv')
-    .filter((a) => a.iso_country === 'IN')
-    .map((a) => [
-      (a.iata_code || IATA_SUPPLEMENT[a.ident ?? ''] || '').toUpperCase(),
-      a.iso_region ?? '',
-    ]),
-);
 const flown = india.filter((a) => a.weeklyDepartures > 0);
 const sameCity = (a: { city: string }) => flown.filter((b) => b.city === a.city).length > 1;
 const domainCities = flown
@@ -165,7 +154,7 @@ const domainCities = flown
     code: a.code,
     // Two airports in one city (Goa): say which one.
     name: sameCity(a) ? `${a.city} (${DISAMBIGUATION[a.code] ?? a.name})` : a.city,
-    state: stateOf.get(regionOf.get(a.code) ?? '') ?? '',
+    state: a.regionName ?? '',
     // "Goa" alone keeps meaning the metro's first airport (Dabolim), as before Mopa opened.
     aliases:
       sameCity(a) && a.metro && METROS[a.metro]?.codes[0] === a.code

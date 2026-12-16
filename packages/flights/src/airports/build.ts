@@ -12,6 +12,17 @@ const SIZE: Readonly<Record<string, AirportSize>> = {
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /**
+ * Region names as travellers say them. OurAirports keeps placeholders such as "(unassigned)" and a
+ * few formal or old names; those placeholders are dropped (empty string).
+ */
+export function cleanRegionName(raw: string): string {
+  const n = clean(raw)
+    .replace(' (National Capital Territory)', '')
+    .replace(/^Pondicherry$/, 'Puducherry');
+  return /^\(.*\)$/.test(n) ? '' : n;
+}
+
+/**
  * Builds the airport catalogue from OurAirports' airports.csv and countries.csv records.
  *
  * Kept: airports with an IATA code that OurAirports marks as having scheduled service, plus any
@@ -24,8 +35,11 @@ export function buildCatalogue(
   legs: readonly ScheduledLeg[] = [],
   /** Monday of the week used to count weekly departures (ISO date). */
   referenceWeek?: string,
+  /** OurAirports regions.csv records, for state names ("IN-BR" → "Bihar"). */
+  regions: readonly Record<string, string>[] = [],
 ): { airports: Airport[]; missingScheduleCodes: string[] } {
   const countryName = new Map(countries.map((c) => [c.code ?? '', c.name ?? '']));
+  const regionName = new Map(regions.map((r) => [r.code ?? '', cleanRegionName(r.name ?? '')]));
   const weekly = new Map<string, number>();
   const served = new Set<string>();
   for (const l of legs) {
@@ -81,6 +95,12 @@ export function buildCatalogue(
     };
     const metro = metroOf.get(code);
     if (metro) airport.metro = metro;
+    const region = india?.region ?? clean(a.iso_region ?? '').toUpperCase();
+    const rName = regionName.get(region);
+    if (region && rName) {
+      airport.region = region;
+      airport.regionName = rName;
+    }
     // OurAirports occasionally lists a code twice (a closed field kept beside the new one): keep
     // the record with scheduled service, then the larger airport.
     const rank =

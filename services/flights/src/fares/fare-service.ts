@@ -101,6 +101,24 @@ export class FareService {
     return this.left.value;
   }
 
+  /** A price already fetched for exactly this route and date, if still fresh. Never searches. */
+  peek(
+    from: readonly string[],
+    to: readonly string[],
+    date: string,
+  ): { lowest: number; level: string | null; retrievedAt: string } | null {
+    const e = this.cache.get(`${from.join(',')}|${to.join(',')}|${date}`);
+    if (!e || this.now().getTime() - e.at >= this.o.cacheMinutes * 60_000) return null;
+    const prices = e.quote.offers.map((o) => o.price).filter((p): p is number => p !== null);
+    const lowest = e.quote.insights?.lowest ?? (prices.length ? Math.min(...prices) : null);
+    if (lowest === null) return null;
+    return {
+      lowest,
+      level: e.quote.insights?.level ?? null,
+      retrievedAt: new Date(e.at).toISOString(),
+    };
+  }
+
   /**
    * Prices already fetched in the cache window, for future dates, with a price: the cheapest
    * relative to the route's usual range first. Never triggers a fare search.
