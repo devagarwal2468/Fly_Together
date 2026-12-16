@@ -19,7 +19,11 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
   backend tunnelled from this PC; (b) run `/mcp` in Claude Code and log in to "claude.ai Vercel" (and
   "claude.ai Render" for A). The database URL is pasted by the owner in the Render dashboard, never in chat.
 
-## Flight search work (2026-12-15, branch `feat/flight-search`, not pushed)
+## Flight search work (2026-12-15, branch `feat/flight-search`, pushed 2026-12-16 on owner's request)
+
+Pushed: `origin/feat/flight-search` = `df1e982` (verified with `git ls-remote`, 16 Dec). Not merged into
+`main`; `main` on GitHub is still `1b0918a`. Before the push, the commits were checked for secrets
+(`.env` and `.data/` git-ignored; `.env.example` has only empty placeholders; no key-shaped strings in the diff).
 
 Owner asked: all airports (India + world), how many flights between two cities, connections when there is
 no direct flight (shortest / timing / price), and a calm minimal redesign with better photos. Owner chose
