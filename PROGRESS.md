@@ -21,8 +21,11 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 ## Flight search work (2026-12-15, branch `feat/flight-search`, pushed 2026-12-16 on owner's request)
 
-Pushed: `origin/feat/flight-search` = `df1e982` (verified with `git ls-remote`, 16 Dec). Not merged into
-`main`; `main` on GitHub is still `1b0918a`. Before the push, the commits were checked for secrets
+Pushed: `origin/feat/flight-search` = `df1e982` (verified with `git ls-remote`, 16 Dec). Then merged on owner's request
+(16 Dec): `develop` fast-forwarded, `main` merge `0e23066`, both pushed. CI on `0e23066`: every job green except
+End-to-end (CI logs need a GitHub login, so the cause is inferred: the same spec failed locally on Firefox,
+which had not been run before: the home page's new "Flying from" picker also matched the E2E locator `combobox "From"`. Fixed with exact names; firefox + chrome + mobile-chrome 18/18
+locally (one sign-up rate-limit rerun). WebKit cannot run on this PC (missing system libraries). Before the push, the commits were checked for secrets
 (`.env` and `.data/` git-ignored; `.env.example` has only empty placeholders; no key-shaped strings in the diff).
 
 Owner asked: all airports (India + world), how many flights between two cities, connections when there is
