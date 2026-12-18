@@ -7,6 +7,29 @@ Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_G
 
 "Verified" below means the command was run on the development machine on 2026-12-12 and the result was read.
 
+## Results page redesign (2026-12-18, branch `feat/layovers`, local only, not pushed)
+
+Owner: "iska ui acha nahi hai, skyscanner jaisa banao, ek ek cheez". We studied the common pattern
+of big flight sites (light page, white cards, price panel with a button). We did not copy any
+site's design, logos or assets.
+
+- Results area on a light navy background; cards are white with a soft shadow instead of borders.
+- Every flight card has a price panel on the right (bottom on phones): the price, "per person", a
+  "Lowest" badge, and a Select button (Details when there is no price). Opening a card turns the
+  button into Hide.
+- Stops: a red dot on the line and "1 stop" in red, with the wait under it. Arrival end marked.
+- Airline marks are tinted per airline (our own palette, not logos or exact brand colours).
+- Opened card: grey detail panel, the layover blocks, and two actions: "Fly together on this
+  flight" (opens /groups/new with route and date) and "Check fare on Google Flights" (new tab).
+- Removed the three summary tiles (they repeated the sort tabs). One price-insight line instead:
+  "Prices are typical for this day. Usually ₹9,400–12,500." International view keeps its tiles.
+- Filters sit in a white card (17rem column, scrolls on its own when tall).
+- Phone: smaller heading; first flight card at ~737 px from the top (was ~810).
+- No price: "No price / Not found on Google". We do not say "not on sale" because we can't know that.
+- Checks: web unit tests 262 pass; typecheck, lint and prettier OK; `next build` OK.
+  - Screenshots at 1440 and 390: no overflow, 0 console errors.
+  - E2E not run (it spends SerpApi; no E2E selector uses the removed tiles).
+
 ## Layovers in the flight list (2026-12-18, branch `feat/layovers`, local only, not pushed)
 
 Owner asked (Hinglish): Dehradun to Hyderabad via Delhi; show the layover for every flight, and which

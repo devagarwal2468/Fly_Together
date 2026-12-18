@@ -381,88 +381,92 @@ async function SearchBody({ searchParams }: { searchParams: SP }) {
           })()}
         </div>
       </div>
-      <div className="container-page py-8 sm:py-10">
-        {p.errors.length > 0 && !p.empty ? (
-          <Alert tone="warning" role="alert" title="Check your search" className="mb-6">
-            <ul className="list-disc pl-4">
-              {p.errors.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-          </Alert>
-        ) : null}
-        {ready ? (
-          <>
-            <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <div className="min-w-0">
-                <h1 className="text-h2 text-gray-900">{route}</h1>
-                <p className="mt-1 text-gray-600">
-                  {formatTravelDateLong(cur!.date)} · {pluralize(p.seats, 'traveller')}
-                  {p.returnDate ? ` · ${back ? 'return' : 'outbound'} of a return trip` : ''}
-                </p>
-              </div>
-              {groupRoutes(cur!).length ? (
-                <a
-                  href="#groups"
-                  className="inline-flex items-center gap-2 rounded-full border border-sun-200 bg-sun-50 px-3.5 py-1.5 text-sm font-semibold text-sun-900 hover:border-sun-300"
-                >
-                  <Users aria-hidden className="size-4 text-sun-600" />
-                  Fly together on this route
-                </a>
+      <div className={cn(ready && 'bg-navy-50')}>
+        <div className="container-page py-6 sm:py-10">
+          {p.errors.length > 0 && !p.empty ? (
+            <Alert tone="warning" role="alert" title="Check your search" className="mb-6">
+              <ul className="list-disc pl-4">
+                {p.errors.map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            </Alert>
+          ) : null}
+          {ready ? (
+            <>
+              <header className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:mb-6">
+                <div className="min-w-0">
+                  <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-h2">
+                    {route}
+                  </h1>
+                  <p className="mt-1 text-sm text-gray-600 sm:text-base">
+                    {formatTravelDateLong(cur!.date)} · {pluralize(p.seats, 'traveller')}
+                    {p.returnDate ? ` · ${back ? 'return' : 'outbound'} of a return trip` : ''}
+                  </p>
+                </div>
+                {groupRoutes(cur!).length ? (
+                  <a
+                    href="#groups"
+                    className="inline-flex items-center gap-2 rounded-full border border-sun-200 bg-white px-3.5 py-1.5 text-sm font-semibold text-sun-900 hover:border-sun-300"
+                  >
+                    <Users aria-hidden className="size-4 text-sun-600" />
+                    Fly together on this route
+                  </a>
+                ) : null}
+              </header>
+              {fromPlace && toPlace ? (
+                <LegSwitch p={p as Ready} view={view} places={[fromPlace.label, toPlace.label]} />
               ) : null}
-            </header>
-            {fromPlace && toPlace ? (
-              <LegSwitch p={p as Ready} view={view} places={[fromPlace.label, toPlace.label]} />
-            ) : null}
-            <div className="mb-5 min-h-[4.75rem]">
-              <Suspense key={searchKey} fallback={null}>
-                <Dates p={p as Ready} view={view} cal={calParam(sp.cal)} />
+              <div className="mb-5 min-h-[4.75rem]">
+                <Suspense key={searchKey} fallback={null}>
+                  <Dates p={p as Ready} view={view} cal={calParam(sp.cal)} />
+                </Suspense>
+              </div>
+              {flights?.ok && fares ? (
+                <Suspense
+                  key={searchKey}
+                  fallback={
+                    <FlightResults
+                      data={flights.data}
+                      view={view}
+                      hrefFor={(v) => pageHref(p as Ready, { ...view, showAll: false, ...v })}
+                      fares={null}
+                    />
+                  }
+                >
+                  <PricedFlights data={flights.data} view={view} p={p as Ready} fares={fares} />
+                </Suspense>
+              ) : (
+                <ServiceUnavailable
+                  title="Flights are not loading right now"
+                  requestId={flights?.ok === false ? flights.error.requestId : undefined}
+                >
+                  <p>
+                    The flight service did not answer. Your search is in the address bar; try again.
+                  </p>
+                </ServiceUnavailable>
+              )}
+              {/* Search comes first; flying together is the extra on top, so it follows the list. */}
+              <div id="groups" className="mt-12 scroll-mt-24 empty:hidden">
+                <Suspense
+                  key={`${searchKey}|${p.seats}|${p.tolerance}`}
+                  fallback={<div aria-busy="true" className="h-20 rounded-2xl bg-gray-50" />}
+                >
+                  <Groups p={cur!} route={route} />
+                </Suspense>
+              </div>
+            </>
+          ) : (
+            <section aria-labelledby="forming-title" className="space-y-5">
+              <h1 id="forming-title" className="text-h3">
+                Groups forming now
+              </h1>
+              <Suspense fallback={<FeaturedGroupsSkeleton />}>
+                <FeaturedGroups />
               </Suspense>
-            </div>
-            {flights?.ok && fares ? (
-              <Suspense
-                key={searchKey}
-                fallback={
-                  <FlightResults
-                    data={flights.data}
-                    view={view}
-                    hrefFor={(v) => pageHref(p as Ready, { ...view, showAll: false, ...v })}
-                    fares={null}
-                  />
-                }
-              >
-                <PricedFlights data={flights.data} view={view} p={p as Ready} fares={fares} />
-              </Suspense>
-            ) : (
-              <ServiceUnavailable
-                title="Flights are not loading right now"
-                requestId={flights?.ok === false ? flights.error.requestId : undefined}
-              >
-                <p>
-                  The flight service did not answer. Your search is in the address bar; try again.
-                </p>
-              </ServiceUnavailable>
-            )}
-            {/* Search comes first; flying together is the extra on top, so it follows the list. */}
-            <div id="groups" className="mt-12 scroll-mt-24 empty:hidden">
-              <Suspense
-                key={`${searchKey}|${p.seats}|${p.tolerance}`}
-                fallback={<div aria-busy="true" className="h-20 rounded-2xl bg-gray-50" />}
-              >
-                <Groups p={cur!} route={route} />
-              </Suspense>
-            </div>
-          </>
-        ) : (
-          <section aria-labelledby="forming-title" className="space-y-5">
-            <h1 id="forming-title" className="text-h3">
-              Groups forming now
-            </h1>
-            <Suspense fallback={<FeaturedGroupsSkeleton />}>
-              <FeaturedGroups />
-            </Suspense>
-          </section>
-        )}
+            </section>
+          )}
+        </div>
       </div>
     </>
   );

@@ -274,13 +274,15 @@ describe('<FlightResults>', () => {
         fares={priced}
       />,
     );
-    // Summary tiles: the cheapest price, the usual range and how the price compares.
+    // One insight line: how prices compare and the usual range (the cheapest is on its tab).
     expect(screen.getByText('₹2,850–5,700')).toBeInTheDocument();
-    expect(screen.getByText('Prices are typical now')).toBeInTheDocument();
-    expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // tile + its row
+    expect(screen.getByText(/for this day/).closest('p')).toHaveTextContent(
+      'Prices are typical for this day. Usually ₹2,850–5,700.',
+    );
+    expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // Cheapest tab + its row
     // The lowest row price is marked once, in green.
     expect(screen.getAllByText('Lowest')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: /^Cheapest ₹/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Cheapest\s*₹4,054/ })).toBeInTheDocument();
     expect(screen.getAllByText('₹4,582').length).toBeGreaterThan(0);
     expect(screen.getAllByText('No price').length).toBe(2);
     expect(screen.getByRole('heading', { name: 'More on Google Flights' })).toBeInTheDocument();

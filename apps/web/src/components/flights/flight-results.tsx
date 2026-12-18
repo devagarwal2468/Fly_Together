@@ -5,7 +5,18 @@ import {
   type FlightSearchResponse,
   type ItineraryDto,
 } from '@ft/contracts';
-import { AlertTriangle, Check, ChevronDown, Clock, SlidersHorizontal } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Clock,
+  ExternalLink,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+  Minus,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Money } from '@/components/ui/money';
@@ -137,6 +148,13 @@ export function parseFlightView(sp: Record<string, string | string[] | undefined
     maxLayover: LAYOVER_CAPS.find((c) => c === lay) ?? null,
     showAll: one(sp.all) === '1',
   };
+}
+
+/** Google Flights search for a route and day (the same source as our live prices). */
+export function googleFlightsUrl(from: string, to: string, date: string): string {
+  return `https://www.google.com/travel/flights?q=${encodeURIComponent(
+    `Flights from ${from} to ${to} on ${date} one way`,
+  )}`;
 }
 
 export function duration(min: number): string {
@@ -272,20 +290,56 @@ interface RowData {
   tags: ReactNode;
 }
 
+/**
+ * A tint per airline so rows are easy to tell apart at a glance. Our own palette, not the airlines'
+ * logos or exact brand colours.
+ */
+const AIRLINE_TONE: Record<string, string> = {
+  '6E': 'bg-navy-800 text-white',
+  AI: 'bg-danger-600 text-white',
+  IX: 'bg-sun-600 text-white',
+  QP: 'bg-sun-500 text-white',
+  SG: 'bg-danger-500 text-white',
+  '9I': 'bg-blue-700 text-white',
+  S5: 'bg-blue-600 text-white',
+};
+
 function AirlineMark({ codes }: { codes: string[] }) {
   const unique = [...new Set(codes)];
   return (
-    <span
-      aria-hidden
-      className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-[11px] font-semibold tracking-wide text-blue-700 ring-1 ring-blue-100"
-    >
-      {unique.length > 1 ? `${unique[0]}+` : unique[0]}
+    <span aria-hidden className="relative flex shrink-0">
+      {unique.slice(0, 2).map((c, i) => (
+        <span
+          key={c}
+          className={cn(
+            'grid size-9 place-items-center rounded-lg text-[11px] font-bold tracking-wide ring-2 ring-white',
+            AIRLINE_TONE[c] ?? 'bg-gray-700 text-white',
+            i === 1 && '-ml-3 mt-2.5 size-7 text-[10px]',
+          )}
+        >
+          {c}
+        </span>
+      ))}
     </span>
   );
 }
 
 function Shift({ n }: { n: number }) {
   return n > 0 ? <sup className="ml-0.5 text-xs font-medium text-warning-700">+{n}</sup> : null;
+}
+
+/** The look of a button inside a row's <summary> (the whole row is the real control). */
+function DetailsCue({ label = 'Select' }: { label?: string }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors group-hover:bg-blue-700 group-open:bg-blue-50 group-open:text-blue-800 group-open:shadow-none group-open:group-hover:bg-blue-100"
+    >
+      <span className="group-open:hidden">{label}</span>
+      <span className="hidden group-open:inline">Hide</span>
+      <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+    </span>
+  );
 }
 
 function RowMain({
@@ -305,95 +359,108 @@ function RowMain({
   // filter column is showing), not by the window's.
   return (
     <div className="@container">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 p-4 @[34rem]:grid-cols-[10rem_minmax(0,1fr)_5.5rem_1rem] @[34rem]:p-5 @[46rem]:grid-cols-[13rem_minmax(0,1fr)_6rem_1rem]">
-        <div className="flex min-w-0 items-center gap-3">
-          <AirlineMark codes={r.codes} />
-          <div className="min-w-0">
-            <p className="line-clamp-2 text-sm leading-snug font-medium text-gray-900">
-              {r.airlines.join(' + ')}
-            </p>
-            <p className="truncate text-xs text-gray-500">{r.flightNumbers.join(' · ')}</p>
-          </div>
-        </div>
-        <div className="text-right @[34rem]:order-3">
-          <PriceText price={price} known={pricesKnown} low={price != null && price === lowest} />
-        </div>
-        <div className="col-span-2 flex items-center gap-3 @[34rem]:order-2 @[34rem]:col-span-1 @[34rem]:gap-4">
-          <div className="w-16 text-right">
-            <p className="text-lg leading-tight font-semibold text-gray-900 tabular">
-              {r.departTime}
-              <Shift n={r.departShift} />
-            </p>
-            <p className="text-xs text-gray-500">{r.from}</p>
-          </div>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-xs text-gray-500">{duration(r.durationMin)}</p>
-            <div aria-hidden className="relative my-1.5 h-px bg-gray-300">
-              {r.stopsAt.map((s, i) => (
-                <span
-                  key={s + i}
-                  className="absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-400 ring-2 ring-white"
-                  style={{ left: `${((i + 1) / (r.stopsAt.length + 1)) * 100}%` }}
-                />
-              ))}
+      <div className="flex flex-col @[40rem]:flex-row">
+        <div className="min-w-0 flex-1 px-4 pt-3.5 pb-3 @[40rem]:px-5 @[40rem]:py-4">
+          {r.tags ? <div className="mb-2.5 flex flex-wrap gap-1.5">{r.tags}</div> : null}
+          <div className="grid grid-cols-1 items-center gap-3 @[30rem]:grid-cols-[10.5rem_minmax(0,1fr)] @[30rem]:gap-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <AirlineMark codes={r.codes} />
+              <div className="min-w-0">
+                <p className="line-clamp-2 text-sm leading-snug font-medium text-gray-900">
+                  {r.airlines.join(' + ')}
+                </p>
+                <p className="truncate text-xs text-gray-500">{r.flightNumbers.join(' · ')}</p>
+              </div>
             </div>
-            <p
-              className={cn(
-                'truncate text-xs',
-                r.stops || !r.mayStop ? 'text-gray-600' : 'text-warning-700',
-                r.stops === 0 && !r.mayStop && 'font-medium',
-              )}
-              title={
-                r.mayStop
-                  ? 'Same flight number, but slow for the distance: it probably lands on the way'
-                  : r.stops
-                    ? `Layover ${layoverText(r.layovers)}`
-                    : undefined
-              }
-            >
-              {r.stops === 0
-                ? r.mayStop
-                  ? 'Direct · may stop'
-                  : 'Direct'
-                : `${r.stops} stop${r.stops > 1 ? 's' : ''} · ${r.stopsAt.join(', ')}`}
-            </p>
-            {r.stops ? (
-              <p className="truncate text-xs text-gray-500 tabular">
-                <span className="sr-only">Layover </span>
-                {r.layovers.map((l, i) => {
-                  const note = l.through ? null : layoverNote(l.min);
-                  return (
-                    <span key={l.airport + i}>
-                      {i ? ', ' : ''}
-                      <span
-                        className={cn(
-                          note === 'short' && 'font-medium text-warning-700',
-                          note === 'long' && 'text-warning-700',
-                        )}
-                      >
-                        {duration(l.min)}
-                      </span>{' '}
-                      wait{r.layovers.length > 1 ? ` in ${l.airport}` : ''}
-                    </span>
-                  );
-                })}
-              </p>
-            ) : null}
-          </div>
-          <div className="w-16">
-            <p className="text-lg leading-tight font-semibold text-gray-900 tabular">
-              {r.arriveTime}
-              <Shift n={r.arriveShift} />
-            </p>
-            <p className="text-xs text-gray-500">{r.to}</p>
+            <div className="flex items-center gap-3 @[34rem]:gap-4">
+              <div className="w-16 text-right">
+                <p className="text-xl leading-tight font-semibold text-gray-900 tabular">
+                  {r.departTime}
+                  <Shift n={r.departShift} />
+                </p>
+                <p className="text-xs font-medium text-gray-500">{r.from}</p>
+              </div>
+              <div className="min-w-0 flex-1 text-center">
+                <p className="text-xs text-gray-500 tabular">{duration(r.durationMin)}</p>
+                <div aria-hidden className="relative my-1.5 h-0.5 rounded-full bg-gray-300">
+                  {r.stopsAt.map((s, i) => (
+                    <span
+                      key={s + i}
+                      className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-danger-500 ring-2 ring-white"
+                      style={{ left: `${((i + 1) / (r.stopsAt.length + 1)) * 100}%` }}
+                    />
+                  ))}
+                  <span className="absolute top-1/2 right-0 size-1.5 -translate-y-1/2 rounded-full bg-gray-400" />
+                </div>
+                <p
+                  className={cn(
+                    'truncate text-xs',
+                    r.stops
+                      ? 'text-gray-600'
+                      : r.mayStop
+                        ? 'text-warning-700'
+                        : 'font-medium text-gray-800',
+                  )}
+                  title={
+                    r.mayStop
+                      ? 'Same flight number, but slow for the distance: it probably lands on the way'
+                      : r.stops
+                        ? `Layover ${layoverText(r.layovers)}`
+                        : undefined
+                  }
+                >
+                  {r.stops === 0 ? (
+                    r.mayStop ? (
+                      'Direct · may stop'
+                    ) : (
+                      'Direct'
+                    )
+                  ) : (
+                    <>
+                      <span className="font-medium text-danger-600">
+                        {`${r.stops} stop${r.stops > 1 ? 's' : ''}`}
+                      </span>
+                      {` · ${r.stopsAt.join(', ')}`}
+                    </>
+                  )}
+                </p>
+                {r.stops ? (
+                  <p className="truncate text-xs text-gray-500 tabular">
+                    <span className="sr-only">Layover </span>
+                    {r.layovers.map((l, i) => {
+                      const note = l.through ? null : layoverNote(l.min);
+                      return (
+                        <span key={l.airport + i}>
+                          {i ? ', ' : ''}
+                          <span
+                            className={cn(
+                              note === 'short' && 'font-medium text-warning-700',
+                              note === 'long' && 'text-warning-700',
+                            )}
+                          >
+                            {duration(l.min)}
+                          </span>{' '}
+                          wait{r.layovers.length > 1 ? ` in ${l.airport}` : ''}
+                        </span>
+                      );
+                    })}
+                  </p>
+                ) : null}
+              </div>
+              <div className="w-16">
+                <p className="text-xl leading-tight font-semibold text-gray-900 tabular">
+                  {r.arriveTime}
+                  <Shift n={r.arriveShift} />
+                </p>
+                <p className="text-xs font-medium text-gray-500">{r.to}</p>
+              </div>
+            </div>
           </div>
         </div>
-        <div className="hidden @[34rem]:order-4 @[34rem]:block">{trailing}</div>
-        {r.tags ? (
-          <div className="col-span-2 flex flex-wrap gap-1.5 @[34rem]:order-5 @[34rem]:col-span-4 @[34rem]:-mt-1.5 @[34rem]:pl-12">
-            {r.tags}
-          </div>
-        ) : null}
+        <div className="flex items-center justify-between gap-3 border-t border-dashed border-gray-200 px-4 py-3 @[40rem]:w-44 @[40rem]:shrink-0 @[40rem]:flex-col @[40rem]:items-stretch @[40rem]:justify-center @[40rem]:gap-2.5 @[40rem]:border-t-0 @[40rem]:border-l @[40rem]:px-4 @[40rem]:py-4">
+          <PriceText price={price} known={pricesKnown} low={price != null && price === lowest} />
+          {trailing}
+        </div>
       </div>
     </div>
   );
@@ -408,20 +475,36 @@ function PriceText({
   known: boolean;
   low: boolean;
 }) {
-  if (!known) return <span className="text-sm text-gray-300">—</span>;
+  if (!known)
+    return (
+      <span className="flex flex-col @[40rem]:items-center">
+        <span aria-hidden className="h-5 w-20 animate-pulse rounded bg-gray-100" />
+        <span className="mt-1 text-xs text-gray-400">Checking price</span>
+      </span>
+    );
   if (price === undefined || price === null)
-    return <span className="text-xs text-gray-400">No price</span>;
+    return (
+      <span className="flex flex-col @[40rem]:items-center">
+        <span className="text-sm font-medium text-gray-500">No price</span>
+        <span className="text-xs text-gray-400">Not found on Google</span>
+      </span>
+    );
   return (
-    <span className="inline-flex flex-col items-end">
+    <span className="flex flex-col @[40rem]:items-center">
+      {low ? (
+        <span className="mb-0.5 w-fit rounded-full bg-success-50 px-2 py-px text-[11px] font-semibold text-success-700">
+          Lowest
+        </span>
+      ) : null}
       <span
         className={cn(
-          'text-base font-semibold tabular',
+          'text-xl leading-tight font-bold tabular',
           low ? 'text-success-700' : 'text-gray-900',
         )}
       >
         {rupees(price)}
       </span>
-      {low ? <span className="text-[11px] font-medium text-success-700">Lowest</span> : null}
+      <span className="text-xs text-gray-500">per person</span>
     </span>
   );
 }
@@ -481,24 +564,17 @@ function Itinerary({
     tags,
   };
   return (
-    <details className="group rounded-2xl border border-gray-200 bg-white transition-[border-color,box-shadow] open:shadow-[0_6px_24px_rgb(14_21_36/0.07)] hover:border-gray-300">
+    <details className="group overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)] transition-shadow open:shadow-[0_10px_30px_rgb(14_21_36/0.10),0_0_0_1px_rgb(37_99_235/0.35)] hover:shadow-[0_6px_20px_rgb(14_21_36/0.09),0_0_0_1px_rgb(14_21_36/0.08)]">
       <summary className="cursor-pointer list-none">
         <RowMain
           r={row}
           price={offer?.price}
           pricesKnown={pricesKnown}
           lowest={lowest}
-          trailing={
-            <span
-              aria-hidden
-              className="grid size-8 place-items-center rounded-full text-gray-500 transition-colors group-hover:bg-gray-100"
-            >
-              <ChevronDown className="size-5 transition-transform group-open:rotate-180" />
-            </span>
-          }
+          trailing={<DetailsCue label={offer?.price != null ? 'Select' : 'Details'} />}
         />
       </summary>
-      <div className="border-t border-gray-100 px-4 py-4 sm:px-5 sm:pl-[4.25rem]">
+      <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-4 sm:px-5 sm:pl-[4.25rem]">
         <ol className="space-y-3">
           {it.legs.map((l, i) => {
             const c = it.connections[i];
@@ -538,6 +614,25 @@ function Itinerary({
           {formatTravelDateLong(first.departDate)} · {it.distanceKm.toLocaleString('en-IN')} km
           flown
         </p>
+        <div className="mt-4 flex flex-wrap gap-2.5 border-t border-gray-200 pt-4">
+          <Link
+            href={`/groups/new?${new URLSearchParams({ from: first.from, to: last.to, date: first.departDate }).toString()}`}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
+          >
+            <Users aria-hidden className="size-4" />
+            Fly together on this flight
+          </Link>
+          <a
+            href={googleFlightsUrl(first.from, last.to, first.departDate)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800 transition-colors hover:border-gray-400"
+          >
+            Check fare on Google Flights
+            <ExternalLink aria-hidden className="size-3.5" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
       </div>
     </details>
   );
@@ -632,8 +727,25 @@ function OfferRow({
     tags: googleOnly ? <Tag>On Google Flights, not in the DGCA timetable</Tag> : null,
   };
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white">
-      <RowMain r={row} price={o.price} pricesKnown trailing={null} lowest={lowest} />
+    <div className="rounded-2xl bg-white shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)]">
+      <RowMain
+        r={row}
+        price={o.price}
+        pricesKnown
+        lowest={lowest}
+        trailing={
+          <a
+            href={googleFlightsUrl(first.from, last.to, first.departDate)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800 transition-colors hover:border-gray-400"
+          >
+            On Google
+            <ExternalLink aria-hidden className="size-3.5" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        }
+      />
     </div>
   );
 }
@@ -795,6 +907,51 @@ function FareTiles({
   );
 }
 
+/**
+ * One line on how today's prices compare with usual, from the price source's own label. The
+ * cheapest price itself is on the Cheapest tab, so it is not repeated here.
+ */
+export function PriceInsight({ fares }: { fares: FareResponse | null }) {
+  const i = fares?.status === 'ok' ? fares.insights : null;
+  const range =
+    i?.typicalLow && i.typicalHigh
+      ? `${rupees(i.typicalLow)}–${rupees(i.typicalHigh).replace('₹', '')}`
+      : null;
+  if (!i || (!i.level && !range)) return null;
+  const level = i.level?.toLowerCase() ?? null;
+  const Icon = level === 'low' ? TrendingDown : level === 'high' ? TrendingUp : Minus;
+  return (
+    <p className="flex items-center gap-3 rounded-xl bg-white px-4 py-2.5 text-sm text-gray-700 shadow-[0_0_0_1px_rgb(14_21_36/0.06)]">
+      <span
+        aria-hidden
+        className={cn(
+          'grid size-7 shrink-0 place-items-center rounded-full',
+          level === 'low'
+            ? 'bg-success-50 text-success-700'
+            : level === 'high'
+              ? 'bg-warning-50 text-warning-800'
+              : 'bg-blue-50 text-blue-700',
+        )}
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0">
+        {level ? (
+          <>
+            Prices are <span className="font-semibold text-gray-900">{level}</span> for this day.
+          </>
+        ) : null}
+        {range ? (
+          <>
+            {' '}
+            Usually <span className="font-medium text-gray-900 tabular">{range}</span>.
+          </>
+        ) : null}
+      </span>
+    </p>
+  );
+}
+
 function Footnote({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-relaxed text-gray-500">{children}</p>;
 }
@@ -841,7 +998,7 @@ function PriceFootnote({ fares }: { fares: FareResponse | null }) {
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex gap-3 rounded-2xl border border-gray-200 bg-white p-5">
+    <div className="flex gap-3 rounded-2xl bg-white shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)] p-5">
       <AlertTriangle aria-hidden className="mt-0.5 size-5 shrink-0 text-gray-400" />
       <div>
         <p className="font-medium text-gray-900">{title}</p>
@@ -935,15 +1092,6 @@ export function FlightResults({
         .sort(byPrice)
         .slice(0, 8)
     : [];
-  // The cheapest tile leads to that flight: in the list (sorted by price) or among Google's extras.
-  const cheapestOffer = pricesKnown
-    ? [...fares.offers].filter((o) => o.price !== null).sort(byPrice)[0]
-    : undefined;
-  const cheapestHref =
-    cheapestOffer &&
-    (scheduled.has(cheapestOffer.key) || extra.some((o) => o.key === cheapestOffer.key))
-      ? hrefFor({ sort: 'cheapest' })
-      : undefined;
   // "Cheapest" ranks the timetable flights and Google's extra flights together, so the cheapest
   // flight anywhere on the page comes first (the tile, the tab and the list agree).
   type Row = { kind: 'it'; it: ItineraryDto } | { kind: 'offer'; o: FareOfferDto };
@@ -959,22 +1107,17 @@ export function FlightResults({
   const shownRows = view.showAll ? rows : rows.slice(0, FIRST_PAGE);
 
   return (
-    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-7">
-      <aside aria-label="Filters" className="hidden lg:sticky lg:top-24 lg:block">
+    <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <aside
+        aria-label="Filters"
+        className="hidden rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)] lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
+      >
         <FilterPanel data={data} view={view} prices={prices} hrefFor={hrefFor} />
       </aside>
       <section aria-labelledby="flights-title" className="min-w-0 space-y-5">
         <h2 id="flights-title" className="sr-only">
           Flights
         </h2>
-        <FareTiles
-          fares={fares}
-          summary={summary}
-          international={false}
-          optionCount={0}
-          cheapestHref={cheapestHref}
-        />
-
         <SortTabs
           list={filteredUnsorted}
           extra={extra}
@@ -983,6 +1126,7 @@ export function FlightResults({
           pricesKnown={pricesKnown}
           hrefFor={hrefFor}
         />
+        <PriceInsight fares={fares} />
 
         <DisclosureMenu className="lg:hidden">
           <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-full border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-800 hover:border-gray-300">
@@ -995,7 +1139,7 @@ export function FlightResults({
             ) : null}
             <ChevronDown aria-hidden className="size-4 text-gray-400" />
           </summary>
-          <div className="mt-3 rounded-2xl border border-gray-200 bg-white p-4">
+          <div className="mt-3 rounded-2xl bg-white shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)] p-4">
             <FilterPanel data={data} view={view} prices={prices} hrefFor={hrefFor} />
           </div>
         </DisclosureMenu>
@@ -1111,7 +1255,7 @@ function SortTabs({
       <nav
         aria-label="Sort flights"
         className={cn(
-          'grid overflow-hidden rounded-2xl border border-gray-200 bg-white',
+          'grid overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgb(14_21_36/0.06),0_0_0_1px_rgb(14_21_36/0.06)]',
           tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2',
         )}
       >
@@ -1136,7 +1280,7 @@ function SortTabs({
               aria-current={on ? 'true' : undefined}
               className={cn(
                 'relative px-3 py-3 transition-colors sm:px-4',
-                n > 0 && 'border-l border-gray-200',
+                n > 0 && 'border-l border-gray-100',
                 on ? 'bg-blue-50/70' : 'hover:bg-gray-50',
               )}
             >
