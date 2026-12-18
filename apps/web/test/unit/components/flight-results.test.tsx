@@ -7,6 +7,12 @@ import {
   duration,
   filterFlights,
   isFiltered,
+  JourneyBreakdown,
+  LayoverBlock,
+  layoverNote,
+  layoversOf,
+  layoverText,
+  longestLayover,
   optionStats,
   slotOf,
   FlightResults,
@@ -83,6 +89,7 @@ describe('flight list helpers', () => {
       airlines: ['6E', 'AI'],
       dep: ['morning', 'evening'],
       arr: ['early'],
+      maxLayover: null,
       showAll: true,
     });
     expect(parseFlightView({ sort: 'cheap', airline: '<x>', stops: '1' })).toEqual({
@@ -91,6 +98,7 @@ describe('flight list helpers', () => {
       airlines: [],
       dep: [],
       arr: [],
+      maxLayover: null,
       showAll: false,
     });
   });
@@ -266,13 +274,15 @@ describe('<FlightResults>', () => {
         fares={priced}
       />,
     );
-    // Summary tiles: the cheapest price, the usual range and how the price compares.
+    // One insight line: how prices compare and the usual range (the cheapest is on its tab).
     expect(screen.getByText('₹2,850–5,700')).toBeInTheDocument();
-    expect(screen.getByText('Prices are typical now')).toBeInTheDocument();
-    expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // tile + its row
+    expect(screen.getByText(/for this day/).closest('p')).toHaveTextContent(
+      'Prices are typical for this day. Usually ₹2,850–5,700.',
+    );
+    expect(screen.getAllByText('₹4,054').length).toBeGreaterThan(1); // Cheapest tab + its row
     // The lowest row price is marked once, in green.
     expect(screen.getAllByText('Lowest')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: /^Cheapest ₹/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Cheapest\s*₹4,054/ })).toBeInTheDocument();
     expect(screen.getAllByText('₹4,582').length).toBeGreaterThan(0);
     expect(screen.getAllByText('No price').length).toBe(2);
     expect(screen.getByRole('heading', { name: 'More on Google Flights' })).toBeInTheDocument();
@@ -352,5 +362,72 @@ describe('<FlightResults>', () => {
       />,
     );
     expect(screen.getByText(/covers .*25 October 2026/)).toBeInTheDocument();
+  });
+});
+
+describe('layovers', () => {
+  const fastStop = {
+    ...oneStop,
+    id: 'd',
+    connections: [{ ...oneStop.connections[0]!, waitMin: 95 }],
+  };
+
+  it('reads layovers from timetable journeys and from Google offers (leg times)', () => {
+    expect(layoversOf(fastStop)).toEqual([{ airport: 'BOM', city: 'BOM', min: 95 }]);
+    const offer = {
+      legs: [
+        {
+          from: 'DED',
+          departDate: '2027-01-20',
+          departTime: '22:30',
+          arriveDate: '2027-01-20',
+          arriveTime: '23:20',
+        },
+        {
+          from: 'DEL',
+          departDate: '2027-01-21',
+          departTime: '00:10',
+          arriveDate: '2027-01-21',
+          arriveTime: '02:20',
+        },
+      ],
+    };
+    // Crosses midnight: 23:20 to 00:10 the next day is 50 minutes.
+    expect(layoversOf(offer)).toEqual([{ airport: 'DEL', city: 'DEL', min: 50 }]);
+    expect(layoverText([...layoversOf(offer), { airport: 'BOM', city: 'BOM', min: 125 }])).toBe(
+      '50m in DEL, 2h 05m in BOM',
+    );
+    expect(longestLayover([])).toBe(0);
+  });
+
+  it('calls under an hour short and over six hours long', () => {
+    expect(layoverNote(59)).toBe('short');
+    expect(layoverNote(60)).toBeNull();
+    expect(layoverNote(360)).toBeNull();
+    expect(layoverNote(361)).toBe('long');
+  });
+
+  it('filters by the longest wait, always keeping direct flights', () => {
+    expect(parseFlightView({ lay: '120' }).maxLayover).toBe(120);
+    expect(parseFlightView({ lay: '999' }).maxLayover).toBeNull();
+    const v = { ...parseFlightView({}), maxLayover: 120 as const };
+    expect(filterFlights([direct, oneStop, fastStop], v).map((i) => i.id)).toEqual(['a', 'd']);
+    expect(isFiltered(v)).toBe(true);
+  });
+
+  it('shows each layover in the detail with a total of flying and waiting time', () => {
+    render(
+      <>
+        <LayoverBlock city="Delhi" airport="DEL" min={40} kind="same-airline" />
+        <JourneyBreakdown it={{ durationMin: 275, connections: fastStop.connections }} />
+      </>,
+    );
+    expect(screen.getByText(/layover in Delhi \(DEL\)/)).toHaveTextContent(
+      '40m layover in Delhi (DEL)',
+    );
+    expect(screen.getByText(/Short connection/)).toBeInTheDocument();
+    expect(screen.getByText(/in all/)).toHaveTextContent(
+      '4h 35m in all: 3h 00m flying, 1h 35m waiting.',
+    );
   });
 });

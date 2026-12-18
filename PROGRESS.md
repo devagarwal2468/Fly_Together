@@ -1,11 +1,69 @@
 # FlyTogether India: progress checklist
 
-Last updated: 2026-12-12. Branch `develop`, merged to `main` for the first public push. Remote:
+Last updated: 2026-12-18. Branch `develop`, merged to `main` for the first public push. Remote:
 `git@github.com:devagarwal2468/Fly_Together.git` (public).
 
 Read this first, then `README.md` → `docs/ARCHITECTURE.md` → `docs/TESTING_GUIDE.md` → `docs/security/`.
 
 "Verified" below means the command was run on the development machine on 2026-12-12 and the result was read.
+
+## Results page redesign (2026-12-18, branch `feat/layovers`, local only, not pushed)
+
+Owner: "iska ui acha nahi hai, skyscanner jaisa banao, ek ek cheez". We studied the common pattern
+of big flight sites (light page, white cards, price panel with a button). We did not copy any
+site's design, logos or assets.
+
+- Results area on a light navy background; cards are white with a soft shadow instead of borders.
+- Every flight card has a price panel on the right (bottom on phones): the price, "per person", a
+  "Lowest" badge, and a Select button (Details when there is no price). Opening a card turns the
+  button into Hide.
+- Stops: a red dot on the line and "1 stop" in red, with the wait under it. Arrival end marked.
+- Airline marks are tinted per airline (our own palette, not logos or exact brand colours).
+- Opened card: grey detail panel, the layover blocks, and two actions: "Fly together on this
+  flight" (opens /groups/new with route and date) and "Check fare on Google Flights" (new tab).
+- Removed the three summary tiles (they repeated the sort tabs). One price-insight line instead:
+  "Prices are typical for this day. Usually ₹9,400–12,500." International view keeps its tiles.
+- Filters sit in a white card (17rem column, scrolls on its own when tall).
+- Phone: smaller heading; first flight card at ~737 px from the top (was ~810).
+- No price: "No price / Not found on Google". We do not say "not on sale" because we can't know that.
+- Checks: web unit tests 262 pass; typecheck, lint and prettier OK; `next build` OK.
+  - Screenshots at 1440 and 390: no overflow, 0 console errors.
+  - E2E not run (it spends SerpApi; no E2E selector uses the removed tiles).
+
+## Layovers in the flight list (2026-12-18, branch `feat/layovers`, local only, not pushed)
+
+Owner asked (Hinglish): Dehradun to Hyderabad via Delhi; show the layover for every flight, and which
+one takes least time.
+
+- Already there before today: connecting journeys (RAPTOR search), total time per row, the Fastest
+  tab, and the wait shown only inside the opened row.
+- Added:
+  - Every connecting row in the list shows the wait under the stop ("1 stop · DEL / 1h 30m wait").
+  - Waits under 1 h are marked short and waits over 6 h long (orange).
+  - The opened row shows a layover block: "1h 30m layover in Delhi (DEL)", plus what to do there
+    (same airline, change of airline with separate tickets, or same flight continuing).
+  - A breakdown line: "4h 35m in all: 3h 05m flying, 1h 30m waiting".
+  - Layover filter (Up to 2h / Up to 4h / Any; URL `lay=120|240`). Direct flights always show.
+  - Google-only offers get their wait worked out from the leg times.
+- Verified 18 Dec: DED→HYD 28 Dec gives 7 timetable journeys: 1 direct (6E 423, 11:30–13:55,
+  7 a week in the DGCA Winter 2026 timetable) and 6 one-stop (via DEL, DXN or JAI; waits
+  1h 30m–2h 35m).
+  - Web unit tests 262 pass (4 new); typecheck, prettier and lint OK; `next build` OK.
+  - Screenshots at 1440 and 390: no overflow, 0 console errors.
+  - E2E not run (it spends SerpApi searches).
+- Note for owner: the search keeps at least 75 min for a change on the same airline and 3 h between
+  airlines. These are our own safety margins, not airline rules. A 40 min Delhi connection is not
+  offered from the timetable; Google's live offers may show shorter ones.
+
+## Status 2026-12-17 (after power cut 16 Dec ~22:17 IST, PC back 09:29)
+
+- Verified: `main` = `2f012dc` = `origin/main`, `develop` = `002814c`; working tree clean; no null bytes in any file
+  changed since 16 Dec; fare cache `services/flights/.data/fare-cache.json` is valid JSON (git-ignored).
+- GitHub CI on `2f012dc` (16 Dec): CI and CodeQL success (verified via the public Actions API).
+- Dev server was down after the reboot; restarted `npm run dev`: web 200, gateway ready 200, explore Bihar from Delhi
+  returns Patna, Gaya, Darbhanga, Purnia; month-calendar search page 200; no error-level log lines (verified).
+- Waiting on the owner: deploy A (Vercel + Render + Neon, recommended) or B; next feature (nearby airports, price
+  alerts or multi-city).
 
 ## Status 2026-12-15 (session reopened)
 
