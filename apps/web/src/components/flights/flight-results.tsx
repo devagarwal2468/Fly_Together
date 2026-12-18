@@ -5,7 +5,7 @@ import {
   type FlightSearchResponse,
   type ItineraryDto,
 } from '@ft/contracts';
-import { AlertTriangle, Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Clock, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Money } from '@/components/ui/money';
@@ -32,7 +32,73 @@ export interface FlightView {
   /** Departure and arrival parts of the day; empty = any time. */
   dep: TimeSlot[];
   arr: TimeSlot[];
+  /** Longest wait allowed at any stop, in minutes; null = any. Direct flights always pass. */
+  maxLayover: LayoverCap | null;
   showAll: boolean;
+}
+
+/** Layover caps the filter offers (minutes). */
+export const LAYOVER_CAPS = [120, 240] as const;
+export type LayoverCap = (typeof LAYOVER_CAPS)[number];
+
+/** Minutes between two local "YYYY-MM-DD" + "HH:MM" times at the same airport. */
+function minutesBetween(d1: string, t1: string, d2: string, t2: string): number {
+  return Math.round((Date.parse(`${d2}T${t2}:00Z`) - Date.parse(`${d1}T${t1}:00Z`)) / 60_000);
+}
+
+/** A wait between two flights on one journey. */
+export interface Layover {
+  airport: string;
+  /** City name when known (timetable journeys), else the airport code. */
+  city: string;
+  min: number;
+  /** The same flight continues: passengers usually stay on board. */
+  through?: boolean;
+}
+
+/**
+ * Layovers of a journey. Timetable journeys carry them; Google's offers only carry legs, so the
+ * wait is worked out from one leg's arrival to the next one's departure (both local times at the
+ * same airport, so time zones cancel out).
+ */
+export function layoversOf(
+  j:
+    | Pick<ItineraryDto, 'connections'>
+    | {
+        legs: Pick<
+          FareOfferDto['legs'][number],
+          'from' | 'departDate' | 'departTime' | 'arriveDate' | 'arriveTime'
+        >[];
+      },
+): Layover[] {
+  if ('connections' in j)
+    return j.connections.map((c) => ({
+      airport: c.airport,
+      city: c.city,
+      min: c.waitMin,
+      ...(c.kind === 'through' ? { through: true } : {}),
+    }));
+  return j.legs.slice(1).map((l, i) => {
+    const prev = j.legs[i]!;
+    return {
+      airport: l.from,
+      city: l.from,
+      min: minutesBetween(prev.arriveDate, prev.arriveTime, l.departDate, l.departTime),
+    };
+  });
+}
+
+/** The longest wait on a journey (0 when direct). */
+export const longestLayover = (ls: readonly Layover[]) => Math.max(0, ...ls.map((l) => l.min));
+
+/** "1h 30m in DEL" / "1h 30m in DEL, 55m in BOM". */
+export function layoverText(ls: readonly Layover[]): string {
+  return ls.map((l) => `${duration(l.min)} in ${l.airport}`).join(', ');
+}
+
+/** Under an hour is tight; over six hours is a long wait. Same flight continuing is neither. */
+export function layoverNote(min: number): 'short' | 'long' | null {
+  return min < 60 ? 'short' : min > 360 ? 'long' : null;
 }
 
 /** "HH:MM" to its part of the day. */
@@ -58,6 +124,7 @@ export function parseFlightView(sp: Record<string, string | string[] | undefined
   const slots = (v: string | string[] | undefined) =>
     list(v).filter((x): x is TimeSlot => TIME_SLOTS.some((t) => t.key === x));
   const stops = one(sp.stops);
+  const lay = Number(one(sp.lay));
   return {
     sort: SORTS.some((s) => s.key === sort) ? (sort as FlightSort) : 'best',
     maxStops: stops === '0' ? 0 : stops === '1' ? 1 : 2,
@@ -67,6 +134,7 @@ export function parseFlightView(sp: Record<string, string | string[] | undefined
       .slice(0, 12),
     dep: slots(sp.dep),
     arr: slots(sp.arr),
+    maxLayover: LAYOVER_CAPS.find((c) => c === lay) ?? null,
     showAll: one(sp.all) === '1',
   };
 }
@@ -125,7 +193,7 @@ export function sortFlights(
 }
 
 /** Which filters to apply; leaving one out lets the filter panel count what it would add. */
-type FilterPart = 'stops' | 'airlines' | 'dep' | 'arr';
+type FilterPart = 'stops' | 'airlines' | 'dep' | 'arr' | 'lay';
 
 export function matches(i: ItineraryDto, v: FlightView, skip?: FilterPart): boolean {
   const last = i.legs[i.legs.length - 1]!;
@@ -135,7 +203,8 @@ export function matches(i: ItineraryDto, v: FlightView, skip?: FilterPart): bool
       v.airlines.length === 0 ||
       i.legs.every((l) => v.airlines.includes(l.airline))) &&
     (skip === 'dep' || v.dep.length === 0 || v.dep.includes(slotOf(i.legs[0]!.departTime))) &&
-    (skip === 'arr' || v.arr.length === 0 || v.arr.includes(slotOf(last.arriveTime)))
+    (skip === 'arr' || v.arr.length === 0 || v.arr.includes(slotOf(last.arriveTime))) &&
+    (skip === 'lay' || v.maxLayover === null || longestLayover(layoversOf(i)) <= v.maxLayover)
   );
 }
 
@@ -164,7 +233,11 @@ export function optionStats(
 
 /** True when any filter narrows the list. */
 export const isFiltered = (v: FlightView) =>
-  v.maxStops < 2 || v.airlines.length > 0 || v.dep.length > 0 || v.arr.length > 0;
+  v.maxStops < 2 ||
+  v.airlines.length > 0 ||
+  v.dep.length > 0 ||
+  v.arr.length > 0 ||
+  v.maxLayover !== null;
 
 export function timesDiffer(it: ItineraryDto, offer: FareOfferDto): boolean {
   return it.legs.some((l, i) => {
@@ -193,6 +266,7 @@ interface RowData {
   durationMin: number;
   stops: number;
   stopsAt: string[];
+  layovers: Layover[];
   /** A direct flight that probably lands on the way (see FlightLegDto.mayStop). */
   mayStop?: boolean;
   tags: ReactNode;
@@ -272,7 +346,9 @@ function RowMain({
               title={
                 r.mayStop
                   ? 'Same flight number, but slow for the distance: it probably lands on the way'
-                  : undefined
+                  : r.stops
+                    ? `Layover ${layoverText(r.layovers)}`
+                    : undefined
               }
             >
               {r.stops === 0
@@ -281,6 +357,28 @@ function RowMain({
                   : 'Direct'
                 : `${r.stops} stop${r.stops > 1 ? 's' : ''} · ${r.stopsAt.join(', ')}`}
             </p>
+            {r.stops ? (
+              <p className="truncate text-xs text-gray-500 tabular">
+                <span className="sr-only">Layover </span>
+                {r.layovers.map((l, i) => {
+                  const note = l.through ? null : layoverNote(l.min);
+                  return (
+                    <span key={l.airport + i}>
+                      {i ? ', ' : ''}
+                      <span
+                        className={cn(
+                          note === 'short' && 'font-medium text-warning-700',
+                          note === 'long' && 'text-warning-700',
+                        )}
+                      >
+                        {duration(l.min)}
+                      </span>{' '}
+                      wait{r.layovers.length > 1 ? ` in ${l.airport}` : ''}
+                    </span>
+                  );
+                })}
+              </p>
+            ) : null}
           </div>
           <div className="w-16">
             <p className="text-lg leading-tight font-semibold text-gray-900 tabular">
@@ -378,6 +476,7 @@ function Itinerary({
     durationMin: it.durationMin,
     stops: it.stops,
     stopsAt: it.connections.map((c) => c.airport),
+    layovers: layoversOf(it),
     mayStop: it.legs.some((l) => l.mayStop),
     tags,
   };
@@ -420,20 +519,7 @@ function Itinerary({
                   </div>
                 </div>
                 {c ? (
-                  <p
-                    className={cn(
-                      'mt-3 rounded-lg px-3 py-2 text-xs',
-                      c.kind === 'self-transfer'
-                        ? 'bg-warning-50 text-warning-900'
-                        : 'bg-gray-50 text-gray-600',
-                    )}
-                  >
-                    {c.kind === 'through'
-                      ? `Same flight continues from ${c.city} after ${duration(c.waitMin)}.`
-                      : c.kind === 'same-airline'
-                        ? `Change planes in ${c.city} · ${duration(c.waitMin)}. Same airline.`
-                        : `Change airline in ${c.city} · ${duration(c.waitMin)}. Separate tickets: collect bags and check in again; a missed connection is not covered.`}
-                  </p>
+                  <LayoverBlock city={c.city} airport={c.airport} min={c.waitMin} kind={c.kind} />
                 ) : null}
               </li>
             );
@@ -447,12 +533,71 @@ function Itinerary({
             right.
           </p>
         ) : null}
+        {it.connections.length ? <JourneyBreakdown it={it} /> : null}
         <p className="mt-4 text-xs text-gray-500">
           {formatTravelDateLong(first.departDate)} · {it.distanceKm.toLocaleString('en-IN')} km
           flown
         </p>
       </div>
     </details>
+  );
+}
+
+/** The wait between two flights, with what the traveller has to do there. */
+export function LayoverBlock({
+  city,
+  airport,
+  min,
+  kind,
+}: {
+  city: string;
+  airport: string;
+  min: number;
+  kind: 'through' | 'same-airline' | 'self-transfer';
+}) {
+  const note = kind === 'through' ? null : layoverNote(min);
+  return (
+    <div
+      className={cn(
+        'mt-3 flex items-start gap-2.5 rounded-lg px-3 py-2 text-xs',
+        kind === 'self-transfer' ? 'bg-warning-50 text-warning-900' : 'bg-gray-50 text-gray-600',
+      )}
+    >
+      <Clock aria-hidden className="mt-px size-3.5 shrink-0" />
+      <div>
+        <p className="text-gray-900">
+          <span className="font-semibold tabular">{duration(min)}</span> layover in {city} (
+          {airport})
+          {note === 'short' ? (
+            <span className="ml-1.5 font-medium text-warning-700">· Short connection</span>
+          ) : note === 'long' ? (
+            <span className="ml-1.5 font-medium text-warning-700">· Long wait</span>
+          ) : null}
+        </p>
+        <p className="mt-0.5">
+          {kind === 'through'
+            ? 'The same flight continues; you usually stay on board.'
+            : kind === 'same-airline'
+              ? 'Change planes, same airline. Booked as one ticket, bags usually go through.'
+              : 'Change airline. Separate tickets: collect bags and check in again; a missed connection is not covered.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** "4h 35m in all: 3h 05m flying, 1h 30m waiting." */
+export function JourneyBreakdown({
+  it,
+}: {
+  it: Pick<ItineraryDto, 'durationMin' | 'connections'>;
+}) {
+  const waiting = it.connections.reduce((t, c) => t + c.waitMin, 0);
+  return (
+    <p className="mt-4 text-xs text-gray-700">
+      <span className="font-semibold text-gray-900">{duration(it.durationMin)}</span> in all:{' '}
+      {duration(it.durationMin - waiting)} flying, {duration(waiting)} waiting.
+    </p>
   );
 }
 
@@ -483,6 +628,7 @@ function OfferRow({
     durationMin: o.durationMin,
     stops: o.stops,
     stopsAt: o.legs.slice(1).map((l) => l.from),
+    layovers: layoversOf(o),
     tags: googleOnly ? <Tag>On Google Flights, not in the DGCA timetable</Tag> : null,
   };
   return (
@@ -765,7 +911,11 @@ export function FlightResults({
   const filteredUnsorted = filterFlights(data.itineraries, view);
   const filtered = sortFlights(filteredUnsorted, sort, prices);
   const activeCount =
-    (view.maxStops < 2 ? 1 : 0) + view.airlines.length + view.dep.length + view.arr.length;
+    (view.maxStops < 2 ? 1 : 0) +
+    view.airlines.length +
+    view.dep.length +
+    view.arr.length +
+    (view.maxLayover !== null ? 1 : 0);
   const scheduled = new Set(data.itineraries.map(itineraryKey));
   const extra = pricesKnown
     ? fares.offers
@@ -779,7 +929,8 @@ export function FlightResults({
               )) &&
             (view.dep.length === 0 || view.dep.includes(slotOf(o.legs[0]!.departTime))) &&
             (view.arr.length === 0 ||
-              view.arr.includes(slotOf(o.legs[o.legs.length - 1]!.arriveTime))),
+              view.arr.includes(slotOf(o.legs[o.legs.length - 1]!.arriveTime))) &&
+            (view.maxLayover === null || longestLayover(layoversOf(o)) <= view.maxLayover),
         )
         .sort(byPrice)
         .slice(0, 8)
@@ -1068,6 +1219,20 @@ export function FilterPanel({
     { n: 1 as const, label: 'Up to 1 stop' },
     { n: 2 as const, label: 'Any' },
   ].map((o) => ({ ...o, ...optionStats(all, view, 'stops', (i) => i.stops <= o.n, prices) }));
+  const layoverOptions = [
+    ...LAYOVER_CAPS.map((cap) => ({ cap, label: `Up to ${cap / 60}h wait` })),
+    { cap: null, label: 'Any' },
+  ].map((o) => ({
+    ...o,
+    ...optionStats(
+      all,
+      view,
+      'lay',
+      (i) => o.cap === null || longestLayover(layoversOf(i)) <= o.cap,
+      prices,
+    ),
+  }));
+  const anyConnecting = all.some((i) => i.stops > 0) && view.maxStops > 0;
   const airlineCodes = [...new Set(all.flatMap((i) => i.legs.map((l) => l.airline)))];
   const names = new Map(all.flatMap((i) => i.legs.map((l) => [l.airline, l.airlineName] as const)));
   const airlines = airlineCodes
@@ -1097,7 +1262,7 @@ export function FilterPanel({
         <p className="text-base font-semibold text-gray-900">Filters</p>
         {isFiltered(view) ? (
           <Link
-            href={hrefFor({ maxStops: 2, airlines: [], dep: [], arr: [] })}
+            href={hrefFor({ maxStops: 2, airlines: [], dep: [], arr: [], maxLayover: null })}
             scroll={false}
             className="font-medium text-blue-700 hover:text-blue-800"
           >
@@ -1136,6 +1301,43 @@ export function FilterPanel({
           ))}
         </ul>
       </FilterGroup>
+
+      {anyConnecting ? (
+        <FilterGroup title="Layover">
+          <ul className="space-y-1">
+            {layoverOptions.map((o) => {
+              const on = view.maxLayover === o.cap;
+              return (
+                <li key={o.label}>
+                  <Link
+                    href={hrefFor({ maxLayover: o.cap })}
+                    scroll={false}
+                    aria-current={on ? 'true' : undefined}
+                    className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-gray-50"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'grid size-4 shrink-0 place-items-center rounded-full border',
+                        on ? 'border-blue-600' : 'border-gray-300',
+                      )}
+                    >
+                      {on ? <span className="size-2 rounded-full bg-blue-600" /> : null}
+                    </span>
+                    <span className={cn('flex-1', o.count ? 'text-gray-800' : 'text-gray-400')}>
+                      {o.label}
+                    </span>
+                    <OptionMeta count={o.count} lowest={o.lowest} priceMode={priceMode} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-xs text-gray-500">
+            Longest wait at any stop. Direct flights always show.
+          </p>
+        </FilterGroup>
+      ) : null}
 
       {(['dep', 'arr'] as const).map((part) => (
         <FilterGroup

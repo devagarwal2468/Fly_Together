@@ -72,6 +72,7 @@ function pageHref(p: Ready, v: FlightView, cal?: string): string {
   if (v.airlines.length) q.set('airline', v.airlines.join(','));
   if (v.dep.length) q.set('dep', v.dep.join(','));
   if (v.arr.length) q.set('arr', v.arr.join(','));
+  if (v.maxLayover !== null) q.set('lay', String(v.maxLayover));
   if (v.showAll) q.set('all', '1');
   if (cal) q.set('cal', cal);
   return `/search?${q.toString()}`;
