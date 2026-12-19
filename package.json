@@ -34,7 +34,7 @@
     "@playwright/test": "1.65",
     "@types/node": "^20.19.43",
     "@vitest/coverage-v8": "^4.1.12",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "tsup": "^8.5.1",
